@@ -1,0 +1,9 @@
+{
+  "weather": "sun",
+  "menu": false,
+  "outDir": "artifacts/lamp",
+  "views": [
+    {"name": "east-mast-s", "x": -172, "z": -170, "y": 1.7, "tx": -116, "ty": 15, "tz": -198},
+    {"name": "east-mast-s2", "x": -180, "z": -186, "y": 1.6, "tx": -114, "ty": 12, "tz": -200}
+  ]
+}

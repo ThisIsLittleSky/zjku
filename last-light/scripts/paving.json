@@ -1,0 +1,10 @@
+{
+  "weather": "sunset",
+  "menu": true,
+  "views": [
+    {"name": "axis-paving", "x": 22, "z": 140, "y": 1.7, "tx": 4, "ty": 1.2, "tz": 96},
+    {"name": "kerb", "x": 62, "z": 66, "y": 1.15, "tx": 74, "ty": 0.35, "tz": 61},
+    {"name": "maple-walk", "x": -14, "z": 84, "y": 1.7, "tx": -26, "ty": 4.2, "tz": 118},
+    {"name": "maple-air", "x": -10, "z": 150, "y": 26, "tx": -8, "ty": 0, "tz": 70}
+  ]
+}

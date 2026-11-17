@@ -1,0 +1,11 @@
+{
+  "weather": "sunset",
+  "menuOnly": true,
+  "menuWait": 2600,
+  "outDir": "artifacts/menu-g",
+  "menuViews": [
+    [3.2, 2.6, 214, 0, 3.05, 178.9, 41],
+    [2, 3.2, 224, 0, 3.4, 178.9, 38],
+    [-2, 2.4, 208, 1, 2.9, 178.9, 44]
+  ]
+}

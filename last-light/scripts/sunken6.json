@@ -1,0 +1,10 @@
+{
+  "weather": "sun",
+  "menu": false,
+  "outDir": "artifacts/sunken",
+  "views": [
+    {"name": "flight-north", "x": -91, "z": -146, "y": -0.4, "tx": -91, "ty": 1.0, "tz": -149.5},
+    {"name": "flight-west", "x": -95, "z": -140, "y": -0.4, "tx": -102, "ty": 1.0, "tz": -140},
+    {"name": "flight-east", "x": -87, "z": -140, "y": -0.4, "tx": -79.5, "ty": 1.0, "tz": -140}
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "weather": "snow",
+  "menu": false,
+  "outDir": "artifacts/mingde",
+  "views": [
+    {"name": "south-front", "x": -22, "z": -95, "y": 1.8, "tx": -22, "ty": 7, "tz": -130},
+    {"name": "south-air", "x": -22, "z": -70, "y": 34, "tx": -22, "ty": 0, "tz": -125},
+    {"name": "south-left", "x": -60, "z": -100, "y": 1.7, "tx": -30, "ty": 4, "tz": -126}
+  ]
+}

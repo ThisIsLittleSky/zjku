@@ -1,0 +1,10 @@
+{
+  "weather": "sun",
+  "menu": false,
+  "outDir": "artifacts/sunken",
+  "views": [
+    {"name": "area-air", "x": -70, "z": -40, "y": 55, "tx": -70, "ty": 0, "tz": -115},
+    {"name": "area-eye", "x": -80, "z": -80, "y": 1.7, "tx": -30, "ty": 12, "tz": -132},
+    {"name": "mingde-west", "x": -95, "z": -100, "y": 2.0, "tx": -60, "ty": 14, "tz": -135}
+  ]
+}

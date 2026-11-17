@@ -1,0 +1,11 @@
+{
+  "weather": "sunset",
+  "menu": false,
+  "outDir": "artifacts/debug11",
+  "views": [
+    {"name": "garden-air", "x": -158, "z": 60, "y": 26, "tx": -158, "ty": 0, "tz": 105},
+    {"name": "garden-eye", "x": -158, "z": 142, "y": 1.7, "tx": -158, "ty": 3, "tz": 92},
+    {"name": "field-air", "x": 161, "z": 58, "y": 24, "tx": 161, "ty": 0, "tz": 105},
+    {"name": "field-eye", "x": 161, "z": 142, "y": 1.7, "tx": 161, "ty": 2.4, "tz": 96}
+  ]
+}

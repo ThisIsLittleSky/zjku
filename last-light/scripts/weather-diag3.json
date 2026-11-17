@@ -1,0 +1,9 @@
+{
+  "weather": "sun",
+  "menu": false,
+  "outDir": "artifacts/weather/diag",
+  "views": [
+    {"name": "up6", "x": 4, "z": 60, "y": 6, "tx": 2, "ty": 14, "tz": -40},
+    {"name": "up20", "x": 4, "z": 60, "y": 20, "tx": 2, "ty": 24, "tz": -40}
+  ]
+}

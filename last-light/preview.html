@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <title>写实人物与武器 · 预览</title>
+    <style>
+      :root { color-scheme: dark; }
+      html, body { margin: 0; height: 100%; background: #0f1416; overflow: hidden; font: 13px/1.6 "Noto Sans SC", system-ui, sans-serif; color: #dfe6e2; }
+      canvas { display: block; }
+      #hud { position: fixed; left: 18px; top: 16px; letter-spacing: .04em; }
+      #hud h1 { margin: 0 0 4px; font-size: 15px; font-weight: 600; }
+      #hud p { margin: 0; color: #8fa29b; font-size: 12px; }
+      #keys { position: fixed; left: 18px; bottom: 16px; color: #8fa29b; font-size: 12px; }
+      #keys b { color: #dfe6e2; font-weight: 600; }
+    </style>
+  </head>
+  <body>
+    <div id="hud">
+      <h1>写实人物 / 武器预览</h1>
+      <p id="stat">——</p>
+    </div>
+    <div id="keys"><b>1</b> 待机 · <b>2</b> 行走 · <b>3</b> 瞄准射击 · <b>4</b> 换弹 · <b>5</b> 倒地 · 拖动鼠标旋转</div>
+    <script type="module" src="/src/preview.ts"></script>
+  </body>
+</html>

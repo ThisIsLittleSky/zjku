@@ -1,0 +1,11 @@
+{
+  "weather": "sunset",
+  "menu": false,
+  "outDir": "artifacts/lamps",
+  "views": [
+    {"name": "lamp-axis", "x": 0, "z": 150, "y": 1.7, "tx": 0, "ty": 3, "tz": 60},
+    {"name": "lamp-road", "x": -60, "z": 61, "y": 1.7, "tx": -160, "ty": 5, "tz": 61},
+    {"name": "lamp-plaza", "x": 30, "z": -100, "y": 1.7, "tx": -10, "ty": 3, "tz": -70},
+    {"name": "lamp-air", "x": 0, "z": 200, "y": 30, "tx": 0, "ty": 0, "tz": 90}
+  ]
+}

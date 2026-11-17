@@ -1,0 +1,10 @@
+{
+  "weather": "sunset",
+  "menu": false,
+  "outDir": "artifacts/zhizhen",
+  "views": [
+    {"name": "zzc-north", "x": 58, "z": -55, "y": 1.7, "tx": 58, "ty": 7, "tz": -40},
+    {"name": "zzc-north-close", "x": 44, "z": -50, "y": 1.6, "tx": 60, "ty": 5, "tz": -41},
+    {"name": "zzc-north-wide", "x": 52, "z": -78, "y": 3, "tx": 58, "ty": 11, "tz": -41}
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "weather": "sun",
+  "menu": false,
+  "outDir": "artifacts/lamp",
+  "views": [
+    {"name": "east-edge", "x": -96, "z": -132, "y": 2.0, "tx": -116, "ty": 6, "tz": -160},
+    {"name": "east-edge2", "x": -104, "z": -120, "y": 12, "tx": -118, "ty": 2, "tz": -150}
+  ]
+}

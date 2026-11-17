@@ -1,0 +1,16 @@
+﻿import {chromium} from "@playwright/test";
+const b=await chromium.launch({headless:true,executablePath:"C:/Users/SKY/AppData/Local/ms-playwright/chromium-1234/chrome-win64/chrome.exe",args:["--enable-webgl","--ignore-gpu-blocklist"]});
+const p=await b.newPage({viewport:{width:1400,height:900}});
+p.on("pageerror",e=>console.log("ERR",e.message));
+await p.goto("http://127.0.0.1:5173/?qa=1");
+await p.waitForFunction(()=>document.getElementById("loading")?.classList.contains("hidden"),{timeout:150000});
+await p.click("#mode-campaign");await p.click("#start");await p.waitForTimeout(400);
+await p.click('[data-class="assault"]');await p.waitForTimeout(1500);
+await p.keyboard.down("KeyP");await p.keyboard.up("KeyP");await p.waitForTimeout(300);
+await p.evaluate(()=>{const g=window.__game;const d=g.drones()[0];
+  g.teleport(d.p[0], d.p[2]-4.2, 1);
+  const dx=d.p[0]-d.p[0], dz=d.p[2]-(d.p[2]-4.2);
+  g.look(Math.atan2(-dx,-dz), Math.atan2(1.15-1.72, 4.2));});
+await p.waitForTimeout(1200);
+await p.screenshot({path:"artifacts/actors/ally-face.png"});
+await b.close();

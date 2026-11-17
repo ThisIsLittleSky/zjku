@@ -1,0 +1,15 @@
+{
+  "outDir": "artifacts/real",
+  "mode": "campaign",
+  "menu": false,
+  "views": [
+    {"name": "ak-hip", "x": 12, "z": 150, "y": 1, "tx": 12, "tz": 120, "ty": 6, "weapon": "ak", "aim": false, "wait": 1200},
+    {"name": "ak-ads", "x": 12, "z": 150, "y": 1, "tx": 12, "tz": 120, "ty": 6, "weapon": "ak", "aim": true, "wait": 1200},
+    {"name": "awp-hip", "x": 12, "z": 150, "y": 1, "tx": 12, "tz": 120, "ty": 6, "weapon": "awp", "aim": false, "wait": 1200},
+    {"name": "awp-ads", "x": 12, "z": 150, "y": 1, "tx": 12, "tz": 120, "ty": 6, "weapon": "awp", "aim": true, "wait": 1400},
+    {"name": "deagle", "x": 12, "z": 150, "y": 1, "tx": 12, "tz": 120, "ty": 6, "weapon": "deagle", "aim": false, "wait": 1200},
+    {"name": "knife", "x": 12, "z": 150, "y": 1, "tx": 12, "tz": 120, "ty": 6, "weapon": "knife", "aim": false, "wait": 1200},
+    {"name": "ally-squad", "x": 18, "z": 149, "y": 1, "tx": 21, "tz": 157, "ty": 1.1, "weapon": "ak", "aim": false, "wait": 1500},
+    {"name": "ally-close", "x": 20, "z": 153, "y": 1, "tx": 22, "tz": 157.5, "ty": 1.2, "weapon": "deagle", "aim": false, "wait": 1400}
+  ]
+}

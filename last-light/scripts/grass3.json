@@ -1,0 +1,11 @@
+{
+  "weather": "sun",
+  "menu": false,
+  "outDir": "artifacts/grass2",
+  "views": [
+    {"name": "field-none", "x": 150, "z": 96, "y": 1.6, "tx": 170, "ty": 0.5, "tz": 108},
+    {"name": "garden-close", "x": -158, "z": 88, "y": 1.1, "tx": -150, "ty": 0.4, "tz": 96},
+    {"name": "mingde-lawn", "x": -24, "z": -160, "y": 1.4, "tx": -24, "ty": 0.4, "tz": -178},
+    {"name": "turfborder", "x": 0, "z": 52, "y": 1.2, "tx": 3, "ty": 0.25, "tz": 46}
+  ]
+}

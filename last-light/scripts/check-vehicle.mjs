@@ -1,0 +1,25 @@
+import {chromium} from '@playwright/test';
+const browser = await chromium.launch({headless: true, executablePath: 'C:/Users/SKY/AppData/Local/ms-playwright/chromium-1234/chrome-win64/chrome.exe', args: ['--enable-webgl', '--ignore-gpu-blocklist']});
+const page = await browser.newPage({viewport: {width: 1280, height: 800}});
+const errs = [];
+page.on('pageerror', e => errs.push(String(e)));
+await page.goto('http://127.0.0.1:5173/?qa=1');
+await page.waitForFunction(() => window.__game);
+await page.waitForFunction(() => !document.getElementById('start').disabled);
+await page.click('#start');
+await page.waitForTimeout(250);
+await page.click('[data-class="driver"]');
+await page.waitForTimeout(1200);
+const out = await page.evaluate(async () => {
+  const g = window.__game;
+  g.resume();
+  g.teleport(-12, 201);
+  await new Promise(r => setTimeout(r, 700));
+  const before = g.state();
+  g.interact();
+  await new Promise(r => setTimeout(r, 300));
+  const after = g.state();
+  return {paused: before.paused, posBefore: before.position, vehicle: before.vehicleVisible, drivingBefore: before.driving, drivingAfter: after.driving, pos: after.position};
+});
+console.log(JSON.stringify({out, errs}));
+await browser.close();

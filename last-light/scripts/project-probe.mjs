@@ -1,0 +1,22 @@
+﻿import {chromium} from "@playwright/test";
+const b=await chromium.launch({headless:true,executablePath:"C:/Users/SKY/AppData/Local/ms-playwright/chromium-1234/chrome-win64/chrome.exe",args:["--enable-webgl","--ignore-gpu-blocklist"]});
+const p=await b.newPage({viewport:{width:1400,height:900}});
+p.on("pageerror",e=>console.log("ERR",e.message));
+await p.goto("http://127.0.0.1:5173/?qa=1");
+await p.waitForFunction(()=>document.getElementById("loading")?.classList.contains("hidden"),{timeout:150000});
+await p.click("#mode-campaign");await p.click("#start");await p.waitForTimeout(400);
+await p.click('[data-class="assault"]');await p.waitForTimeout(1200);
+const out=await p.evaluate(()=>{
+  const g=window.__game,T=g.THREE,d=g.drones()[0];
+  g.teleport(d.p[0],d.p[2]-4.2,1);
+  g.look(Math.PI,0);
+  let cam=null;g.scene.traverse(o=>{if(o.isCamera)cam=o;});
+  cam.updateMatrixWorld(true);
+  const v=new T.Vector3(d.p[0],1.0,d.p[2]).project(cam);
+  const ro=[];const obj=g.scene.children.find(o=>Math.abs(o.position.x-d.p[0])<1e-6);
+  obj.traverse(o=>{if(o.isMesh&&ro.length<2){const c=new T.Vector3();o.getWorldPosition(c);ro.push([+c.x.toFixed(2),+c.y.toFixed(2),+c.z.toFixed(2)]);}});
+  return {ndc:[+v.x.toFixed(2),+v.y.toFixed(2),+v.z.toFixed(2)],cam:[cam.position.x,cam.position.y,cam.position.z].map(n=>+n.toFixed(2)),fov:cam.fov,drone:d.p,meshWorld:ro};
+});
+console.log(JSON.stringify(out));
+await p.waitForTimeout(800);await p.screenshot({path:"artifacts/actors/ally-face2.png"});
+await b.close();

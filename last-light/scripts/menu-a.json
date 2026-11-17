@@ -1,0 +1,7 @@
+{
+  "weather": "sunset",
+  "menu": true,
+  "menuOnly": true,
+  "menuView": [12, 2.15, 197.5, -2, 2.55, 179.2, 42],
+  "outDir": "artifacts/menu-a"
+}

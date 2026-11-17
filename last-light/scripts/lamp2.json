@@ -1,0 +1,9 @@
+{
+  "weather": "sunset",
+  "menu": false,
+  "outDir": "artifacts/lamp",
+  "views": [
+    {"name": "tower-view", "x": -170, "z": -196, "y": 2.0, "tx": -120, "ty": 18, "tz": -152},
+    {"name": "venue-air", "x": -140, "z": -110, "y": 55, "tx": -170, "ty": 0, "tz": -200}
+  ]
+}

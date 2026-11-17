@@ -1,0 +1,11 @@
+{
+  "outDir": "artifacts/gate",
+  "mode": "explore",
+  "menu": false,
+  "views": [
+    { "name": "gate-front", "x": 0, "z": 196, "y": 1, "tx": 0, "tz": 178, "ty": 1.6, "wait": 1200 },
+    { "name": "gate-step", "x": 0, "z": 190, "y": 1, "tx": 0, "tz": 178, "ty": 1.2, "wait": 1200 },
+    { "name": "gate-side", "x": 14, "z": 186, "y": 1, "tx": 0, "tz": 178, "ty": 1.4, "wait": 1200 },
+    { "name": "gate-top", "x": 0, "z": 186, "y": 22, "tx": 0, "tz": 180, "ty": 0, "wait": 1200 }
+  ]
+}

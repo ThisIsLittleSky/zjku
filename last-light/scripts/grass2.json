@@ -1,0 +1,12 @@
+{
+  "weather": "sunset",
+  "menu": false,
+  "outDir": "artifacts/grass2",
+  "views": [
+    {"name": "axis-close", "x": 0, "z": 40, "y": 1.1, "tx": 1, "ty": 0.4, "tz": 32},
+    {"name": "axis-eye", "x": 0, "z": 44, "y": 1.7, "tx": 0, "ty": 0.6, "tz": 6},
+    {"name": "lawn-wide", "x": -24, "z": -158, "y": 1.7, "tx": -24, "ty": 0.4, "tz": -182},
+    {"name": "pave-edge", "x": 12, "z": 20, "y": 1.6, "tx": 4, "ty": 0.3, "tz": 6},
+    {"name": "garden", "x": -158, "z": 84, "y": 1.6, "tx": -155, "ty": 0.4, "tz": 96}
+  ]
+}

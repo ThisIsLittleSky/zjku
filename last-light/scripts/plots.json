@@ -1,0 +1,12 @@
+{
+  "weather": "sun",
+  "menu": false,
+  "outDir": "artifacts/plots",
+  "views": [
+    {"name": "field-close", "x": 150, "z": 78, "y": 2.0, "tx": 161, "ty": 1.4, "tz": 92},
+    {"name": "field-air", "x": 161, "z": 60, "y": 26, "tx": 161, "ty": 0, "tz": 105},
+    {"name": "field-sun", "x": 140, "z": 128, "y": 2.0, "tx": 161, "ty": 1.6, "tz": 120},
+    {"name": "park-tree", "x": -158, "z": 82, "y": 2.2, "tx": -158, "ty": 4.5, "tz": 96},
+    {"name": "park-air", "x": -158, "z": 62, "y": 22, "tx": -158, "ty": 2, "tz": 100}
+  ]
+}

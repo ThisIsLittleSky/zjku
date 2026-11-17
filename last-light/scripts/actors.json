@@ -1,0 +1,13 @@
+{
+  "outDir": "artifacts/actors",
+  "mode": "campaign",
+  "menu": false,
+  "views": [
+    { "name": "enemy-front", "stage": 1, "x": -38, "z": 108.6, "y": 1, "tx": -38, "tz": 112, "ty": 1.1, "weapon": "deagle", "wait": 1800 },
+    { "name": "enemy-side", "stage": 1, "x": -35.4, "z": 112, "y": 1, "tx": -38, "tz": 112, "ty": 1.1, "weapon": "deagle", "wait": 1500 },
+    { "name": "squad-far", "stage": 1, "x": -38, "z": 100, "y": 1, "tx": -38, "tz": 112, "ty": 1.4, "weapon": "ak", "wait": 1500 },
+    { "name": "pistol-hip", "stage": 1, "x": -20, "z": 96, "y": 1, "tx": -20, "tz": 70, "ty": 4, "weapon": "deagle", "wait": 1200 },
+    { "name": "knife-hip", "stage": 1, "x": -20, "z": 96, "y": 1, "tx": -20, "tz": 70, "ty": 4, "weapon": "knife", "wait": 1200 },
+    { "name": "awp-ads", "stage": 1, "x": -20, "z": 96, "y": 1, "tx": -20, "tz": 70, "ty": 4, "weapon": "awp", "aim": true, "wait": 1500 }
+  ]
+}

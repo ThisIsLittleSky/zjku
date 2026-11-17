@@ -1,0 +1,12 @@
+﻿import {chromium} from "@playwright/test";
+const browser=await chromium.launch({headless:true,executablePath:"C:/Users/SKY/AppData/Local/ms-playwright/chromium-1234/chrome-win64/chrome.exe",args:["--enable-webgl","--ignore-gpu-blocklist"]});
+const page=await browser.newPage({viewport:{width:1600,height:1000}});
+page.on("pageerror",e=>console.log("ERR",e.message));
+await page.goto("http://127.0.0.1:5173/?qa=1");
+await page.waitForFunction(()=>document.getElementById("loading")?.classList.contains("hidden"),{timeout:150000});
+await page.click("#mode-campaign");await page.click("#start");await page.waitForTimeout(500);
+await page.click('[data-class="assault"]');await page.waitForTimeout(1200);
+console.log(JSON.stringify(await page.evaluate(()=>window.__game.view()),null,1));
+await page.evaluate(()=>window.__game.aim(true));await page.waitForTimeout(1200);
+console.log(JSON.stringify(await page.evaluate(()=>window.__game.view()),null,1));
+await browser.close();

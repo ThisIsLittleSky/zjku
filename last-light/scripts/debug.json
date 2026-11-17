@@ -1,0 +1,11 @@
+{
+  "weather": "sunset",
+  "menu": false,
+  "outDir": "artifacts/debug",
+  "views": [
+    {"name": "sport-air", "x": -169, "z": -140, "y": 30, "tx": -169, "ty": 0, "tz": -206},
+    {"name": "sport-goal2", "x": -169, "z": -160, "y": 1.4, "tx": -169, "ty": 1.6, "tz": -153},
+    {"name": "sport-goal3", "x": -150, "z": -150, "y": 2, "tx": -169, "ty": 1.4, "tz": -153},
+    {"name": "sport-north", "x": -169, "z": -250, "y": 3, "tx": -169, "ty": 2, "tz": -259}
+  ]
+}

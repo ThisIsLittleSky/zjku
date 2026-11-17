@@ -1,0 +1,14 @@
+{
+  "weather": "sunset",
+  "menu": true,
+  "views": [
+    {"name": "south-gate", "x": 0, "z": 205, "tx": 0, "ty": 4, "tz": 178},
+    {"name": "mingde-south", "x": -22, "z": -100, "y": 1.6, "tx": -22, "ty": 9, "tz": -130},
+    {"name": "mingde-facade", "x": -22, "z": -114, "y": 1.6, "tx": -22, "ty": 6, "tz": -130},
+    {"name": "zhixing-east", "x": 14, "z": 104, "y": 1.8, "tx": -22, "ty": 9, "tz": 104},
+    {"name": "west-garden", "x": -158, "z": 62, "y": 24, "tx": -158, "ty": 0, "tz": 105},
+    {"name": "east-field", "x": 161, "z": 60, "y": 24, "tx": 161, "ty": 0, "tz": 105},
+    {"name": "sports-goal", "x": -169, "z": -142, "y": 1.6, "tx": -169, "ty": 2.4, "tz": -153},
+    {"name": "sports-wide", "x": -169, "z": -120, "ty": 6, "tx": -169, "tz": -206}
+  ]
+}

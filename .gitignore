@@ -1,0 +1,16 @@
+# 依赖与构建产物
+last-light/node_modules/
+last-light/dist/
+
+# 截图与 QA 产物（体积大，按需本地生成）
+last-light/artifacts/
+
+# 系统与编辑器
+.DS_Store
+Thumbs.db
+*.log
+
+# 临时文件
+*.tmp
+*.bak
+.vite/

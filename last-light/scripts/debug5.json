@@ -1,0 +1,10 @@
+{
+  "weather": "sunset",
+  "menu": false,
+  "outDir": "artifacts/debug5",
+  "views": [
+    {"name": "zx-elevation", "x": -150, "z": 104, "y": 6, "tx": -92, "ty": 9, "tz": 104},
+    {"name": "zx-elev2", "x": -138, "z": 112, "y": 3, "tx": -92, "ty": 8, "tz": 100},
+    {"name": "zx-drum", "x": -118, "z": 96, "y": 2, "tx": -95, "ty": 4, "tz": 104}
+  ]
+}

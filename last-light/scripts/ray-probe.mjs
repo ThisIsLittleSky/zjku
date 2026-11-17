@@ -1,0 +1,20 @@
+﻿import {chromium} from "@playwright/test";
+const b=await chromium.launch({headless:true,executablePath:"C:/Users/SKY/AppData/Local/ms-playwright/chromium-1234/chrome-win64/chrome.exe",args:["--enable-webgl","--ignore-gpu-blocklist"]});
+const p=await b.newPage({viewport:{width:1200,height:800}});
+p.on("pageerror",e=>console.log("ERR",e.message));
+await p.goto("http://127.0.0.1:5173/?qa=1");
+await p.waitForFunction(()=>document.getElementById("loading")?.classList.contains("hidden"),{timeout:150000});
+await p.click("#mode-campaign");await p.click("#start");await p.waitForTimeout(400);
+await p.click('[data-class="assault"]');await p.waitForTimeout(1500);
+const out=await p.evaluate(()=>{
+  const g=window.__game, T=g.THREE; const d=g.drones()[0];
+  const cam=g.scene.children.find(o=>o.isCamera)||window.__cam;
+  const camPos=g.view().cam;
+  const target=new T.Vector3(d.p[0],1.1,d.p[2]);
+  const dir=target.clone().sub(new T.Vector3(...camPos)).normalize();
+  const ray=new T.Raycaster(new T.Vector3(...camPos),dir,0.1,60);
+  const hits=ray.intersectObjects(g.scene.children,true).slice(0,3).map(h=>({d:+h.distance.toFixed(2),n:h.object.type,name:h.object.name||h.object.parent?.type}));
+  return {drone:d.p, cam:camPos, dir:dir.toArray().map(v=>+v.toFixed(2)), hits};
+});
+console.log(JSON.stringify(out));
+await b.close();

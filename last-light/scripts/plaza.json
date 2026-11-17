@@ -1,0 +1,11 @@
+{
+  "weather": "sun",
+  "menu": false,
+  "outDir": "artifacts/sunken",
+  "views": [
+    {"name": "s-air", "x": -71, "z": -96, "y": 20, "tx": -71, "ty": -1.4, "tz": -122},
+    {"name": "s-center", "x": -71, "z": -122.5, "y": -1.0, "tx": -76, "ty": 9, "tz": -132},
+    {"name": "s-stairs", "x": -71, "z": -108, "y": 1.6, "tx": -71, "ty": -1.2, "tz": -122},
+    {"name": "s-inside", "x": -62, "z": -121, "y": -1.0, "tx": -80, "ty": 5, "tz": -126}
+  ]
+}

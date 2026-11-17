@@ -1,0 +1,8 @@
+{
+  "menu": false,
+  "outDir": "artifacts/weather",
+  "views": [
+    {"name": "menu-night", "weather": "night", "mode": "menu"},
+    {"name": "menu-rain", "weather": "rain", "mode": "menu"}
+  ]
+}

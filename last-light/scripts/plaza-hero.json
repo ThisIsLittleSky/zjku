@@ -1,0 +1,10 @@
+{
+  "weather": "sun",
+  "menu": false,
+  "outDir": "artifacts/sunken",
+  "views": [
+    {"name": "hero", "x": -84, "z": -104, "y": 1.8, "tx": -74, "ty": 10, "tz": -132},
+    {"name": "hero2", "x": -78, "z": -100, "y": 1.8, "tx": -72, "ty": 9, "tz": -131},
+    {"name": "rim", "x": -88, "z": -112, "y": 2.2, "tx": -70, "ty": -1, "tz": -124}
+  ]
+}

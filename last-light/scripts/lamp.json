@@ -1,0 +1,11 @@
+{
+  "weather": "sunset",
+  "menu": false,
+  "outDir": "artifacts/lamp",
+  "views": [
+    {"name": "lamp-southwest", "x": -169, "z": -150, "y": 1.7, "tx": -200, "ty": 16, "tz": -166},
+    {"name": "lamp-field", "x": -150, "z": -175, "y": 1.6, "tx": -200, "ty": 20, "tz": -166},
+    {"name": "lamp-wide", "x": -130, "z": -140, "y": 2.0, "tx": -196, "ty": 12, "tz": -172},
+    {"name": "lamp-air", "x": -166, "z": -120, "y": 38, "tx": -190, "ty": 10, "tz": -180}
+  ]
+}

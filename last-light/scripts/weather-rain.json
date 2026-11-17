@@ -1,0 +1,10 @@
+{
+  "weather": "rain",
+  "menu": true,
+  "outDir": "artifacts/weather/rain",
+  "views": [
+    {"name": "gate", "x": 22, "z": 196, "y": 1.7, "tx": 6, "ty": 9, "tz": 178},
+    {"name": "axis", "x": 4, "z": 60, "y": 1.7, "tx": 2, "ty": 12, "tz": -40},
+    {"name": "wet", "x": 4, "z": 30, "y": 1.4, "tx": 2, "ty": 0.2, "tz": 6}
+  ]
+}

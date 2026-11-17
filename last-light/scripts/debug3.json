@@ -1,0 +1,10 @@
+{
+  "weather": "sunset",
+  "menu": false,
+  "outDir": "artifacts/debug3",
+  "views": [
+    {"name": "zx-front", "x": -128, "z": 104, "y": 1.6, "tx": -92, "ty": 10, "tz": 104},
+    {"name": "zx-oblique", "x": -118, "z": 128, "y": 1.7, "tx": -90, "ty": 9, "tz": 100},
+    {"name": "zx-air", "x": -135, "z": 60, "y": 34, "tx": -80, "ty": 6, "tz": 104}
+  ]
+}

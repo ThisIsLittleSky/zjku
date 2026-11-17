@@ -1,0 +1,10 @@
+{
+  "weather": "sunset",
+  "menu": false,
+  "outDir": "artifacts/lamps",
+  "views": [
+    {"name": "led-post-close", "x": 12, "z": 20, "y": 1.5, "tx": 15.5, "ty": 2.2, "tz": 22},
+    {"name": "led-post-far", "x": 9, "z": 44, "y": 1.6, "tx": 30, "ty": 2.4, "tz": 0},
+    {"name": "led-bollard", "x": 3, "z": 30, "y": 1.1, "tx": 9.4, "ty": 0.5, "tz": 30}
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "weather": "sun",
+  "menu": false,
+  "outDir": "artifacts/plots",
+  "views": [
+    {"name": "maize-plant", "x": 152, "z": 92, "y": 1.5, "tx": 156.5, "ty": 1.6, "tz": 92},
+    {"name": "sun-plant", "x": 152, "z": 128, "y": 1.6, "tx": 156, "ty": 2.2, "tz": 124},
+    {"name": "field-row", "x": 148, "z": 100, "y": 1.7, "tx": 176, "ty": 1.5, "tz": 104}
+  ]
+}

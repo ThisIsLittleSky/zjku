@@ -1,0 +1,10 @@
+{
+  "weather": "sunset",
+  "menu": false,
+  "outDir": "artifacts/debug15",
+  "views": [
+    {"name": "kerb-face", "x": 60, "z": 61, "y": 0.9, "tx": 60, "ty": 0.15, "tz": 70},
+    {"name": "kerb-step", "x": 62, "z": 70.5, "y": 1.2, "tx": 66, "ty": 0.1, "tz": 61},
+    {"name": "maple-row", "x": -20, "z": 88, "y": 1.6, "tx": -30, "ty": 3.5, "tz": 120}
+  ]
+}

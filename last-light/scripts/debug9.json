@@ -1,0 +1,10 @@
+{
+  "weather": "sunset",
+  "menu": false,
+  "outDir": "artifacts/debug9",
+  "views": [
+    {"name": "e1", "x": 30, "z": 104, "y": 1.8, "tx": -20, "ty": 10, "tz": 104},
+    {"name": "e2", "x": 18, "z": 86, "y": 1.8, "tx": -20, "ty": 9, "tz": 110},
+    {"name": "e3", "x": 40, "z": 130, "y": 2.4, "tx": -20, "ty": 9, "tz": 108}
+  ]
+}

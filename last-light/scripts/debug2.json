@@ -1,0 +1,10 @@
+{
+  "weather": "sunset",
+  "menu": false,
+  "outDir": "artifacts/debug2",
+  "views": [
+    {"name": "south-air", "x": -169, "z": -190, "y": 40, "tx": -169, "ty": 0, "tz": -110},
+    {"name": "south-close", "x": -169, "z": -145, "y": 1.6, "tx": -169, "ty": 1.6, "tz": -100},
+    {"name": "west-of-field", "x": -230, "z": -140, "y": 3, "tx": -169, "ty": 2, "tz": -150}
+  ]
+}

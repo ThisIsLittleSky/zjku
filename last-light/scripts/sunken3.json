@@ -1,0 +1,11 @@
+{
+  "weather": "sun",
+  "menu": false,
+  "outDir": "artifacts/sunken",
+  "views": [
+    {"name": "in-south", "x": -91, "z": -141, "y": -1.2, "tx": -91, "ty": 1.4, "tz": -128},
+    {"name": "in-west", "x": -90, "z": -140, "y": -1.3, "tx": -104, "ty": 0.6, "tz": -140},
+    {"name": "in-north", "x": -91, "z": -142, "y": -1.3, "tx": -91, "ty": 0.6, "tz": -150},
+    {"name": "motto", "x": -91, "z": -133.5, "y": 1.2, "tx": -91, "ty": 1.5, "tz": -128}
+  ]
+}

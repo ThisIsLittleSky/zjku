@@ -1,0 +1,7 @@
+{
+  "weather": "sunset",
+  "menuOnly": false,
+  "menu": true,
+  "outDir": "artifacts/shots",
+  "views": []
+}

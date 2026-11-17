@@ -1,0 +1,10 @@
+{
+  "weather": "sunset",
+  "menu": false,
+  "outDir": "artifacts/debug12",
+  "views": [
+    {"name": "kerb-road", "x": 0, "z": 40, "y": 1.6, "tx": 0, "ty": 0.2, "tz": 63},
+    {"name": "kerb-side", "x": 60, "z": 61, "y": 1.4, "tx": 90, "ty": 0.3, "tz": 61},
+    {"name": "kerb-axis", "x": -6, "z": 90, "y": 1.7, "tx": -30, "ty": 1.2, "tz": 120}
+  ]
+}

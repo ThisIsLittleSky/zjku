@@ -1,0 +1,11 @@
+{
+  "weather": "sunset",
+  "menu": false,
+  "outDir": "artifacts/debug8",
+  "views": [
+    {"name": "a", "x": -2, "z": 140, "y": 1.7, "tx": -24, "ty": 9, "tz": 106},
+    {"name": "b", "x": -8, "z": 146, "y": 2.2, "tx": -26, "ty": 8, "tz": 104},
+    {"name": "c", "x": -6, "z": 68, "y": 1.8, "tx": -24, "ty": 8, "tz": 112},
+    {"name": "d", "x": 2, "z": 118, "y": 3.2, "tx": -24, "ty": 7, "tz": 104}
+  ]
+}

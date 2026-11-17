@@ -1,0 +1,11 @@
+{
+  "weather": "sunset",
+  "menu": false,
+  "outDir": "artifacts/debug13",
+  "views": [
+    {"name": "walk-east", "x": -6, "z": 120, "y": 1.7, "tx": -26, "ty": 2.2, "tz": 96},
+    {"name": "sidewalk", "x": 30, "z": 60, "y": 1.6, "tx": 95, "ty": 1.2, "tz": 66},
+    {"name": "axis-south", "x": 0, "z": 145, "y": 1.7, "tx": 6, "ty": 2.0, "tz": 95},
+    {"name": "kerb-air", "x": -60, "z": 30, "y": 12, "tx": -40, "ty": 0, "tz": 70}
+  ]
+}

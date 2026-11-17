@@ -1,0 +1,10 @@
+{
+  "weather": "sun",
+  "menu": false,
+  "outDir": "artifacts/zhixing",
+  "views": [
+    {"name": "east-front", "x": -2, "z": 112, "y": 2.0, "tx": -20, "ty": 10, "tz": 112},
+    {"name": "east-south", "x": -4, "z": 132, "y": 2.0, "tx": -20, "ty": 9, "tz": 120},
+    {"name": "east-air", "x": 2, "z": 140, "y": 24, "tx": -22, "ty": 6, "tz": 108}
+  ]
+}

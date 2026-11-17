@@ -1,0 +1,341 @@
+import * as THREE from 'three';
+import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import type {WeaponId} from './state.ts';
+
+/**
+ * Weapon models. Everything is centimetre-accurate against the real guns and
+ * built from rounded boxes / lathes so the silhouette holds up in the first
+ * person view without any external asset download.
+ *
+ * Convention: barrel points down -Z, origin sits inside the grip, +Y is up.
+ */
+
+export interface WeaponModel {
+  root: THREE.Group;
+  muzzle: THREE.Object3D;
+  mag: THREE.Group | null;
+  rear: THREE.Group;
+  bolt: THREE.Group | null;
+  slide: THREE.Group | null;
+  ejection: THREE.Object3D;
+  sightY: number;
+  sightZ: number;
+  reach: number;
+  shell: THREE.Vector3;
+}
+
+const cache = new Map<string, THREE.Material>();
+const mat = (color: string, metalness: number, roughness: number, extra: THREE.MeshStandardMaterialParameters = {}) => {
+  const key = `${color}|${metalness}|${roughness}|${JSON.stringify(extra)}`;
+  let m = cache.get(key);
+  if (!m) {
+    m = new THREE.MeshStandardMaterial({color, metalness, roughness, ...extra});
+    cache.set(key, m);
+  }
+  return m;
+};
+
+export const GUN_METAL = () => mat('#4c5458', .55, .42);
+export const GUN_DARK = () => mat('#262b2d', .40, .52);
+export const GUN_POLYMER = () => mat('#31383a', .10, .74);
+export const GUN_WOOD = () => mat('#6d4326', 0, .58, {bumpScale: .6});
+export const GUN_OLIVE = () => mat('#3d4a35', .18, .62);
+export const GUN_STEEL = () => mat('#a8b0b0', .85, .28);
+export const GUN_GLOVE = () => mat('#20272a', .05, .88);
+export const GUN_SLEEVE = () => mat('#2c3a38', .02, .95);
+
+const boxCache = new Map<string, THREE.BufferGeometry>();
+/** Rounded box keyed by size so repeated parts share one geometry. */
+function rbox(w: number, h: number, d: number, r = 0.012) {
+  const key = `${w}|${h}|${d}|${r}`;
+  let g = boxCache.get(key);
+  if (!g) {
+    g = new RoundedBoxGeometry(w, h, d, 2, Math.min(r, Math.min(w, h, d) / 2 - 0.001));
+    boxCache.set(key, g);
+  }
+  return g;
+}
+
+function part(parent: THREE.Object3D, w: number, h: number, d: number, m: THREE.Material, x = 0, y = 0, z = 0, r = 0.012) {
+  const mesh = new THREE.Mesh(rbox(w, h, d, r), m);
+  mesh.position.set(x, y, z);
+  parent.add(mesh);
+  return mesh;
+}
+
+function tube(parent: THREE.Object3D, r: number, len: number, m: THREE.Material, x = 0, y = 0, z = 0, rz = 0, seg = 14) {
+  const mesh = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, seg, 1), m);
+  mesh.rotation.set(Math.PI / 2, 0, rz);
+  mesh.position.set(x, y, z);
+  parent.add(mesh);
+  return mesh;
+}
+
+function hand(parent: THREE.Object3D, side: number, grip: THREE.Vector3, wrap: number, reach: THREE.Vector3) {
+  // Palm + four curled fingers + thumb: enough to read as a hand at 30 cm.
+  const glove = GUN_GLOVE();
+  const palm = part(parent, .075, .095, .10, glove, grip.x, grip.y, grip.z, .028);
+  palm.rotation.set(-.25, 0, side * .12);
+  for (let i = 0; i < 4; i++) {
+    const finger = part(parent, .085, .026, .036, glove, grip.x - side * .002, grip.y + .028 - i * .028, grip.z - .045, .012);
+    finger.rotation.set(.55 + wrap * .5, 0, 0);
+  }
+  const thumb = part(parent, .028, .07, .034, glove, grip.x + side * .042, grip.y + .012, grip.z - .01, .012);
+  thumb.rotation.set(.9, 0, side * .35);
+  const forearm = part(parent, .085, .09, reach.z, GUN_SLEEVE(), grip.x + side * .012, grip.y - .075, grip.z + reach.z / 2 + .04, .03);
+  forearm.rotation.set(reach.x, 0, side * .05);
+  return palm;
+}
+
+export function buildWeapon(id: WeaponId): WeaponModel {
+  const root = new THREE.Group();
+  const rear = new THREE.Group();
+  root.add(rear);
+  const muzzle = new THREE.Object3D();
+  const ejection = new THREE.Object3D();
+  let mag: THREE.Group | null = null;
+  let bolt: THREE.Group | null = null;
+  let slide: THREE.Group | null = null;
+  let sightY = .05;
+  let sightZ = -.2;
+  let reach = .4;
+
+  if (id === 'ak') {
+    // ---- AKM: stamped receiver, wooden furniture, 30-round curved mag.
+    part(root, .062, .078, .30, GUN_METAL(), 0, 0, -.10, .008);
+    part(root, .052, .026, .30, GUN_METAL(), 0, .052, -.10, .006); // dust cover
+    part(root, .04, .014, .20, GUN_DARK(), 0, .068, -.12, .005); // rear sight block
+    part(root, .058, .062, .10, GUN_WOOD(), 0, .014, -.27, .01); // lower handguard
+    part(root, .05, .045, .085, GUN_WOOD(), 0, .066, -.27, .01); // upper handguard
+    part(root, .03, .03, .07, GUN_METAL(), 0, .062, -.36, .005); // gas block
+    tube(root, .0125, .46, GUN_METAL(), .002, .055, -.30); // gas tube
+    tube(root, .0115, .34, GUN_STEEL(), 0, .012, -.44); // barrel
+    part(root, .03, .028, .05, GUN_METAL(), 0, .012, -.60, .004);
+    const brake = tube(root, .017, .055, GUN_METAL(), 0, .012, -.645);
+    brake.rotation.z = .16;
+    part(root, .012, .048, .012, GUN_METAL(), 0, .03, -.565, .004); // front sight post
+    part(root, .046, .03, .012, GUN_METAL(), 0, .05, -.565, .006); // sight ears
+    part(root, .012, .052, .012, GUN_METAL(), 0, .026, -.585, .004);
+    // trigger group
+    part(root, .05, .022, .14, GUN_METAL(), 0, -.045, -.06, .006);
+    part(root, .012, .034, .012, GUN_DARK(), 0, -.062, -.055, .004).rotation.x = .18;
+    part(root, .034, .042, .03, GUN_DARK(), 0, -.062, -.085, .008);
+    // pistol grip
+    const grip = part(root, .036, .105, .055, GUN_WOOD(), 0, -.088, .015, .012);
+    grip.rotation.x = -.30;
+    // stock
+    part(root, .036, .028, .12, GUN_WOOD(), 0, .006, .105, .01);
+    const stock = part(root, .04, .085, .20, GUN_WOOD(), 0, -.012, .27, .012);
+    stock.rotation.x = -.10;
+    part(root, .042, .112, .022, GUN_DARK(), 0, -.02, .375, .008);
+    // selector + charging handle
+    part(root, .014, .012, .13, GUN_METAL(), .034, .03, -.10, .004);
+    part(root, .022, .02, .05, GUN_STEEL(), .04, .04, -.02, .006);
+    // curved magazine
+    mag = new THREE.Group();
+    mag.position.set(0, -.055, -.16);
+    const magShape = new THREE.Shape();
+    magShape.moveTo(-.019, 0);
+    magShape.lineTo(.019, 0);
+    magShape.lineTo(.026, -.11);
+    magShape.quadraticCurveTo(.03, -.176, .008, -.196);
+    magShape.lineTo(-.03, -.16);
+    magShape.closePath();
+    const magGeo = new THREE.ExtrudeGeometry(magShape, {depth: .036, bevelEnabled: true, bevelSize: .004, bevelThickness: .004, bevelSegments: 1, steps: 1, curveSegments: 8});
+    magGeo.translate(0, 0, -.018);
+    const magMesh = new THREE.Mesh(magGeo, GUN_DARK());
+    mag.add(magMesh);
+    part(mag, .042, .014, .042, GUN_METAL(), 0, -.19, 0, .006);
+    root.add(mag);
+    hand(root, -1, new THREE.Vector3(0, -.105, .03), 1, new THREE.Vector3(-.18, 0, .42));
+    hand(root, 1, new THREE.Vector3(.028, .012, -.30), .4, new THREE.Vector3(-.34, 0, .40));
+    muzzle.position.set(0, .012, -.675);
+    ejection.position.set(.034, .03, -.10);
+    sightY = .084;
+    sightZ = -.45;
+    reach = .42;
+  } else if (id === 'awp') {
+    // ---- AWP/L96: olive chassis, fluted barrel, big scope, bolt action.
+    part(root, .062, .07, .22, GUN_OLIVE(), 0, -.01, -.06, .014);
+    part(rear, .05, .09, .30, GUN_OLIVE(), 0, -.055, .12, .02); // buttstock body
+    part(root, .046, .05, .16, GUN_OLIVE(), 0, .012, -.20, .016); // forend
+    const cheek = part(rear, .044, .03, .16, GUN_DARK(), 0, .038, .12, .012);
+    cheek.rotation.x = -.06;
+    part(rear, .05, .115, .026, GUN_DARK(), 0, -.055, .272, .01); // recoil pad
+    part(root, .034, .10, .052, GUN_OLIVE(), 0, -.088, -.01, .014); // grip
+    part(root, .02, .03, .13, GUN_METAL(), 0, -.02, -.055, .006); // trigger housing
+    part(root, .011, .032, .011, GUN_STEEL(), 0, -.038, -.05, .004).rotation.x = .2;
+    tube(root, .0145, .60, GUN_METAL(), 0, .012, -.42); // barrel
+    for (let i = 0; i < 5; i++) part(root, .032, .032, .012, GUN_DARK(), 0, .012, -.24 - i * .035, .01); // fluting bands
+    const brake = tube(root, .019, .06, GUN_DARK(), 0, .012, -.735);
+    brake.rotation.z = 0;
+    part(root, .036, .036, .014, GUN_DARK(), 0, .012, -.708, .006);
+    // scope
+    tube(root, .024, .26, GUN_DARK(), 0, .086, -.06);
+    tube(root, .031, .05, GUN_DARK(), 0, .086, -.20);
+    tube(root, .028, .05, GUN_DARK(), 0, .086, .07);
+    part(root, .03, .034, .03, GUN_METAL(), 0, .112, -.06, .008); // elevation turret
+    part(root, .034, .03, .03, GUN_METAL(), .03, .086, -.06, .008); // windage
+    part(root, .016, .03, .022, GUN_METAL(), 0, .066, -.16, .005);
+    part(root, .016, .03, .022, GUN_METAL(), 0, .066, .02, .005);
+    // bolt handle
+    bolt = new THREE.Group();
+    bolt.position.set(.03, .022, .03);
+    tube(bolt, .006, .07, GUN_STEEL(), 0, 0, 0, 0).rotation.set(0, 0, Math.PI / 2.2);
+    const knob = new THREE.Mesh(new THREE.SphereGeometry(.012, 10, 8), GUN_STEEL());
+    knob.position.set(.032, .026, 0);
+    bolt.add(knob);
+    root.add(bolt);
+    // magazine + bipod
+    mag = new THREE.Group();
+    part(mag, .05, .07, .08, GUN_DARK(), 0, -.05, -.12, .01);
+    root.add(mag);
+    for (const s of [-1, 1]) {
+      const leg = part(root, .008, .12, .008, GUN_METAL(), s * .022, -.045, -.36, .003);
+      leg.rotation.z = s * .42;
+    }
+    hand(root, -1, new THREE.Vector3(0, -.10, .01), 1, new THREE.Vector3(-.16, 0, .44));
+    hand(root, 1, new THREE.Vector3(.022, -.02, -.24), .5, new THREE.Vector3(-.30, 0, .40));
+    muzzle.position.set(0, .012, -.77);
+    ejection.position.set(.03, .04, .02);
+    sightY = .092;
+    sightZ = -.25;
+    reach = .46;
+  } else if (id === 'deagle') {
+    // ---- Desert Eagle: big slide, exposed barrel, textured grip.
+    slide = new THREE.Group();
+    part(slide, .052, .062, .235, GUN_STEEL(), 0, .012, -.055, .008);
+    for (let i = 0; i < 7; i++) part(slide, .054, .012, .006, GUN_DARK(), 0, .012, .02 - i * .012, .002);
+    part(slide, .03, .012, .05, GUN_STEEL(), 0, .046, -.14, .004);
+    part(slide, .008, .014, .01, GUN_DARK(), 0, .055, -.165, .002);
+    part(slide, .028, .014, .01, GUN_DARK(), 0, .052, .015, .003);
+    root.add(slide);
+    part(root, .05, .046, .20, GUN_METAL(), 0, -.02, -.06, .008); // frame
+    part(root, .056, .05, .10, GUN_STEEL(), 0, .012, -.19, .01); // barrel shroud
+    const bore = tube(root, .017, .06, GUN_DARK(), 0, .012, -.235);
+    bore.rotation.z = 0;
+    part(root, .04, .115, .062, GUN_POLYMER(), 0, -.085, .035, .014).rotation.x = -.24; // grip
+    for (let i = 0; i < 6; i++) part(root, .042, .008, .05, GUN_DARK(), 0, -.045 - i * .017, .038, .003);
+    part(root, .03, .022, .05, GUN_METAL(), 0, -.058, -.055, .006); // trigger guard
+    part(root, .01, .028, .01, GUN_STEEL(), 0, -.055, -.06, .003).rotation.x = .2;
+    mag = new THREE.Group();
+    part(mag, .034, .09, .048, GUN_DARK(), 0, -.085, .035, .01);
+    root.add(mag);
+    hand(root, -1, new THREE.Vector3(0, -.10, .05), 1, new THREE.Vector3(-.22, 0, .40));
+    hand(root, 1, new THREE.Vector3(-.03, -.09, .05), .8, new THREE.Vector3(-.20, 0, .40));
+    muzzle.position.set(0, .012, -.27);
+    ejection.position.set(.028, .03, -.02);
+    sightY = .058;
+    sightZ = -.18;
+    reach = .40;
+  } else if (id === 'knife') {
+    part(root, .026, .042, .12, GUN_DARK(), 0, 0, .03, .01); // grip
+    for (let i = 0; i < 4; i++) part(root, .028, .044, .008, GUN_METAL(), 0, 0, -.01 + i * .026, .003);
+    part(root, .05, .012, .018, GUN_STEEL(), 0, .006, -.055, .004); // guard
+    const blade = new THREE.Shape();
+    blade.moveTo(0, 0);
+    blade.lineTo(.11, .008);
+    blade.quadraticCurveTo(.14, .012, .15, .026);
+    blade.lineTo(.152, .006);
+    blade.lineTo(.11, -.012);
+    blade.lineTo(0, -.014);
+    blade.closePath();
+    const bladeGeo = new THREE.ExtrudeGeometry(blade, {depth: .006, bevelEnabled: true, bevelSize: .0018, bevelThickness: .0016, bevelSegments: 1, steps: 1});
+    bladeGeo.rotateY(-Math.PI / 2);
+    bladeGeo.rotateZ(Math.PI / 2);
+    bladeGeo.translate(0, .008, -.065);
+    root.add(new THREE.Mesh(bladeGeo, GUN_STEEL()));
+    hand(root, -1, new THREE.Vector3(0, -.005, .04), 1, new THREE.Vector3(-.25, 0, .40));
+    muzzle.position.set(0, 0, -.22);
+    ejection.position.set(0, 0, 0);
+    sightY = .02;
+    sightZ = -.1;
+    reach = .40;
+  } else if (id === 'mop') {
+    tube(root, .017, 1.28, GUN_STEEL(), 0, 0, -.34);
+    part(root, .05, .05, .09, GUN_DARK(), 0, 0, .30, .01);
+    part(root, .34, .05, .14, GUN_WOOD(), 0, -.02, -.95, .02);
+    for (let i = 0; i < 14; i++) part(root, .024, .16, .07, mat('#c8ccb8', 0, 1), (i - 6.5) * .024, -.09, -.96, .008).rotation.x = -.32;
+    hand(root, -1, new THREE.Vector3(0, -.01, -.05), 1, new THREE.Vector3(-.2, 0, .40));
+    muzzle.position.set(0, 0, -1.0);
+    ejection.position.set(0, 0, 0);
+    sightY = .02;
+    sightZ = -.3;
+    reach = .40;
+  } else if (id === 'bow') {
+    const curve = new THREE.QuadraticBezierCurve3(new THREE.Vector3(0, -.48, -.12), new THREE.Vector3(.05, 0, -.4), new THREE.Vector3(0, .48, -.12));
+    root.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 32, .014, 8, false), GUN_WOOD()));
+    const string = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, -.48, -.12), new THREE.Vector3(0, 0, .04), new THREE.Vector3(0, .48, -.12)]), new THREE.LineBasicMaterial({color: '#dcd8c4'}));
+    root.add(string);
+    part(root, .03, .09, .14, GUN_DARK(), 0, 0, -.02, .01);
+    hand(root, -1, new THREE.Vector3(0, -.02, .02), 1, new THREE.Vector3(-.2, 0, .40));
+    muzzle.position.set(0, 0, -.42);
+    ejection.position.set(0, 0, 0);
+    sightY = .02;
+    sightZ = -.26;
+    reach = .40;
+  } else {
+    // snowboard
+    const board = part(root, .30, .04, 1.15, mat('#b8724c', .05, .42), -.04, 0, -.25, .02);
+    board.rotation.z = -.35;
+    part(root, .22, .07, .16, GUN_DARK(), -.04, .04, -.06, .012);
+    part(root, .22, .07, .16, GUN_DARK(), -.04, .04, -.46, .012);
+    hand(root, -1, new THREE.Vector3(-.04, .06, -.20), 1, new THREE.Vector3(-.2, 0, .40));
+    muzzle.position.set(0, 0, -.8);
+    ejection.position.set(0, 0, 0);
+    sightY = .05;
+    sightZ = -.4;
+    reach = .40;
+  }
+
+  root.add(muzzle);
+  root.traverse(o => {
+    o.frustumCulled = false;
+    if ((o as THREE.Mesh).isMesh) {
+      o.castShadow = false;
+      o.receiveShadow = false;
+    }
+  });
+  return {root, muzzle, mag, rear, bolt, slide, ejection, sightY, sightZ, reach, shell: ejection.position.clone()};
+}
+
+/** Compact shoulder weapon used by the AI actors (no hands, fewer parts). */
+export function buildActorWeapon(kind: 'rifle' | 'sniper' | 'pistol'): THREE.Group {
+  const g = new THREE.Group();
+  if (kind === 'sniper') {
+    part(g, .05, .06, .2, GUN_OLIVE(), 0, 0, -.05, .01);
+    part(g, .046, .08, .26, GUN_OLIVE(), 0, -.03, .14, .014);
+    tube(g, .013, .8, GUN_METAL(), 0, .012, -.45);
+    tube(g, .023, .3, GUN_DARK(), 0, .075, -.05);
+    part(g, .03, .034, .09, GUN_OLIVE(), 0, -.06, -.16, .012);
+    part(g, .026, .09, .05, GUN_OLIVE(), 0, -.07, -.01, .012);
+    part(g, .05, .09, .022, GUN_DARK(), 0, -.04, .27, .008);
+  } else if (kind === 'pistol') {
+    part(g, .05, .06, .19, GUN_STEEL(), 0, .01, -.05, .008);
+    part(g, .048, .045, .18, GUN_METAL(), 0, -.02, -.05, .008);
+    part(g, .038, .10, .055, GUN_POLYMER(), 0, -.08, .04, .012).rotation.x = -.24;
+  } else {
+    part(g, .055, .07, .28, GUN_METAL(), 0, 0, -.09, .008);
+    part(g, .05, .05, .1, GUN_WOOD(), 0, .008, -.26, .01);
+    tube(g, .012, .34, GUN_METAL(), 0, .01, -.42);
+    part(g, .034, .10, .05, GUN_WOOD(), 0, -.075, .01, .012).rotation.x = -.28;
+    part(g, .036, .08, .2, GUN_WOOD(), 0, -.01, .25, .012);
+    const shape = new THREE.Shape();
+    shape.moveTo(-.017, 0);
+    shape.lineTo(.017, 0);
+    shape.lineTo(.024, -.1);
+    shape.quadraticCurveTo(.028, -.16, .006, -.178);
+    shape.lineTo(-.028, -.145);
+    shape.closePath();
+    const geo = new THREE.ExtrudeGeometry(shape, {depth: .034, bevelEnabled: true, bevelSize: .003, bevelThickness: .003, bevelSegments: 1, curveSegments: 6});
+    geo.translate(0, 0, -.017);
+    const mag = new THREE.Mesh(geo, GUN_DARK());
+    mag.position.set(0, -.05, -.14);
+    g.add(mag);
+  }
+  g.traverse(o => {
+    o.frustumCulled = false;
+    if ((o as THREE.Mesh).isMesh) o.castShadow = true;
+  });
+  return g;
+}

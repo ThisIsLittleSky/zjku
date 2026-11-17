@@ -1,0 +1,10 @@
+{
+  "weather": "sunset",
+  "menu": false,
+  "outDir": "artifacts/debug14",
+  "views": [
+    {"name": "axis-air", "x": 0, "z": 150, "y": 45, "tx": 0, "ty": 0, "tz": 60},
+    {"name": "walk-low", "x": 20, "z": 120, "y": 1.65, "tx": 0, "ty": 1.4, "tz": 96},
+    {"name": "paving-close", "x": -18, "z": 110, "y": 1.6, "tx": -18, "ty": 0.1, "tz": 100}
+  ]
+}

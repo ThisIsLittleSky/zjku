@@ -1,0 +1,9 @@
+{
+  "weather": "sun",
+  "menu": false,
+  "outDir": "artifacts/sunken",
+  "views": [
+    {"name": "top", "x": -91, "z": -139, "y": 45, "tx": -91, "ty": 0, "tz": -140},
+    {"name": "top2", "x": -70, "z": -128, "y": 40, "tx": -91, "ty": 0, "tz": -140}
+  ]
+}

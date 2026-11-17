@@ -1,0 +1,9 @@
+{
+  "weather": "sunset",
+  "menu": false,
+  "outDir": "artifacts/sunken",
+  "views": [
+    {"name": "south-air", "x": -48, "z": -66, "y": 22, "tx": -80, "ty": 0, "tz": -104},
+    {"name": "south-air2", "x": -90, "z": -70, "y": 16, "tx": -60, "ty": 1, "tz": -96}
+  ]
+}

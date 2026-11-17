@@ -1,0 +1,11 @@
+{
+  "weather": "sunset",
+  "menu": false,
+  "outDir": "artifacts/sunken",
+  "views": [
+    {"name": "stage-air", "x": -71, "z": -60, "y": 26, "tx": -71, "ty": 0, "tz": -106},
+    {"name": "stage-eye", "x": -71, "z": -110, "y": 1.6, "tx": -71, "ty": 3.2, "tz": -101},
+    {"name": "road-west", "x": -56, "z": -94, "y": 1.7, "tx": -112, "ty": 3, "tz": -94},
+    {"name": "screen", "x": -64, "z": -96, "y": 1.7, "tx": -64, "ty": 9, "tz": -83}
+  ]
+}
