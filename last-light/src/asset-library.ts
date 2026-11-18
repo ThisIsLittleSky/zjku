@@ -2,30 +2,40 @@ import * as THREE from 'three';
 import {GLTFLoader, type GLTF} from 'three/addons/loaders/GLTFLoader.js';
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
 import {clone} from 'three/addons/utils/SkeletonUtils.js';
+import {COLLECTION_IDS, COLLECTION_WEAPONS} from './collection';
 
 const assets = new Map<string, GLTF>();
 let pending: Promise<void> | undefined;
+const requests = new Map<string, Promise<boolean>>();
 export const assetStatus = {ready: false, failed: [] as string[]};
+export function hasAsset(id: string) { return assets.has(id); }
+export function loadAsset(id: string): Promise<boolean> {
+  if (assets.has(id)) return Promise.resolve(true);
+  const existing = requests.get(id); if (existing) return existing;
+  const request = (async () => {
+    try {
+      const folder = (COLLECTION_IDS as readonly string[]).includes(id) ? 'selected/' : '';
+      const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(`${import.meta.env.BASE_URL}models/${folder}${id}.glb`);
+      gltf.scene.traverse(o => {
+        if (!(o instanceof THREE.Mesh)) return;
+        o.geometry.userData.shared = true; o.castShadow = o.receiveShadow = true;
+        for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
+          if (m instanceof THREE.MeshStandardMaterial) for (const t of [m.map,m.normalMap,m.roughnessMap,m.metalnessMap,m.aoMap]) if (t) t.anisotropy=4;
+        }
+      });
+      assets.set(id, gltf);
+      assetStatus.failed = assetStatus.failed.filter(x => x !== id);
+      return true;
+    } catch (error) {
+      if (!assetStatus.failed.includes(id)) assetStatus.failed.push(id);
+      console.warn(`Model ${id} failed to load.`, error); return false;
+    } finally { requests.delete(id); }
+  })();
+  requests.set(id, request); return request;
+}
 export function loadGameAssets() {
   return pending ??= (async () => {
-    const manager=new THREE.LoadingManager();manager.onError=url=>{if(!assetStatus.failed.includes(url))assetStatus.failed.push(url);};
-    const loader = new GLTFLoader(manager).setMeshoptDecoder(MeshoptDecoder);
-    await Promise.all(['soldier','soldier-tactical','ak','awp','deagle'].map(async id => {
-      try {
-        const gltf = await loader.loadAsync(`${import.meta.env.BASE_URL}models/${id}.glb`);
-        gltf.scene.traverse(o => {
-          if (o instanceof THREE.Mesh) {
-            o.geometry.userData.shared = true;
-            o.castShadow = o.receiveShadow = true;
-            const materials = Array.isArray(o.material) ? o.material : [o.material];
-            materials.forEach(m => { if (m instanceof THREE.MeshStandardMaterial) {
-              for (const texture of [m.map,m.normalMap,m.roughnessMap,m.metalnessMap,m.aoMap]) if (texture) texture.anisotropy = 4;
-            }});
-          }
-        });
-        assets.set(id, gltf);
-      } catch(error) { assetStatus.failed.push(id); console.warn(`Model ${id} failed; using procedural fallback.`, error); }
-    }));
+    await Promise.all(['soldier','soldier-tactical','ak','awp','deagle', ...COLLECTION_WEAPONS].map(loadAsset));
     assetStatus.ready = true;
   })();
 }

@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import RAPIER from '@dimforge/rapier3d-compat';
 import type {Campus} from './world.ts';
 
 const BASE=.145;
@@ -21,7 +20,7 @@ export function buildLamps(c:Campus){
   const hx=x+Math.sin(ry)*1.15,hz=z+Math.cos(ry)*1.15;
   c.batch(hx,b+8.7,hz,1.5,.16,.62,iron,ry);
   c.batch(hx,b+8.58,hz,1.24,.06,.44,warm,ry);
-  c.physics.createCollider(RAPIER.ColliderDesc.cylinder(4.5,.2).setTranslation(x,b+4.5,z));
+  c.collider(x,b+4.5,z,.42,9,.42);
  };
  for(const x of [-119.6,119.6])for(let z=-256;z<=150;z+=38)mast(x,z,Math.PI/2);
  for(const z of [53.6,-76.4])for(let x=-196;x<=196;x+=44)mast(x,z,0);
@@ -40,7 +39,7 @@ export function buildLamps(c:Campus){
    c.batch(x+nx*(s*.5+.001),b+h*.72,z+nz*(s*.5+.001),nx?s*.04:s*.44,h*.58,nz?s*.04:s*.44,dark);
   }
   c.batch(x,b+h+.015,z,s*1.05,.03,s*1.05,iron);
-  c.physics.createCollider(RAPIER.ColliderDesc.cylinder(h/2,s*.55).setTranslation(x,b+h/2,z));
+  c.collider(x,b+h/2,z,s*1.15,h,s*1.15);
  };
  const post=(x:number,z:number)=>luminaire(x,z,3.05,.17);
  for(const x of [-15.5,15.5])for(let z=-60;z<=150;z+=17.5)post(x,z);

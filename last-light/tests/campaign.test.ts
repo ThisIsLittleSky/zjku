@@ -1,0 +1,149 @@
+﻿import test from 'node:test';
+import assert from 'node:assert/strict';
+import {Campaign} from '../src/campaign/runner.ts';
+import {CHAPTERS,CHAPTER_COUNT,STASHES,stepTotal} from '../src/campaign/script.ts';
+import {Inventory,SLOTS,ITEMS} from '../src/campaign/inventory.ts';
+import type {Host,StepDef} from '../src/campaign/types.ts';
+
+/** 一个只记账、不碰 DOM 的 Host，用来跑通状态机。 */
+function fakeHost(){
+ const log:{kind:string;text:string}[]=[];
+ let stance={x:0,y:0,z:0};
+ let alive=0;
+ const host:Host={
+  toast:text=>log.push({kind:'toast',text}),
+  playerPos:()=>stance,
+  say:lines=>log.push({kind:'say',text:lines.map(l=>l.text).join('/')}),
+  spawnEnemies:step=>{alive=(step.enemies??[]).reduce((n,g)=>n+g.count,0);},
+  spawnDrops:step=>log.push({kind:'drops',text:String(step.drops?.length??0)}),
+  remainingEnemies:()=>alive,
+  giveReward:reward=>{if(reward?.items)log.push({kind:'items',text:reward.items.join(',')});},
+  journalNote:(chapter,note)=>log.push({kind:'note',text:`${chapter}:${note}`}),
+  chapterCard:chapter=>log.push({kind:'chapter',text:chapter.title}),
+  objective:title=>log.push({kind:'objective',text:title}),
+  startQte:(id,step,done)=>{log.push({kind:'qte',text:id});done();},
+  installProgress:()=>{},
+  chapterDone:chapter=>log.push({kind:'done',text:chapter.title}),
+  allDone:()=>log.push({kind:'allDone',text:'ending'}),
+ };
+ return {host,log,moveTo:(x:number,z:number,y=0)=>{stance={x,y,z};},killAll:()=>{alive=0;},alive:()=>alive};
+}
+
+test('every chapter has steps and sits inside the campus bounds',()=>{
+ assert.equal(CHAPTER_COUNT,CHAPTERS.length);
+ assert.ok(stepTotal()>20,'章节总数太少');
+ for(const chapter of CHAPTERS){
+  assert.ok(chapter.steps.length>0,`${chapter.title} 没有步骤`);
+  for(const step of chapter.steps){
+   assert.ok(Math.abs(step.x)<320,`${step.id} x 越界`);
+   assert.ok(Math.abs(step.z)<340,`${step.id} z 越界`);
+   assert.ok((step.radius??5)>0,`${step.id} 半径非法`);
+  }
+ }
+});
+
+test('the campaign can be walked from the gate to the ending',()=>{
+ const rig=fakeHost();
+ const campaign=new Campaign(rig.host);
+ campaign.start();
+ assert.equal(campaign.chapter,0);
+ assert.equal(rig.log.filter(l=>l.kind==='chapter').length,1,'开局应播一次章节卡');
+
+ let guard=0;
+ while(!campaign.done&&guard++<400){
+  const step:StepDef=campaign.stepDef;
+  rig.moveTo(step.x,step.z,step.y??0);
+  rig.killAll();
+  // 需要按住 F 的步骤给足时间；其余靠 interact / 自动判定
+  if(step.kind==='install'){for(let i=0;i<80&&!campaign.done;i++)campaign.hold(.1);}
+  else if(step.kind==='defend'){for(let i=0;i<700&&!campaign.done;i++)campaign.update(.5);}
+  else if(step.kind==='pickup'&&step.item)campaign.completePickup(step.item);
+  else campaign.interact();
+  campaign.update(.1);
+  if(campaign.stepDef===step&&step.kind==='reach')campaign.update(.1);
+ }
+ assert.ok(campaign.done,'走不到结尾，卡在 '+(campaign.chapter+1)+' 章 '+campaign.stepDef.id);
+ assert.equal(rig.log.filter(l=>l.kind==='allDone').length,1);
+ assert.equal(campaign.chapter,CHAPTERS.length-1);
+});
+
+test('a missed optional window skips instead of stalling',()=>{
+ const rig=fakeHost();
+ const campaign=new Campaign(rig.host);
+ const index=CHAPTERS.findIndex(c=>c.steps.some(s=>s.optional&&s.window));
+ assert.ok(index>=0,'剧本里应当有带窗口的支线');
+ campaign.start();
+ campaign.enterChapter(index);
+ // 跳到支线那一步
+ let guard=0;
+ while(!campaign.done&&!campaign.stepDef.optional&&guard++<40){
+  const step=campaign.stepDef;rig.moveTo(step.x,step.z,step.y??0);rig.killAll();
+  if(step.kind==='install'){for(let i=0;i<80;i++)campaign.hold(.1);}else campaign.interact();
+  campaign.update(.1);
+ }
+ const target=campaign.stepDef;
+ assert.ok(target.optional,'没走到支线');
+ for(let t=0;t<(target.window??0)+2;t+=.5)campaign.update(.5);
+ assert.notEqual(campaign.stepDef,target,'窗口过期后应当跳过支线');
+});
+
+test('inventory holds five items, keeps the letter and refuses overflow',()=>{
+ const bag=new Inventory();
+ bag.reset();
+ assert.equal(SLOTS,5);
+ assert.ok(bag.has('letter'));
+ for(let i=0;i<SLOTS-1;i++)assert.ok(bag.add('medkit')>=0,'第 '+(i+1)+' 件应当放得进去');
+ assert.equal(bag.add('medkit'),-1,'第六件应当放不进去');
+ const dropped=bag.removeAt(0);
+ assert.equal(dropped,'medkit');
+ assert.ok(bag.add('food-burger')>=0);
+});
+
+test('weapons carry their own slot and food restores health',()=>{
+ const bag=new Inventory();
+ bag.reset();
+ bag.clear();
+ assert.equal(bag.add('deagle'),0);
+ assert.equal(ITEMS.deagle.weapon,'deagle');
+ const slot=bag.add('food-burger');
+ const eaten=bag.removeAt(slot);
+ assert.equal(ITEMS[eaten!].kind,'food');
+ assert.ok((ITEMS[eaten!].heal??0)>0);
+});
+
+test('ammo never takes a slot and stashes stay inside the map',()=>{
+ const bag=new Inventory();
+ bag.reset();
+ const before=bag.filled();
+ assert.equal(bag.add('ammo-pistol'),-2);
+ assert.equal(bag.add('ammo-rifle'),-2);
+ assert.equal(bag.filled(),before);
+ assert.equal(ITEMS['ammo-pistol'].ammo?.n,50);
+ assert.equal(ITEMS['ammo-rocket'].ammo?.id,'m72');
+ assert.equal(STASHES.length,5);
+ for(const stash of STASHES){
+  assert.ok(Math.abs(stash.x)<320&&Math.abs(stash.z)<340,`储物点越界：${stash.label}`);
+  assert.ok(stash.items.length>0);
+  for(const item of stash.items)assert.ok(Object.hasOwn(ITEMS,item),`未知物品：${item}`);
+ }
+});
+
+test('a rooftop step cannot be cleared from street level',()=>{
+ const rig=fakeHost();
+ const campaign=new Campaign(rig.host);
+ campaign.restore({chapter:2,step:0}); // Ch.2 第三步「沿环形钢梯上到圆顶」带 y=8.9
+ for(let guard=0;guard<20&&campaign.chapter===2&&campaign.stepDef.id!=='climb';guard++){
+  const step=campaign.stepDef;
+  rig.moveTo(step.x,step.z,step.y??0);rig.killAll();
+  if(step.kind==='pickup')campaign.completePickup(step.item??'');
+  else campaign.interact();
+  campaign.update(.1);
+ }
+ assert.equal(campaign.stepDef.id,'climb');
+ rig.moveTo(-50,104,0);               // 站在楼底
+ campaign.update(.1);
+ assert.equal(campaign.stepDef.id,'climb','在楼下不该算到位');
+ rig.moveTo(-50,104,9);               // 站到圆顶
+ campaign.update(.1);
+ assert.notEqual(campaign.stepDef.id,'climb','上了圆顶应该过关');
+});

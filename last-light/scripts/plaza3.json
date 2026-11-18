@@ -1,0 +1,10 @@
+﻿{
+  "weather": "sun",
+  "menu": false,
+  "outDir": "artifacts/plaza",
+  "views": [
+    {"name": "final-aerial", "x": -175, "z": -95, "y": 78, "tx": -105, "ty": 0, "tz": -150},
+    {"name": "final-plaza-south", "x": -91, "z": -112, "y": 3.2, "tx": -91, "ty": 0.2, "tz": -140},
+    {"name": "final-corner", "x": -116, "z": -152, "y": 2.2, "tx": -92, "ty": 0.4, "tz": -135}
+  ]
+}

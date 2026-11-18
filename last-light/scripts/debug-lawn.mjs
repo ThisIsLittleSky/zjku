@@ -1,0 +1,30 @@
+import {chromium} from '@playwright/test';
+const chrome = 'C:/Users/SKY/AppData/Local/ms-playwright/chromium-1234/chrome-win64/chrome.exe';
+const browser = await chromium.launch({headless: true, executablePath: chrome, args: ['--enable-webgl', '--ignore-gpu-blocklist']});
+const page = await browser.newPage({viewport: {width: 1600, height: 1000}, deviceScaleFactor: 1});
+page.on('pageerror', e => console.log('PAGEERROR', e.message));
+await page.goto('http://127.0.0.1:5173/?qa=1');
+await page.waitForFunction(() => document.getElementById('loading')?.classList.contains('hidden'), {timeout: 150000});
+await page.click('#mode-explore');
+await page.click('#start');
+await page.waitForTimeout(1500);
+await page.keyboard.press('KeyP');
+const out = await page.evaluate(() => {
+  const g = window.__game;
+  g.teleport(4, 100, 1.5);
+  g.look(Math.atan2(4, 20), Math.atan2(.3 - 2.22, 20.4));
+  const meshes = [];
+  g.scene.traverse(o => {
+    if (!(o.isMesh && (o.name || '').startsWith('lawn-grass'))) return;
+    o.computeBoundingBox?.();
+    meshes.push({name: o.name, count: o.count || 0, box: o.boundingSphere ? [o.boundingSphere.radius.toFixed(2), o.boundingSphere.center.y.toFixed(2)] : null});
+  });
+  const v=g.view();return {cam: v.cam, meshes: meshes.slice(0, 8), total: meshes.length};
+});
+console.log(JSON.stringify(out, null, 2));
+await page.waitForTimeout(600);
+await page.screenshot({path: 'artifacts/debug-inside.png'});
+await page.evaluate(() => window.__game.scene.traverse(o => { if (o.isMesh && (o.name || '').startsWith('lawn-grass')) o.visible = false; }));
+await page.waitForTimeout(600);
+await page.screenshot({path: 'artifacts/debug-inside-nograss.png'});
+await browser.close();

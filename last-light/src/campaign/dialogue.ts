@@ -1,0 +1,63 @@
+import {$} from '../ui.ts';
+import type {DialogueLine} from './types.ts';
+
+/** 打字机对话框。不暂停世界，但吃掉 F / 空格 / 回车。 */
+export class Dialogue {
+ private lines:DialogueLine[]=[];
+ private index=0;
+ private shown=0;
+ private hold=0;
+ private onDone?:()=>void;
+
+ get busy(){return this.lines.length>0;}
+
+ say(lines:DialogueLine[],onDone?:()=>void){
+  if(!lines.length){onDone?.();return;}
+  this.lines=lines.slice();
+  this.index=0;this.shown=0;this.hold=0;this.onDone=onDone;
+  this.render();
+  $('dialogue').classList.remove('hidden');
+ }
+
+ update(dt:number){
+  if(!this.busy)return;
+  const line=this.lines[this.index];
+  const full=line.text.length;
+  if(this.shown<full){
+   this.hold+=dt;
+   const speed=48;
+   const add=Math.max(1,Math.floor(this.hold*speed));
+   if(add>0){this.shown=Math.min(full,this.shown+add);this.hold=0;this.render();}
+   return;
+  }
+  this.hold+=dt;
+  if(this.hold>6)this.advance();
+ }
+
+ /** 返回 true 表示这次按键被对话吃掉了。 */
+ advance(){
+  if(!this.busy)return false;
+  const line=this.lines[this.index];
+  if(this.shown<line.text.length){this.shown=line.text.length;this.render();return true;}
+  this.index++;this.shown=0;this.hold=0;
+  if(this.index>=this.lines.length){this.close();return true;}
+  this.render();
+  return true;
+ }
+
+ close(){
+  this.lines=[];this.index=0;this.shown=0;
+  $('dialogue').classList.add('hidden');
+  const done=this.onDone;this.onDone=undefined;done?.();
+ }
+
+ private render(){
+  const line=this.lines[this.index];
+  if(!line)return;
+  $('dialogue-who').textContent=line.who;
+  $('dialogue-who').className=`dlg-who tone-${line.tone??'npc'}`;
+  $('dialogue-text').textContent=line.text.slice(0,this.shown);
+  $('dialogue-next').classList.toggle('ready',this.shown>=line.text.length);
+  $('dialogue-count').textContent=`${this.index+1}/${this.lines.length}`;
+ }
+}

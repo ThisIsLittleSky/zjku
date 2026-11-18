@@ -14,3 +14,12 @@ Thumbs.db
 *.tmp
 *.bak
 .vite/
+
+# model sources and headless-chrome profiles (too large / machine-local)
+last-light/models-src/
+last-light/.smoke-profile*/
+last-light/build.log
+last-light/dev.log
+last-light/dev.err.log
+last-light/sfx-src/
+last-light/artifacts/

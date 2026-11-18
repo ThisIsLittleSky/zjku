@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {buildWeapon, type WeaponModel} from './weapons.ts';
 import type {WeaponId} from './state.ts';
+import {isMelee} from './state.ts';
 
 export {Sound} from './sound.ts';
 
@@ -115,7 +116,7 @@ export class Equipment {
     this.shotAge = 0;
     this.boltEjected = this.id !== 'awp';
     this.recoilVel += this.id === 'awp' ? 2.6 : this.id === 'ak' ? 1.9 : 1.5;
-    if (!['knife', 'mop', 'board', 'bow'].includes(this.id)) {
+    if (!isMelee(this.id) && this.id !== 'bow') {
       this.flashTime = .05;
       this.smokeTime = .34;
       const m = this.gun?.muzzle ?? null;
@@ -127,7 +128,7 @@ export class Equipment {
       }
       this.flash.rotation.z = Math.random() * Math.PI * 2;
       this.flash.scale.setScalar(.85 + Math.random() * .5);
-      if (this.id !== 'awp') this.ejectCasing();
+      if (this.id !== 'awp' && this.id !== 'm72') this.ejectCasing();
     } else {
       this.melee = 1;
     }
@@ -155,7 +156,7 @@ export class Equipment {
   update(dt: number, t: number, moving: boolean, aim: boolean, reloading: number, board: boolean, sprint = false, speed = moving ? 2.4 : 0) {
     const gun = this.gun;
     if (!gun) return;
-    const meleeWeapon = ['knife', 'mop', 'board'].includes(this.id);
+    const meleeWeapon = isMelee(this.id);
 
     // --- reload bookkeeping: detect a new reload so the animation knows its length
     if (reloading > this.reloadShown && reloading > 0) this.reloadTotal = reloading;
@@ -213,7 +214,10 @@ export class Equipment {
     }
 
     // --- pose targets
-    const hip = new THREE.Vector3(board ? -.10 : .22, board && this.id === 'board' ? -.95 : -.25, board ? -.6 : -.60);
+    // 录取通知书：双手端在胸前正对自己，稍微内倾一点，好读上面的字。
+    const letter = this.id === 'letter';
+    const hip = letter ? new THREE.Vector3(0, -.055, -.47)
+      : new THREE.Vector3(board ? -.10 : .22, board && this.id === 'board' ? -.95 : -.25, board ? -.6 : -.60);
     const adsRotation=new THREE.Quaternion();
     const ads = new THREE.Vector3(board ? 0 : .012, board ? -.95 : -.185, board ? -.6 : -.62);
     if(gun.sights){
@@ -260,15 +264,15 @@ export class Equipment {
     }
 
     // --- melee swing arc
-    const swing = meleeWeapon ? Math.sin(this.melee * Math.PI) : 0;
+    const swing = meleeWeapon && !letter ? Math.sin(this.melee * Math.PI) : 0;
 
     // --- apply
     this.root.position.x = THREE.MathUtils.damp(this.root.position.x, target.x, 16, dt);
     this.root.position.y = THREE.MathUtils.damp(this.root.position.y, target.y + reloadY, 16, dt);
     this.root.position.z = THREE.MathUtils.damp(this.root.position.z, target.z, 20, dt);
-    this.root.rotation.x = THREE.MathUtils.damp(this.root.rotation.x, adsEuler.x*this.aimBlend-this.recoil * .12 + reloadPitch - swing * .85 + breath * 2 - this.obstruction * .65 + this.landing * .7+(this.airborne?THREE.MathUtils.clamp(this.verticalSpeed*.012,-.08,.08):0), 18, dt);
-    this.root.rotation.y = THREE.MathUtils.damp(this.root.rotation.y, adsEuler.y*this.aimBlend+(this.sway.x*.8+(this.id==='board'?-.25:.025))*(1-this.aimBlend)-swing*.5, 12, dt);
-    this.root.rotation.z = THREE.MathUtils.damp(this.root.rotation.z, adsEuler.z*this.aimBlend-this.sway.y*.6*(1-this.aimBlend) + reloadRoll + swing * .35, 12, dt);
+    this.root.rotation.x = THREE.MathUtils.damp(this.root.rotation.x, adsEuler.x*this.aimBlend-this.recoil * .12 + reloadPitch - swing * .85 + breath * 2 - this.obstruction * .65 + this.landing * .7+(this.airborne?THREE.MathUtils.clamp(this.verticalSpeed*.012,-.08,.08):0) + (letter?-.07:0), 18, dt);
+    this.root.rotation.y = THREE.MathUtils.damp(this.root.rotation.y, adsEuler.y*this.aimBlend+(this.sway.x*.8+(this.id==='board'?-.25:letter?0:.025))*(1-this.aimBlend)-swing*.5, 12, dt);
+    this.root.rotation.z = THREE.MathUtils.damp(this.root.rotation.z, adsEuler.z*this.aimBlend-this.sway.y*.6*(1-this.aimBlend) + reloadRoll + swing * .35 + (letter?.015:0), 12, dt);
     this.model.visible=!(this.id==='awp'&&this.aimBlend>.96);
 
     // weapon parts

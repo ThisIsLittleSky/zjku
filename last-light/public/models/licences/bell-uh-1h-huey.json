@@ -1,0 +1,14 @@
+﻿{
+    "name":  "Bell UH-1H Huey / Iroquois — US Army",
+    "author":  "mgg8",
+    "url":  "https://sketchfab.com/3d-models/bell-uh-1h-huey-iroquois-us-army-9cd1ffd586f248839bce6b11345bdec3",
+    "license":  {
+                    "label":  "CC0 1.0 (public domain)",
+                    "needsReview":  false
+                },
+    "localFile":  "bell-uh-1-huey.glb",
+    "sha256":  "4d48cd6153c8612a840fb10fdf8da7666d203f31c7a1754f6cc32283be8d99ee",
+    "bytes":  4826184,
+    "importedAt":  "2026-11-19",
+    "changes":  "未改动原件（原样入库，减面/缩放待做）"
+}

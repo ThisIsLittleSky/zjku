@@ -1,0 +1,23 @@
+{
+  "name": "Signal Flare",
+  "author": "未知（用户下载）",
+  "url": "",
+  "license": { "label": "待核实", "needsReview": true },
+  "localFile": "signal_flare.glb",
+  "sha256": "7a42dd4d84c6578657188895739648d49085bda73992ae86c7d1025c826525e9",
+  "bytes": 519336,
+  "importedAt": "2026-11-19",
+  "inspect": {
+    "triangles": 2134,
+    "vertices": 1752,
+    "meshes": 2,
+    "nodes": 7,
+    "skins": 0,
+    "animations": 0,
+    "materials": 1,
+    "images": 2,
+    "worldSize": "0.251 x 0.075 x 0.038 m"
+  },
+  "notes": "两个 mesh 分别是本体 `Signal Flare` 和端盖 `Signal Flare Cap`——拉盖动作可以直接用节点的 translation 做，不需要动画。两者共用同一个材质，要让本体发红光得在运行时 clone 一份材质。原点在中心，长度 25 cm 偏短，挂到手上时 scale 1.2。",
+  "changes": "未改动原件"
+}

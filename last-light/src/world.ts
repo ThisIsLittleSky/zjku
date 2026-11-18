@@ -35,7 +35,7 @@ export const LANDMARKS:Landmark[]=[
  {name:'三号公寓 B',x:180,z:-223,w:65,d:25,h:22,kind:'dorm'},
  {name:'明德楼 A',x:-22,z:-140,w:110,d:20,h:25.4,kind:'white'},
  {name:'明德楼 B',x:-30,z:-188,w:128,d:22,h:27.2,kind:'white'},
- {name:'勤勉楼',x:-164,z:-150,w:83,d:26,h:9,kind:'brick'},
+ {name:'勤勉楼',x:-168,z:-114,w:83,d:26,h:9,kind:'brick'},
 ];
 
 type Rect=[number,number,number,number];
@@ -54,7 +54,7 @@ function cut(r:Rect,h:Rect):Rect[]{
 
 export class Campus { scene:THREE.Scene; physics:RAPIER.World; solids:THREE.Object3D[]=[]; groundSurfaces:THREE.Object3D[]=[]; bodies:{mesh:THREE.Object3D;body:RAPIER.RigidBody}[]=[];
  snowMaterials:THREE.MeshStandardMaterial[]=[]; windows!:THREE.InstancedMesh; lamps:THREE.Mesh[]=[]; lawns:Lawn[]=[];
- private boxGeo=new THREE.BoxGeometry(1,1,1); private materials=new Map<string,THREE.MeshStandardMaterial>();
+ private boxGeo=new THREE.BoxGeometry(1,1,1); private proxyMaterial=new THREE.MeshBasicMaterial({color:'#000000',visible:false,transparent:true,opacity:0}); private materials=new Map<string,THREE.MeshStandardMaterial>();
  private batches=new Map<string,{mat:THREE.Material;items:THREE.Matrix4[]}>();
  constructor(scene:THREE.Scene,physics:RAPIER.World){this.scene=scene;this.physics=physics;}
  mat(color:string,roughness=.8){const key=color+roughness;if(!this.materials.has(key))this.materials.set(key,new THREE.MeshStandardMaterial({color,roughness}));return this.materials.get(key)!;}
@@ -63,6 +63,19 @@ export class Campus { scene:THREE.Scene; physics:RAPIER.World; solids:THREE.Obje
   if(collision){this.physics.createCollider(RAPIER.ColliderDesc.cuboid(w/2,h/2,d/2).setTranslation(x,y,z).setRotation({x:0,y:Math.sin(rotation/2),z:0,w:Math.cos(rotation/2)}));this.solids.push(mesh);}return mesh;
  }
  batch(x:number,y:number,z:number,w:number,h:number,d:number,mat:THREE.Material,ry=0){let b=this.batches.get(mat.uuid);if(!b){b={mat,items:[]};this.batches.set(mat.uuid,b);}b.items.push(new THREE.Matrix4().compose(new THREE.Vector3(x,y,z),new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),ry),new THREE.Vector3(w,h,d)));}
+ /** Physics volume plus an invisible bullet-blocking proxy, for props drawn
+  *  from shared batches (benches, lamps, bins, racks …). */
+ collider(x:number,y:number,z:number,w:number,h:number,d:number,rotation=0){
+  this.physics.createCollider(RAPIER.ColliderDesc.cuboid(w/2,h/2,d/2).setTranslation(x,y,z).setRotation({x:0,y:Math.sin(rotation/2),z:0,w:Math.cos(rotation/2)}));
+  return this.blocker(x,y,z,w,h,d,rotation);
+ }
+ /** Bullet-blocking proxy only, for props whose collider is built elsewhere. */
+ blocker(x:number,y:number,z:number,w:number,h:number,d:number,rotation=0){
+  const proxy=new THREE.Mesh(this.boxGeo,this.proxyMaterial);
+  proxy.position.set(x,y,z);proxy.scale.set(w,h,d);proxy.rotation.y=rotation;
+  proxy.castShadow=false;proxy.receiveShadow=false;proxy.visible=false;proxy.name='collider-proxy';
+  this.scene.add(proxy);this.solids.push(proxy);return proxy;
+ }
  flush(){
   // Retain named collision meshes for ray queries, but draw static box details
   // in shared batches. Dynamic props keep their own mesh and rigid-body transform.
@@ -178,7 +191,7 @@ export class Campus { scene:THREE.Scene; physics:RAPIER.World; solids:THREE.Obje
   this.road(0,-246,17,67);
   for(const z of [154,73,-57])for(let i=-4;i<=4;i++)this.batch(i*1.6,.034,z,1,0.02,4,this.mat('#d4d6cc'));
   // Long landscaped axis and lawns between the buildings.
-  const LAWNS:readonly (readonly [number,number,number,number])[]=[[0,105,18,58],[0,20,18,58],[-36,-90,32,12],[-24,-170,80,24],[47,-54,80,12],[155,2,41,22],[-150,0,45,23],[-46,104,43,22],[55,104,40,23],[-60,2,45,36],[175,-190,64,28],[72,-246,90,36],[-60,-251,87,28]];
+  const LAWNS:readonly (readonly [number,number,number,number])[]=[[0,105,18,58],[0,20,18,58],[-24,-170,80,24],[47,-54,80,12],[155,2,41,22],[-150,0,45,23],[-46,104,43,22],[55,104,40,23],[-60,2,45,36],[175,-190,64,28],[72,-246,90,36],[-60,-251,87,28]];
   const lawnList:Lawn[]=this.lawns;
   for(const [x,z,w,d] of LAWNS){
    // Per-lawn texture scale keeps the mottling readable instead of one huge smear.
@@ -191,7 +204,7 @@ export class Campus { scene:THREE.Scene; physics:RAPIER.World; solids:THREE.Obje
    this.box(x,.13,z,w,.28,d,lawnMat);
    lawnList.push({x,z,w,d,top:.27});
   }
-  buildGrassTufts(this,lawnList,.34,.11);
+  buildGrassTufts(this,lawnList,.42,.22);
   for(const b of LANDMARKS){
    if(b.name==='知行楼')buildZhixing(this,b);
    else if(b.name.startsWith('致真楼'))buildZhizhen(this,b);
@@ -223,8 +236,8 @@ export class Campus { scene:THREE.Scene; physics:RAPIER.World; solids:THREE.Obje
  }
  furniture(){
   const iron=this.mat('#465552'),wood=this.mat('#8b7454'),light=new THREE.MeshStandardMaterial({color:'#fff2bd',emissive:'#fff0b0',emissiveIntensity:.25});
-  for(const x of [-13,13])for(let z=-95;z<160;z+=26){this.batch(x,3,z,.12,6,.12,iron);this.batch(x,6,z,1.4,.15,.5,iron);this.batch(x,5.88,z,1.1,.08,.4,light);}
-  for(const x of [-20,20])for(let z=-50;z<150;z+=35){this.batch(x,.55,z,2.5,.15,.65,wood);this.batch(x,.95,z-.32,2.5,.7,.12,wood);for(const dx of [-.9,.9])this.batch(x+dx,.3,z,.12,.6,.5,iron);}
+  for(const x of [-13,13])for(let z=-95;z<160;z+=26){this.batch(x,3,z,.12,6,.12,iron);this.batch(x,6,z,1.4,.15,.5,iron);this.batch(x,5.88,z,1.1,.08,.4,light);this.collider(x,3,z,.36,6,.36);}
+  for(const x of [-20,20])for(let z=-50;z<150;z+=35){this.batch(x,.55,z,2.5,.15,.65,wood);this.batch(x,.95,z-.32,2.5,.7,.12,wood);for(const dx of [-.9,.9])this.batch(x+dx,.3,z,.12,.6,.5,iron);this.collider(x,.6,z,2.5,1.2,.7);}
   for(const b of LANDMARKS.filter(b=>b.kind!=='dorm')){const x=b.x+b.w/2+4,z=b.z+b.d/2;this.box(x,.65,z,.65,1.3,.65,this.mat('#485e55'),true);}
   for(const [x,z] of [[30,146],[-89,56],[129,-69],[-110,-82],[76,-90],[-43,146],[19,-54],[85,-260]])this.dynamicCrate(x,z);
   for(let i=0;i<8;i++){const x=130+i*9,z=146;this.box(x,.7,z,2.9,1.2,5.8,this.mat(i%3===0?'#6e3d31':'#c5c7be'),true);this.box(x,1.55,z+.3,2.6,.7,2.8,this.mat('#4b5a5d'));}

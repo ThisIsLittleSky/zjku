@@ -1,0 +1,9 @@
+﻿{
+  "weather": "sun",
+  "menu": false,
+  "mode": "explore",
+  "outDir": "artifacts/plaza",
+  "views": [
+    {"name": "top-plaza", "x": -95, "z": -120, "y": 34, "tx": -95, "ty": 0, "tz": -120.1, "pitch": -1.5707, "wait": 1200}
+  ]
+}

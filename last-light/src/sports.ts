@@ -102,10 +102,11 @@ export function buildSportsVenue(c:Campus,x=VENUE.x,z=VENUE.z){
  floodlight(c,x-31,z+40,x,z-14);
  floodlight(c,x+53,z+4,x+4,z-4);
  const kerb=new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(laneLoop(inner+.1,straight,.147)),new THREE.LineBasicMaterial({color:'#dfe0d0'}));
+ kerb.position.set(x,0,z);
  kerb.name='track-inner-kerb';c.scene.add(kerb);
  for(let i=0;i<=lanes;i++){
   const line=new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(laneLoop(inner+.25+i*lane,straight,.148)),new THREE.LineBasicMaterial({color:'#e8e2ce'}));
-  line.name=`track-lane-${i}`;c.scene.add(line);
+  line.name=`track-lane-${i}`;line.position.set(x,0,z);c.scene.add(line);
  }
  const paint=c.mat('#e9e4cf',.7),halfLanes=lanes*lane/2;
  c.batch(x,.147,z+straight,halfLanes*2+.3,.012,.09,paint);

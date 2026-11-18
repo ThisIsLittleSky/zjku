@@ -3,6 +3,8 @@ import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeomet
 import type {WeaponId} from './state.ts';
 import {surface} from './surface.ts';
 import {importedWeapon} from './asset-weapons';
+import {collectionWeapon} from './collection-weapons';
+import {letterTexture,paperEnvTexture,glareTexture} from './letter.ts';
 
 /**
  * Procedural weapon approximations in metres, with articulated moving parts,
@@ -100,6 +102,16 @@ function hand(parent: THREE.Object3D, side: number, grip: THREE.Vector3, wrap: n
 }
 
 export function buildWeapon(id: WeaponId): WeaponModel {
+  const selected=collectionWeapon(id);
+  if(selected){
+    const grips=selected.root.userData.grips;
+    hand(selected.root,-1,new THREE.Vector3().fromArray(grips.R),1,new THREE.Vector3(-.22,0,.40));
+    if(id==='thompson'||id==='m72'||id==='katana')hand(selected.root,1,new THREE.Vector3().fromArray(grips.L),.8,new THREE.Vector3(-.27,0,.45));
+    selected.hands=selected.root.children.filter(o=>o.name.startsWith('hand-')) as THREE.Group[];
+    return selected;
+  }
+  if(['butterfly','katana','thompson','m72'].includes(id))throw new Error(`Weapon asset not loaded: ${id}`);
+  if (id === 'letter') return buildLetterModel();
   const imported = importedWeapon(id);
   if (imported) return imported;
   const root = new THREE.Group();
@@ -332,6 +344,42 @@ export function buildWeapon(id: WeaponId): WeaponModel {
     }
   });
   return {root, muzzle, mag, rear, bolt, slide, ejection, sightY, sightZ, reach, shell: ejection.position.clone(), hands: root.children.filter(o => o.name.startsWith('hand-')) as THREE.Group[]};
+}
+
+/**
+ * 录取通知书：一张 A4 横版卡纸，正面贴 canvas 纹理，双手托在下方两角。
+ * 第一人称的展示姿态交给 Equipment 处理（见 equipment.ts 的 presentBranch）。
+ */
+function buildLetterModel(): WeaponModel {
+ const root=new THREE.Group();
+ const rear=new THREE.Group();root.add(rear);
+ const W=.340,H=.238;
+ // 纸板本体：卡纸偏暖白，略带厚度
+ const paper=new THREE.Mesh(new THREE.BoxGeometry(W,H,.007),
+  new THREE.MeshPhysicalMaterial({color:'#f3f2ec',roughness:.62,metalness:0,clearcoat:.25,clearcoatRoughness:.5}));
+ root.add(paper);
+ const face=letterTexture();
+ // 正面：覆膜印刷 —— 清漆层带高光，太阳一照就有一道反光
+ const front=new THREE.Mesh(new THREE.PlaneGeometry(W,H),
+  new THREE.MeshPhysicalMaterial({map:face,roughness:.30,metalness:.04,clearcoat:1,clearcoatRoughness:.14,envMap:paperEnvTexture(),envMapIntensity:.9,specularIntensity:1,specularColor:new THREE.Color('#ffffff'),emissive:new THREE.Color('#ffffff'),emissiveMap:face,emissiveIntensity:.10}));
+ front.position.z=.0041;
+ root.add(front);
+ // 覆膜高光：加色叠加的一条柔光带，随拍摄角度固定在纸面上
+ const glare=new THREE.Mesh(new THREE.PlaneGeometry(W,H),
+  new THREE.MeshBasicMaterial({map:glareTexture(),transparent:true,opacity:.40,blending:THREE.AdditiveBlending,depthWrite:false}));
+ glare.position.z=.0052;
+ root.add(glare);
+ const back=new THREE.Mesh(new THREE.PlaneGeometry(W,H),
+  new THREE.MeshStandardMaterial({color:'#eceadf',roughness:.88,metalness:0}));
+ back.position.z=-.0041;back.rotation.y=Math.PI;
+ root.add(back);
+ // 右手单手持纸：拇指压在下缘偏右，四指在后面
+ hand(root,1,new THREE.Vector3(.188,-.158,.012),.2,new THREE.Vector3(.03,.02,.17));
+ for(const o of root.children)if(o.name.startsWith('hand-')){
+  o.rotation.x=-.42;o.rotation.z=-.18;o.scale.setScalar(.78);
+ }
+ const muzzle=new THREE.Object3D();muzzle.position.set(0,0,-.2);root.add(muzzle);
+ return {root,muzzle,mag:null,rear,bolt:null,slide:null,ejection:new THREE.Object3D(),sightY:.05,sightZ:-.2,reach:.34,shell:new THREE.Vector3(),hands:root.children.filter(o=>o.name.startsWith('hand-')) as THREE.Group[]};
 }
 
 /** Shared silhouettes and materials in first and third person. */

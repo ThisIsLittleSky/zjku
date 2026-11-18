@@ -1,0 +1,175 @@
+{
+  "checked": "2026-11-18",
+  "models": [
+    {
+      "id": "m72",
+      "file": "m72.glb",
+      "sourceFile": "m72_law_rocket_launcher.glb",
+      "originalSha256": "d896e650504b91af8dfa714c5daf0d510da085c436ce324e29e10b424a6a3af1",
+      "sha256": "669567688b21672f86364886dc3494a5331472a468fc9df354af29fd3715a331",
+      "originalBytes": 164812,
+      "bytes": 164824,
+      "attribution": {
+        "author": "iedalton (https://sketchfab.com/iedalton)",
+        "license": "CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)",
+        "source": "https://sketchfab.com/3d-models/m72-law-rocket-launcher-e8f4879419c746ec8bb8e17c2be4e37a",
+        "title": "M72 Law Rocket Launcher"
+      },
+      "skins": 0,
+      "animations": [],
+      "modifications": "Textures resized to maximum 1024px and recompressed; geometry preserved. Runtime scale, rig and grip adaptation."
+    },
+    {
+      "id": "thompson",
+      "file": "thompson.glb",
+      "sourceFile": "thompson_submachine_gun.glb",
+      "originalSha256": "9a637b4700dbec9a7e89ffa9cb0e372bf429d365d6ee1ab99357bdfe7549f59f",
+      "sha256": "fc7dda69060860f8d3cd27569eef16a3ffe7c362df9ca8c53aa9c06f5068436a",
+      "originalBytes": 18035876,
+      "bytes": 9778800,
+      "attribution": {
+        "author": "Artem Goyko (https://sketchfab.com/Artem.Goyko)",
+        "license": "CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)",
+        "source": "https://sketchfab.com/3d-models/thompson-submachine-gun-5fe11dfebf734b4aa49c43545397abd1",
+        "title": "Thompson submachine gun"
+      },
+      "skins": 0,
+      "animations": [],
+      "modifications": "Textures resized to maximum 1024px and recompressed; geometry preserved. Runtime scale, rig and grip adaptation."
+    },
+    {
+      "id": "knife",
+      "file": "knife.glb",
+      "sourceFile": "combat_knife.glb",
+      "originalSha256": "88c67fa0a5f4fcff86577a7b1e130b68c76758c8ef468ae5363d3a143b8dab6f",
+      "sha256": "375a8454a71d12781e37d10463371d2562c41965ed96ec38684e4c6bacd7d89f",
+      "originalBytes": 3587624,
+      "bytes": 1553740,
+      "attribution": {
+        "author": "Glitch5970 (https://sketchfab.com/Glitch5970)",
+        "license": "CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)",
+        "source": "https://sketchfab.com/3d-models/combat-knife-f27c7bf521cf4663aec9313341f9b63a",
+        "title": "Combat Knife"
+      },
+      "skins": 0,
+      "animations": [],
+      "modifications": "Textures resized to maximum 1024px and recompressed; geometry preserved. Runtime scale, rig and grip adaptation."
+    },
+    {
+      "id": "butterfly",
+      "file": "butterfly.glb",
+      "sourceFile": "ps1_style_butterfly_knife.glb",
+      "originalSha256": "8852955a836db0d2f16a79fab681948aac95e4407bb2facf5718a22f8b0c2d64",
+      "sha256": "54c23c260df9259975f3634b042584976368aee53fcb9aa09178cb02d1e90d25",
+      "originalBytes": 88632,
+      "bytes": 66100,
+      "attribution": {
+        "author": "Falxxx (https://sketchfab.com/Falxxx)",
+        "license": "CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)",
+        "source": "https://sketchfab.com/3d-models/ps1-style-butterfly-knife-552740660d034ea7ac20a1552e16347d",
+        "title": "PS1 Style Butterfly Knife"
+      },
+      "skins": 0,
+      "animations": [],
+      "modifications": "Textures resized to maximum 1024px and recompressed; geometry preserved. Runtime scale, rig and grip adaptation."
+    },
+    {
+      "id": "katana",
+      "file": "katana.glb",
+      "sourceFile": "dragon_katana_oni_koroshi.glb",
+      "originalSha256": "9b43b6251d58d0f0e31ab2df747e2b15cedb98f0278ac616c579bff55a96e22d",
+      "sha256": "746ca5d7c0f893584a17137f7f3900b56d0346041b38edc36f9bdf33e1b366a9",
+      "originalBytes": 7077916,
+      "bytes": 5252532,
+      "attribution": {
+        "author": "Sky_Hunter (https://sketchfab.com/Sky_Hunter)",
+        "license": "CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)",
+        "source": "https://sketchfab.com/3d-models/dragon-katana-oni-koroshi-778d3dfe4cc549dd93c9bdc5ad78a420",
+        "title": "Dragon katana \"Oni koroshi\""
+      },
+      "skins": 0,
+      "animations": [],
+      "modifications": "Textures resized to maximum 1024px and recompressed; geometry preserved. Runtime scale, rig and grip adaptation."
+    },
+    {
+      "id": "furina",
+      "file": "furina.glb",
+      "sourceFile": "genshin_impact_-_furina.glb",
+      "originalSha256": "8065c134cc6d6e8e03a0a073a3953f388e8ae6857b7a5d967e4aa7226a8a1f45",
+      "sha256": "c81eb3663145793de8f2ec7667452f1beadeb24537eab7c2af352852b7d13eb1",
+      "originalBytes": 8890916,
+      "bytes": 6441588,
+      "attribution": {
+        "author": "X9_YT (https://sketchfab.com/X9_YT)",
+        "license": "CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)",
+        "source": "https://sketchfab.com/3d-models/genshin-impact-furina-8270f6dcb8c34f77b586d6c7c39afc27",
+        "title": "Genshin impact - Furina"
+      },
+      "skins": 1,
+      "animations": [],
+      "modifications": "Textures resized to maximum 2048px and recompressed; geometry preserved. Runtime scale, rig and grip adaptation."
+    },
+    {
+      "id": "2b",
+      "file": "2b.glb",
+      "sourceFile": "2b_nier_automata.glb",
+      "originalSha256": "0f3a5e062f3c7496efee2cb32a75189d70dfd915cdbd05fa8d83ce4d1f186f8c",
+      "sha256": "4a98a4ddfccb050bb518508be187621467598711a690c898b14c6eb9716bf92c",
+      "originalBytes": 4076904,
+      "bytes": 3409132,
+      "attribution": {
+        "author": "Cyber (https://sketchfab.com/calibreefe20)",
+        "license": "CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)",
+        "source": "https://sketchfab.com/3d-models/2b-nier-automata-d3e553bc325f4e0bb211f37a16f5ee12",
+        "title": "2B nier automata"
+      },
+      "skins": 1,
+      "animations": [],
+      "modifications": "Textures resized to maximum 2048px and recompressed; geometry preserved. Runtime scale, rig and grip adaptation."
+    },
+    {
+      "id": "asuka",
+      "file": "asuka.glb",
+      "sourceFile": "asuka-langley-evangelion-t-pose-3d-model.zip",
+      "originalSha256": "8cd0b0614f0baaf029a220ca681b66eefb384fec4bada4f7886859450c982879",
+      "sha256": "f455a33959415e57dd93516438bbe0342ba5ed1650986eb2f2b8498b4ceb2c0a",
+      "originalBytes": 39900432,
+      "bytes": 6640184,
+      "attribution": {
+        "title": "Asuka Langley (Evangelion) T-Pose 3D Model",
+        "author": "Alina Ricci",
+        "source": "https://sketchfab.com/3d-models/062cd48300004ad4b07174337276daec",
+        "license": "CC-BY-4.0",
+        "note": "Matched user-supplied ZIP name to platform listing; original GLB has no embedded attribution. Different model from the earlier CheRa A-Pose selection."
+      },
+      "skins": 0,
+      "animations": [],
+      "modifications": "Textures resized to maximum 2048px and recompressed; geometry preserved. Runtime scale, rig and grip adaptation. Asuka mesh simplified with meshoptimizer (0.3% error bound); runtime basic humanoid spatial skinning.",
+      "simplification": {
+        "before": 969074,
+        "after": 155050,
+        "error": 0.003
+      }
+    },
+    {
+      "id": "miku",
+      "file": "miku.glb",
+      "sourceFile": "hatsune_miku.glb",
+      "originalSha256": "a0931cdf4cfe4501ecfc7f46b71581a5884ff31c7cb50f362d673e8c2d500171",
+      "sha256": "bc9a40bd02ac820b9f42f5e92103f5ccd9a6bd2e94de12b71e10d65735db84aa",
+      "originalBytes": 766920,
+      "bytes": 696840,
+      "attribution": {
+        "author": "Craft Tama (https://sketchfab.com/rizky08)",
+        "license": "CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)",
+        "source": "https://sketchfab.com/3d-models/hatsune-miku-a25f6548a8684500ac0004559484a4f9",
+        "title": "Hatsune Miku"
+      },
+      "skins": 1,
+      "animations": [
+        "win"
+      ],
+      "modifications": "Textures resized to maximum 2048px and recompressed; geometry preserved. Runtime scale, rig and grip adaptation."
+    }
+  ]
+}

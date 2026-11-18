@@ -1,0 +1,12 @@
+﻿{
+  "weather": "sun",
+  "menu": false,
+  "mode": "explore",
+  "outDir": "artifacts/plaza",
+  "views": [
+    {"name": "v2-aerial", "x": -175, "z": -95, "y": 78, "tx": -105, "ty": 0, "tz": -150, "wait": 1600},
+    {"name": "v2-screen", "x": -70, "z": -122, "y": 2.2, "tx": -91, "ty": 6, "tz": -121, "wait": 1000},
+    {"name": "v2-wall-west", "x": -108, "z": -96, "y": 1.8, "tx": -84, "ty": 1.6, "tz": -96, "wait": 1000},
+    {"name": "v2-plaza-south", "x": -91, "z": -108, "y": 2.0, "tx": -91, "ty": 3, "tz": -140, "wait": 1000}
+  ]
+}

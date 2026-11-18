@@ -1,0 +1,14 @@
+﻿{
+    "name":  "Red Dragon",
+    "author":  "未知（用户下载）",
+    "url":  "",
+    "license":  {
+                    "label":  "待核实",
+                    "needsReview":  true
+                },
+    "localFile":  "red_dragon.glb",
+    "sha256":  "5c65dd822c4eeaa437e97e2dbae76380ecd2addd46909ccb1070a2729d1c9dc1",
+    "bytes":  8260676,
+    "importedAt":  "2026-11-19",
+    "changes":  "未改动原件（原样入库，减面/缩放待做）"
+}

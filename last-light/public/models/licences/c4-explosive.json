@@ -1,0 +1,23 @@
+{
+  "name": "C4 Explosive",
+  "author": "未知（用户下载）",
+  "url": "",
+  "license": { "label": "待核实", "needsReview": true },
+  "localFile": "c4_explosive.glb",
+  "sha256": "85310d99fe0690f7d6f0c58877e00004c57e279b13100f8cdd4503e8c1ee5303",
+  "bytes": 103620,
+  "importedAt": "2026-11-19",
+  "inspect": {
+    "triangles": 418,
+    "vertices": 806,
+    "meshes": 8,
+    "nodes": 10,
+    "skins": 0,
+    "animations": 0,
+    "materials": 8,
+    "images": 1,
+    "worldSize": "2.122 x 0.666 x 1.338 m"
+  },
+  "notes": "8 个部件（Object_0..7）各占一个材质，但材质名全是 Material.001-008，没法凭名字认出 LED 或键盘——要在 Blender 里看一眼哪个是红灯，再给它单独加 emissive。世界尺寸 2.1 x 0.67 x 1.34 是炸弹道具尺度，装到明德楼 B 座墙前要 scale 0.15（→ 0.32 x 0.10 x 0.20 m）。",
+  "changes": "未改动原件（缩放到 0.15 待做）"
+}

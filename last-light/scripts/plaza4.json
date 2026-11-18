@@ -1,0 +1,9 @@
+﻿{
+  "weather": "sun",
+  "menu": false,
+  "outDir": "artifacts/plaza",
+  "views": [
+    {"name": "plaza-3quarter", "x": -118, "z": -120, "y": 20, "tx": -91, "ty": -0.4, "tz": -140},
+    {"name": "plaza-stairs-eye", "x": -91, "z": -128, "y": 1.2, "tx": -91, "ty": -0.9, "tz": -142}
+  ]
+}

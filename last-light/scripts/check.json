@@ -1,0 +1,10 @@
+﻿{
+  "weather": "sun",
+  "menu": false,
+  "mode": "explore",
+  "outDir": "artifacts/plaza",
+  "views": [
+    {"name": "check-lawn", "x": -30, "z": -100, "y": 46, "tx": -30, "ty": 0, "tz": -100.1, "pitch": -1.5707, "wait": 1400},
+    {"name": "check-arcs", "x": -20, "z": -60, "y": 60, "tx": -20, "ty": 0, "tz": -60.1, "pitch": -1.5707, "wait": 1400}
+  ]
+}

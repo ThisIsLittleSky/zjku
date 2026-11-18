@@ -1,0 +1,13 @@
+﻿{
+  "weather": "sun",
+  "menu": false,
+  "mode": "explore",
+  "outDir": "artifacts/plaza",
+  "views": [
+    {"name": "fix-aerial", "x": -175, "z": -95, "y": 78, "tx": -105, "ty": 0, "tz": -150, "wait": 1500},
+    {"name": "fix-wall-front", "x": -84, "z": -70, "y": 1.6, "tx": -84, "ty": 1.5, "tz": -96, "wait": 1000},
+    {"name": "fix-wall-wide", "x": -100, "z": -60, "y": 3.2, "tx": -88, "ty": 1.6, "tz": -98, "wait": 1000},
+    {"name": "fix-screen", "x": -104, "z": -70, "y": 3.0, "tx": -104, "ty": 6, "tz": -92, "wait": 1000},
+    {"name": "fix-plaza-north", "x": -91, "z": -110, "y": 1.6, "tx": -91, "ty": 0, "tz": -140, "wait": 1000}
+  ]
+}

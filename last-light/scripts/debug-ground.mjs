@@ -1,0 +1,22 @@
+import {chromium} from '@playwright/test';
+const out = 'artifacts/lawn/';
+const browser = await chromium.launch({headless: true, executablePath: 'C:/Users/SKY/AppData/Local/ms-playwright/chromium-1234/chrome-win64/chrome.exe', args: ['--enable-webgl', '--ignore-gpu-blocklist']});
+const page = await browser.newPage({viewport: {width: 1600, height: 1000}, deviceScaleFactor: 1});
+page.on('pageerror', e => console.log('PAGEERROR', e.message));
+await page.goto('http://127.0.0.1:5173/?qa=1');
+await page.waitForFunction(() => document.getElementById('loading')?.classList.contains('hidden'), {timeout: 150000});
+await page.click('#mode-explore');
+await page.click('#start');
+await page.waitForTimeout(600);
+await page.evaluate(() => { const g = window.__game; g.teleport(4, 100, 1.2); g.look(Math.atan2(2, 4), Math.atan2(0.12 - 1.92, 4.47)); });
+await page.waitForTimeout(1400);
+await page.screenshot({path: out + 'dbg-near.png'});
+const hidden = await page.evaluate(() => {
+  const gone = [];
+  window.__game.scene.traverse(o => { if (o.name && (o.name.startsWith('lawn-grass') || o.name.includes('grass'))) { o.visible = false; gone.push(o.name); } });
+  return gone;
+});
+console.log('hidden', hidden.length, hidden.slice(0, 5).join(','));
+await page.waitForTimeout(700);
+await page.screenshot({path: out + 'dbg-bare.png'});
+await browser.close();

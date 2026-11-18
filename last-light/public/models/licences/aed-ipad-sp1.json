@@ -1,0 +1,23 @@
+{
+  "name": "IPAD SP1 Automated External Defibrillator (AED)",
+  "author": "未知（用户下载）",
+  "url": "",
+  "license": { "label": "待核实", "needsReview": true },
+  "localFile": "ipad_sp1_automated_external_defibrillator__aed.glb",
+  "sha256": "306cf0084ca5e492345ccae8ccad08ff43ddd1f03f1e4151fee155bd1ab185fe",
+  "bytes": 1144616,
+  "importedAt": "2026-11-19",
+  "inspect": {
+    "triangles": 4896,
+    "vertices": 5177,
+    "meshes": 8,
+    "nodes": 15,
+    "skins": 0,
+    "animations": 0,
+    "materials": 5,
+    "images": 1,
+    "worldSize": "2.547 x 2.619 x 0.698 m"
+  },
+  "notes": "部件命名完整可用：`Stekker`（插头）、`Snoertje`（线缆）、`Buttons_Groen`（绿键）、`Buttons_Bruin`（褐键）、`AED_Wit`（机身）。材质 `Groen_plastic`(0.12,0.37,0.19) 与 `Wit_plastic`(0.9,0.89,0.87) 是纯色、不是贴图，所以 QTE 里直接改 emissive 就能让绿键闪。世界尺寸 2.55 x 2.62 把线缆摊开的长度也算进去了，机身本体要按 `AED` 节点单独量，整件先乘 0.12 再微调。",
+  "changes": "未改动原件（scale / origin 待做）"
+}

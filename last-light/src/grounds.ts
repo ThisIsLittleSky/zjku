@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type {Campus} from './world.ts';
 import {buildGrassTufts} from './grass.ts';
+import {buildTrees, type TreeSpot} from './trees.ts';
 
 /** Deterministic scatter so the two unbuilt plots read the same on every load. */
 function rng(seed:number){
@@ -102,7 +103,6 @@ const petalGeo=(()=>{
  g.computeVertexNormals();return g;
 })();
 const discGeo=new THREE.CylinderGeometry(.23,.2,.055,18);
-const crownGeo=new THREE.IcosahedronGeometry(1,1);
 
 /**
  * West plot: the 国际学术交流中心 here was never built, so the site is a garden park —
@@ -117,8 +117,11 @@ export function buildGardenPark(c:Campus,cx:number,cz:number,w:number,d:number){
  c.snowMaterials.push(lawn);
  // Lawn base, slightly proud of the campus paving.
  c.box(cx,.1,cz,w-6,.28,d-6,lawn,false,false).name='west-garden-lawn';
- c.lawns.push({x:cx,z:cz,w:w-6,d:d-6,top:.24});
- buildGrassTufts(c,[{x:cx,z:cz,w:w-6,d:d-6,top:.24}],.55,.16);
+ // The crossing walks and the plaza are cut out of the turf, so no blade grows through stone.
+ const gardenHoles:readonly (readonly [number,number,number,number])[]=[[cx,cz,5.2,d-10],[cx,cz,w-10,5.2],[cx,cz,15.5,15.5]];
+ const gardenLawn={x:cx,z:cz,w:w-6,d:d-6,top:.24,holes:gardenHoles};
+ c.lawns.push(gardenLawn);
+ buildGrassTufts(c,[gardenLawn],.4,.23);
  // Two crossing walks 5m wide plus a ring around the plaza.
  c.box(cx,.19,cz,5.2,.1,d-10,pave,false,false).name='west-garden-walk-ns';
  c.box(cx,.19,cz,w-10,.1,5.2,pave,false,false).name='west-garden-walk-ew';
@@ -165,47 +168,19 @@ export function buildGardenPark(c:Campus,cx:number,cz:number,w:number,d:number){
   c.box(cx+ox,3.4,cz+oz,.13,6.8,.13,c.mat('#3c413e'),true);
   c.batch(cx+ox,6.72,cz+oz,.9,.14,.5,c.mat('#d9dccd'));
  }
- // Ornamental trees: real trunks with limbs and a ragged, multi-clump canopy.
- const trunks=new Batch3(),branches=new Batch3(),crowns=new Batch3();
- const barkA=new THREE.Color('#6b5842'),barkB=new THREE.Color('#7d6a51');
- const leafPalette=['#3f5c33','#4c6b3a','#57773f','#435f30','#617f45','#38512c'].map(h=>new THREE.Color(h));
- for(let i=0;i<12;i++){
-  const a=i/12*Math.PI*2+.2,r=Math.min(w,d)*.42+rnd()*2.5;
-  parkTree(trunks,branches,crowns,cx+Math.cos(a)*r,cz+Math.sin(a)*r,.85+rnd()*.4,rnd,barkA,barkB,leafPalette);
+ // Mature park trees: the same instanced kit the avenue trees use, at park scale.
+ const parkSpots:TreeSpot[]=[];
+ for(let i=0;i<14;i++){
+  const a=i/14*Math.PI*2+.2,r=Math.min(w,d)*.4+rnd()*3.2;
+  const species=i%5===0?'maple':i%7===3?'ornamental':i%4===1?'elm':'elm';
+  parkSpots.push({x:cx+Math.cos(a)*r,z:cz+Math.sin(a)*r,y:.24,species,s:.95+rnd()*.5,seed:4400+i*137,autumn:i===5});
  }
- trunks.build(c,new THREE.CylinderGeometry(.3,.52,1,10),c.mat('#6d5b45'),'park-tree-trunks');
- branches.build(c,new THREE.CylinderGeometry(.3,.55,1,7),c.mat('#715f47'),'park-tree-limbs');
- crowns.build(c,crownGeo,new THREE.MeshStandardMaterial({vertexColors:false,roughness:.95,flatShading:true}),'park-tree-canopy');
+ // A pair framing the plaza, inside the ring of trees.
+ parkSpots.push({x:cx-6.5,z:cz-6.5,y:.24,species:'ornamental',s:1.15,seed:9101,bloom:true});
+ parkSpots.push({x:cx+6.5,z:cz+6.5,y:.24,species:'ornamental',s:1.05,seed:9102,bloom:true});
+ buildTrees(c,parkSpots);
  // A quiet sign so the plot is legible from the avenue.
  c.sign('花园',cx,1.62,cz+d/2-3.4,4.2,1.02,'#3f4b44').name='west-garden-sign';
-}
-
-/** One mature broadleaf: tapered trunk, three forks, ~16 canopy clumps in a dome. */
-function parkTree(trunks:Batch3,branches:Batch3,crowns:Batch3,x:number,z:number,scale:number,rnd:()=>number,barkA:THREE.Color,barkB:THREE.Color,palette:THREE.Color[]){
- const base=.14;
- const h=(3.1+rnd()*.9)*scale;
- const tilt=(rnd()-.5)*.09;
- trunks.add(new THREE.Vector3(x,base+h/2,z),new THREE.Euler(tilt,rnd()*6.28,(rnd()-.5)*.07),new THREE.Vector3(scale*.5,h,scale*.5),barkA.clone().lerp(barkB,rnd()));
- for(let i=0;i<3;i++){
-  const a=rnd()*Math.PI*2,lean=.55+rnd()*.45,len=(1.5+rnd()*.9)*scale;
-  const dir=new THREE.Vector3(Math.sin(a)*Math.sin(lean),Math.cos(lean),Math.cos(a)*Math.sin(lean)).normalize();
-  const mid=new THREE.Vector3(x,base+h*.82,z).add(dir.clone().multiplyScalar(len*.5));
-  const q=new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0),dir);
-  branches.add(mid,new THREE.Euler().setFromQuaternion(q),new THREE.Vector3(scale*.5,len,scale*.5),barkB.clone());
- }
- const cy=base+h+1.05*scale;
- for(let i=0;i<24;i++){
-  const a=rnd()*Math.PI*2;
-  const t=i/24;
-  const rad=(1.05+1.45*Math.sin(Math.PI*Math.min(1,t*1.12)))*(.7+rnd()*.55)*scale;
-  const ox=Math.cos(a)*rad,oz=Math.sin(a)*rad*1.05;
-  const oy=(rnd()-.4)*1.35*scale*(1-Math.min(1,rad/(2.4*scale))*.45);
-  const pos=new THREE.Vector3(x+ox*.92,cy+oy,z+oz*.92);
-  const s=(.46+rnd()*.42)*scale;
-  const col=palette[Math.floor(rnd()*palette.length)].clone();
-  col.offsetHSL((rnd()-.5)*.02,(rnd()-.5)*.08,(rnd()-.5)*.07);
-  crowns.add(pos,new THREE.Euler(rnd()*3,rnd()*3,rnd()*3),new THREE.Vector3(s*1.35,s*.82,s*1.35),col);
- }
 }
 
 /**

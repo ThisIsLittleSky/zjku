@@ -1,0 +1,11 @@
+﻿{
+  "weather": "sun",
+  "menu": false,
+  "outDir": "artifacts/bldg",
+  "views": [
+    {"name": "zhizhen-a-front", "x": 66, "z": 52, "y": 2.6, "tx": 71, "ty": 3, "tz": 34},
+    {"name": "zhizhen-a-ramp", "x": 88, "z": 46, "y": 2.4, "tx": 80, "ty": 1.2, "tz": 36},
+    {"name": "zhizhen-b-front", "x": 26, "z": 52, "y": 2.6, "tx": 31, "ty": 3, "tz": 34},
+    {"name": "zhizhen-ab", "x": 57, "z": 58, "y": 12, "tx": 57, "ty": 2, "tz": 30}
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "name": "Fire Extinguisher (low poly)",
+  "author": "未知（用户下载）",
+  "url": "",
+  "license": { "label": "待核实", "needsReview": true },
+  "localFile": "fire_extinguisher_low-poly.glb",
+  "sha256": "29c6d7d74d512e55eb5410c7637f4de0e0da539eecc3ccd37b0e54b24370b99f",
+  "bytes": 617364,
+  "importedAt": "2026-11-19",
+  "inspect": {
+    "triangles": 946,
+    "vertices": 936,
+    "meshes": 1,
+    "nodes": 5,
+    "skins": 0,
+    "animations": 0,
+    "materials": 1,
+    "images": 2,
+    "worldSize": "0.484 x 1.465 x 0.489 m"
+  },
+  "notes": "原点偏移严重（world min 在 x=98.0, y=0.61, z=4.26），导入后必须先 Set Origin 到瓶底中心，否则挂到手上会飞天。高度实测 1.465 m 是按人体比例要缩到 0.35（→ 0.17 x 0.51 x 0.17 m）。946 面，直接能用，不用减面。",
+  "changes": "未改动原件（origin 重设、scale 0.35 待做）"
+}

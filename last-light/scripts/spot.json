@@ -1,0 +1,9 @@
+﻿{
+  "weather": "sun",
+  "menu": false,
+  "mode": "explore",
+  "outDir": "artifacts/plaza",
+  "views": [
+    {"name": "spot-yellow", "x": -36, "z": -90, "y": 42, "tx": -36, "ty": 0, "tz": -90.1, "pitch": -1.5707, "wait": 1400}
+  ]
+}

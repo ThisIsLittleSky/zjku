@@ -1,0 +1,14 @@
+﻿{
+    "name":  "Stylized fastfood set",
+    "author":  "Pollypipe",
+    "url":  "https://sketchfab.com/3d-models/stylized-fastfood-set-a7f9bf6d97ce4ff88168fbc54d7e7004",
+    "license":  {
+                    "label":  "待核实",
+                    "needsReview":  true
+                },
+    "localFile":  "stylized_fastfood_set.glb",
+    "sha256":  "0f397e6955d31c3e280b5ba433adf45ade42f59c174a8ecc7112a00127689404",
+    "bytes":  864632,
+    "importedAt":  "2026-11-19",
+    "changes":  "未改动原件（原样入库，减面/缩放待做）"
+}

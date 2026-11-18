@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type {Campus,Landmark} from './world.ts';
 import {LocalSite,FRONT,glass,stairs,railing} from './architecture.ts';
+import {rampDeck,railAlong} from './model-details.ts';
 import {buildZhizhenNorth} from './zhizhen-north.ts';
 
 /** World-space brick courses keep the same scale on narrow piers and long walls. */
@@ -31,7 +32,7 @@ export function campusBrick(c:Campus,color='#ffffff'){
 function brickElevation(s:LocalSite,w:number,h:number,brick:THREE.Material,entryWidth=0,ribbon?:number,entryCenter=0){
  const c=s.c,frame=c.mat('#394c50',.38),sill=c.mat('#92796b'),pane=glass(c,'#496872');
  const pitch=1.95,count=Math.floor((w-3)/pitch),start=-(count-1)*pitch/2,opening=.9;
- s.batch(0,.28,0,w,.56,.78,c.mat('#726c62'));
+ s.batch(0,.375,0,w,.75,.78,c.mat('#726c62'));
  for(let floor=0;floor<Math.floor(h/3.65);floor++){
   const y=.6+floor*3.65;
   if(ribbon===undefined)s.batch(0,y+3.05,0,w,1.2,.9,brick);
@@ -63,8 +64,15 @@ function brickElevation(s:LocalSite,w:number,h:number,brick:THREE.Material,entry
 /** Paired doors in a deep vestibule; handles, transoms and a soffit are modeled. */
 function entrance(s:LocalSite,width:number,brick:THREE.Material,name:string,english:string,id:string){
  const c=s.c,frame=c.mat('#263a3d',.3),steel=c.mat('#a4b1ad',.28),pane=glass(c,'#3e626c');
+ const lift=s.y0,ph=lift>0?lift:.75;
+ const g=new LocalSite(c,s.x,s.z,s.angle);
  s.box(0,2.25,-1.05,width,3.9,.15,pane,true).name=id;
- s.box(0,.38,.1,width+1,.25,3.3,c.mat('#b7b5a9'),true);
+ // 抬高的门厅平台：与建筑垫高同高，正面若干级台阶上来，前沿一圈金属竖鳍裙板。
+ g.box(0,ph/2,-.1,width+2.2,ph,2.4,c.mat('#a8a69a'),true);
+ g.batch(0,ph+.03,-.1,width+2.4,.06,2.5,c.mat('#c6c4b7'));
+ const stepCount=Math.max(3,Math.round(ph/.15));
+ stairs(g,width+1,1.325+(stepCount-1)*.42,stepCount,.15,.42);
+ for(let x=-width/2-1;x<=width/2+1.02;x+=.09)g.batch(x,ph/2,1.14,.022,ph,.03,steel);
  s.batch(0,4.35,.1,width+1,.45,3.5,brick);
  s.batch(0,4.08,.12,width,.08,3.35,c.mat('#343e3e'));
  for(const side of [-1,1])s.box(side*(width/2+.35),2.2,-.15,.7,4.4,2.1,brick,true);
@@ -74,13 +82,22 @@ function entrance(s:LocalSite,width:number,brick:THREE.Material,name:string,engl
  }
  s.batch(0,1.55,-.88,width,.035,.04,steel);
  for(const x of [-width*.3,0,width*.3])s.batch(x,4.01,.3,.32,.035,.32,c.mat('#e2dfc9'));
- stairs(s,width+1,3.0,3,.14,.42);
+
  // Sign to the right of the recessed door, as on the A/C reference photographs.
  if(name){s.batch(width/2+5.1,2.2,.12,9.6,4.1,.8,brick);s.sign(name,width/2+5.1,3.4,.56,8.4,1.08,'#e3dfcd').name=`${id}-sign`;}
  if(english)s.sign(english,width/2+5.1,2.6,.57,8.6,.36,'#e3dfcd');
- const ramp=new LocalSite(c,s.point(width/2+6,1.7).x,s.point(width/2+6,1.7).z,s.angle);
- railing(ramp,0,0,10,1.4);
- for(let x=-5;x<5;x+=.24)ramp.batch(x,.86,0,.027,1.08,.035,steel);
+ // 右侧坡道：由平台标高斜下到地面，栏杆与金属裙板跟着坡度倾斜。
+ if(!id.includes('south-door'))return;
+ const rampZ=1.7,rampX0=width/2+1.08,rampRun=9.6;
+ const ra=g.point(rampX0,rampZ),rb=g.point(rampX0+rampRun,rampZ);
+ const bed=[new THREE.Vector3(ra.x,ph,ra.z),new THREE.Vector3(rb.x,0,rb.z)];
+ rampDeck(c,`${id}-side-ramp`,bed,1.9,c.mat('#93968d'));
+ railAlong(c,bed,1.86);
+ for(let i=0;i<=46;i++){
+  const t=i/46;g.batch(rampX0+t*rampRun,ph*(1-t)+.4,rampZ+1.02,.022,.8,.03,steel);
+ }
+ // 平台的裙板：与坡道同一套竖鳍
+ for(let x=-width/2-1;x<=rampX0;x+=.09)s.batch(x,ph/2,1.14,.022,ph,.03,steel);
 }
 
 function roof(s:LocalSite,w:number,d:number,h:number,brick:THREE.Material){
@@ -91,16 +108,19 @@ function roof(s:LocalSite,w:number,d:number,h:number,brick:THREE.Material){
 
 export function buildZhizhen(c:Campus,b:Landmark){
  const isC=b.name.includes('C 座'),isA=b.name.includes('A 座');
- const angle=isC?FRONT.north:FRONT.south,site=new LocalSite(c,b.x,b.z,angle),brick=campusBrick(c);
+ const angle=isC?FRONT.north:FRONT.south,brick=campusBrick(c),lift=isC?0:.9;
+ const site=new LocalSite(c,b.x,b.z,angle,lift);
+ // A/B 座整体垫高：0.9 m 石材基座，立面从基座顶起步。
+ if(lift>0)c.box(b.x,lift/2,b.z,b.w-1.6,lift,b.d-2.8,c.mat('#8f9189'),true).name=`zhizhen-plinth-${isA?'a':'b'}`;
  site.box(0,b.h/2,0,b.w-1.6,b.h,b.d-2.8,brick,true);
  for(const side of [-1,1]){
   const p=site.point(0,side*b.d/2);
   // C 座北面另有一套专门的做法（玻璃竖条 + 狭缝窗 + 院名牌 + 玻璃附楼），见 zhizhen-north.ts。
-  if(!(isC&&side>0))brickElevation(new LocalSite(c,p.x,p.z,angle+(side<0?Math.PI:0)),b.w,b.h,brick,side>0?12:0,side>0?b.w*.23:undefined,-b.w*.16);
-  const q=site.point(side*b.w/2,0);brickElevation(new LocalSite(c,q.x,q.z,angle+side*Math.PI/2),b.d,b.h,brick);
+  if(!(isC&&side>0))brickElevation(new LocalSite(c,p.x,p.z,angle+(side<0?Math.PI:0),lift),b.w,b.h,brick,side>0?12:0,side>0?b.w*.23:undefined,-b.w*.16);
+  const q=site.point(side*b.w/2,0);brickElevation(new LocalSite(c,q.x,q.z,angle+side*Math.PI/2,lift),b.d,b.h,brick);
  }
  if(isC){buildZhizhenNorth(c,b);roof(site,b.w,b.d,b.h,brick);return;}
- const p=site.point(-b.w*.16,b.d/2),entry=new LocalSite(c,p.x,p.z,angle);
+ const p=site.point(-b.w*.16,b.d/2),entry=new LocalSite(c,p.x,p.z,angle,lift);
  // A/B 座南面沿用通用入口做法。
  entrance(entry,9,brick,isA?'文法学院':'外语学院',isA?'SCHOOL OF HUMANITIES AND LAW':'SCHOOL OF FOREIGN LANGUAGES',isA?'humanities-south-door':'languages-south-door');
  roof(site,b.w,b.d,b.h,brick);

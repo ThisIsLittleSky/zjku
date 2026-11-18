@@ -100,6 +100,28 @@ export function buildZhixing(c:Campus,b:Landmark){
  // The upper walk needs somewhere to arrive.
  const end=path[path.length-1];c.box(end.x-1,3.3/2,end.z,3.8,3.3,3.2,stone,true);
  c.batch(end.x-1,3.36,end.z,4.1,.14,3.5,edge);
+ // 战役 Ch.2：从坡道顶端接着往上走的 24 级环形踏步，末端接屋面。
+ // 每一级都带碰撞，外侧有栏板；屋面本身补一个圆柱碰撞体，人能站上去。
+ const stepRise=(8.26-3.41)/24,stepTread=1.12,stepR=12.05;
+ for(let i=1;i<=24;i++){
+  const a=0.35-i*(stepTread/stepR);
+  const y=3.41+i*stepRise;
+  const sx=center.x-Math.cos(a)*stepR,sy=center.z+Math.sin(a)*stepR;
+  c.box(sx,y-stepRise/2,sy,2.1,stepRise,stepTread+.08,stone,true,true,a);
+  const rx=center.x-Math.cos(a)*13.15,rz=center.z+Math.sin(a)*13.15;
+  c.box(rx,y+.44,rz,.2,.88,stepTread+.08,edge,true,true,a);
+  c.batch(rx,y+.92,rz,.28,.1,stepTread+.08,c.mat('#dee0d4'),a);
+  c.batch(rx,y+1.06,rz,.09,.06,stepTread+.08,steel,a);
+ }
+ // 最后一级到屋面的短桥：跨过半径 12.05 → 10.2 的那一段。
+ {
+  const a=0.35-24*(stepTread/stepR);
+  const bx=center.x-Math.cos(a)*11.15,bz=center.z+Math.sin(a)*11.15;
+  c.box(bx,8.17,bz,2.3,.22,1.45,stone,true,true,a);
+  c.box(center.x-Math.cos(a)*10.4,8.62,center.z+Math.sin(a)*10.4,1.2,.1,.12,steel,false,true,a);
+ }
+ // 屋面：视觉上已有的圆盘，这里只补物理面，玩家能站在圆顶上看校园。
+ c.physics.createCollider(RAPIER.ColliderDesc.cylinder(.12,radius+.4).setTranslation(center.x,8.14,center.z));
  // East plaza furniture: cross-headed lamp, bollards and a planter kerb.
  const lamp=(lx:number,lz:number)=>{
   c.box(lx,.14,lz,.9,.28,.9,c.mat('#8f958c'),true);

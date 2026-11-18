@@ -1,0 +1,28 @@
+战役模式重制：剧本运行器 / 背包 / 小游戏 / Boss / 商店 / 结尾滚屏 / 敌人声音
+
+把战役从「三职业 + 七段目标」改写成一条完整剧本线：大一新生在南门报到，
+被卷进异次元，一路从空手到加特林，最后赶在直升机起飞前撤离。
+
+新增 src/campaign（全部新代码）
+- types.ts / script.ts：15 章 40 步的剧本数据，坐标全部按真实校园地标写
+- runner.ts：状态机，reach / talk / clear / pickup / install / qte / defend / extract 八种步型，
+  支持高度门槛（站在楼下不会把「爬上楼顶」过掉）、支线超时跳过、章节跳转
+- inventory.ts：5 格背包（含枪），弹药不占格直接进备弹，关键道具不可丢
+- dialogue.ts / journal.ts：对白打字机与录取通知书三态（正面 / 背面批注 / 收起）
+- qte.ts + quiz.ts：心肺复苏、AED 除颤、拔河、灭火、滑板、两套题库（学长 5 题 / 商店 10 题）
+- shop.ts：勤勉楼 10 行货架，武器进背包、弹药进备弹、满格退款并提示
+- credits.ts：末地之诗式滚屏结尾，讲项目初衷，最后感谢游玩
+
+改造
+- main.ts：战役接入运行器；随机角色开局、空手 + 录取通知书；C 拾取 / G 丢弃 /
+  Z 蹲下 / Ctrl 匍匐 / X 三态通知书 / V 切视角；Boss 血条移到屏幕正上方，
+  按 100/50/25% 分三阶段；击杀给金币；章节卡与任务条改由剧本驱动
+- zhixing.ts：知行楼圆柱礼堂外接 24 级环形踏步，圆顶终于上得去
+- sound.ts：敌人枪声按距离衰减与闷化、敌人脚步 16 m 内可闻
+- 小地图声纹：敌人开枪只留一圈白色涟漪（同一敌人 8 秒一次、最多 6 圈），不画敌人位置
+
+其它
+- 新增 tests/campaign.test.ts（8 例）与 tests/shop-append.test.ts，npm test 28 例全绿
+- 修掉 rocket.ts / runner.ts 的参数属性（Node 24 strip-types 不认），collection 那条老红测试一起好了
+- 新增 tools/ 下的 headless 冒烟与截图脚本（CDP，零依赖），以及 docs/plan.md 施工记录
+- docs/ 新增战役设计稿 campaign-redesign.md 与施工计划 plan.md

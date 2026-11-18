@@ -1,0 +1,10 @@
+﻿{
+  "weather": "sun",
+  "menu": false,
+  "mode": "explore",
+  "outDir": "artifacts/plaza",
+  "views": [
+    {"name": "wall-check", "x": -104, "z": -97, "y": 2.0, "tx": -84, "ty": 1.5, "tz": -96, "wait": 1200},
+    {"name": "wall-emblem", "x": -92, "z": -99, "y": 1.7, "tx": -85, "ty": 1.7, "tz": -96, "wait": 1200}
+  ]
+}

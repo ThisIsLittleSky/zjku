@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type {Campus} from './world.ts';
 import {LocalSite,glass} from './architecture.ts';
 import {beam,metalLettering,rampDeck,railAlong,speckledStone} from './model-details.ts';
+import {buildTrees,type TreeSpot} from './trees.ts';
 
 const HALF_WIDTH=55;
 
@@ -79,10 +80,21 @@ export function buildMingdeSouth(c:Campus){
  bar(-23,7.9,-23,1.6,.9,1.5);bar(23,7.9,23,1.6,.9,1.5);
  // Two sloping flights on the east side, joined by a level turn landing.
  const point=(x:number,y:number,z:number)=>new THREE.Vector3(-22+x,y,-130+z);
- const first=Array.from({length:11},(_,i)=>point(27+i*1.9,.12+i*.063,10));
+ const first=Array.from({length:11},(_,i)=>point(27+i*1.9,.15+i*.06,10));
  const second=Array.from({length:11},(_,i)=>point(46-i*1.9,.75+i*.075,7.3));
  rampDeck(c,'mingde-access-ramp-lower',first,2.15,granite);railAlong(c,first,2.12);
  rampDeck(c,'mingde-access-ramp-upper',second,2.15,granite);railAlong(c,second,2.12);
+ // The decks are thin ribbons: carry them on solid granite so they never float.
+ const fillUnder=(path:THREE.Vector3[])=>{
+  for(let i=0;i<path.length-1;i++){
+   const a=path[i],b=path[i+1],h=Math.min(a.y,b.y)-.1;
+   if(h<=.02)continue;
+   c.box((a.x+b.x)/2,h/2,(a.z+b.z)/2,Math.hypot(b.x-a.x,b.z-a.z)+.08,h,2.15,granite,true);
+  }
+ };
+ fillUnder(first);fillUnder(second);
+ // Grade-level landing that ties the lower flight foot to the forecourt apron.
+ s.box(25.5,.075,11,11,.15,4.2,granite,true).name='mingde-access-landing-pad';
  s.box(46.7,.375,8.65,2.9,.75,4.85,granite,true);
  s.box(26.4,.75,5.4,3.4,1.5,5.9,granite,true);
  for(const z of [6.22,11.08])s.box(37,.48,z,20,.85,.3,charcoal,true);
@@ -104,19 +116,12 @@ export function buildMingdeSouth(c:Campus){
   s.box(cx,sy+.12,azc,sw,.24,sd,c.mat('#5c4a36'),true);
   s.batch(cx,sy+.03,azc,sw+.5,.06,sd+.5,granite);
   s.batch(cx,sy+.26,azc,sw-.3,.03,sd-.3,c.mat('#6f8347'));
+  const spots:TreeSpot[]=[];
   for(let i=0;i<4;i++){
-   const tz=az0+2.6+i*((sd-5.2)/3),tx=cx+((i%2)?1.1:-1.1);
-   s.box(tx,sy+2.0,tz,.24,3.5,.24,c.mat('#241d18'),true).name='mingde-forecourt-trunk';
-   const crownGeo=new THREE.IcosahedronGeometry(1,1),leaves=c.mat(i%2?'#3f5a2c':'#4d6b33');
-   for(let k=0;k<5;k++){
-    const a=k*1.25,r=.55+((k*23)%9)/26;
-    const p=s.point(tx+Math.cos(a)*r,tz+Math.sin(a)*r);
-    const m=new THREE.Mesh(crownGeo,leaves);
-    m.scale.set(.78,.62,.78);
-    m.position.set(p.x,sy+4.1+((k*17)%7)/16,p.z);
-    m.castShadow=true;m.receiveShadow=true;m.name='mingde-forecourt-crown';c.scene.add(m);
-   }
+   const tz=az0+3.2+i*((sd-6)/3),tx=cx+((i%2)?1.1:-1.1),p=s.point(tx,tz);
+   spots.push({x:p.x,z:p.z,y:sy+.27,species:'ornamental',s:.8+((i*7)%5)/14,seed:6100+i*97+(cx>0?40:0)});
   }
+  buildTrees(c,spots);
  };
  strip(-(apron/2+4.6));
  strip(apron/2+4.6);

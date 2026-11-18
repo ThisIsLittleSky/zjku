@@ -1,0 +1,14 @@
+﻿{
+    "name":  "Skateboard",
+    "author":  "MadeByYeshe",
+    "url":  "https://sketchfab.com/3d-models/skateboard-9733c575c1a54e3dbb0578a874311d08",
+    "license":  {
+                    "label":  "待核实",
+                    "needsReview":  true
+                },
+    "localFile":  "skateboard.glb",
+    "sha256":  "e3d8353db1a169646d917da462c89f73e39307c1bf6a315b4615783576f42c33",
+    "bytes":  4323392,
+    "importedAt":  "2026-11-19",
+    "changes":  "未改动原件（原样入库，减面/缩放待做）"
+}

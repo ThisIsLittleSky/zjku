@@ -20,7 +20,7 @@ physics.step();
 
 test('motto and Shiyuan face west, Shifang faces north',()=>{
  for(const [name,expected] of [
-  ['motto-west-face',new THREE.Vector3(0,0,-1)],
+  ['motto-west-face',new THREE.Vector3(-1,0,0)],
   ['shiyuan-west-sign',new THREE.Vector3(-1,0,0)],
   ['shifang-north-sign',new THREE.Vector3(0,0,-1)],
   ['zhizhen-c-north-door',new THREE.Vector3(0,0,-1)],
@@ -31,6 +31,10 @@ test('motto and Shiyuan face west, Shifang faces north',()=>{
  }
  assert.ok(scene.getObjectByName('shiyuan-west-sign')!.position.x<151);
  assert.ok(scene.getObjectByName('shifang-north-sign')!.position.z<-38);
+ // The motto wall stands on the open paving north-east of the sunken plaza.
+ const motto=scene.getObjectByName('motto-west-face')!.position;
+ assert.ok(motto.x<-70&&motto.x>-100,'motto wall sits on the plaza approach');
+ assert.ok(motto.z<-85&&motto.z>-110,'motto wall stands beside the sunken plaza');
 });
 
 test('academic entrances have their distinct references and the axis remains open',()=>{

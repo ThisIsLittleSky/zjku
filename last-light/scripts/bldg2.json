@@ -1,0 +1,9 @@
+﻿{
+  "weather": "sun",
+  "menu": false,
+  "outDir": "artifacts/bldg",
+  "views": [
+    {"name": "zhizhen-a-close", "x": 66, "z": 46, "y": 2.2, "tx": 71.5, "ty": 2.2, "tz": 33},
+    {"name": "zhizhen-b-close", "x": 26, "z": 46, "y": 2.2, "tx": 31.5, "ty": 2.2, "tz": 33}
+  ]
+}

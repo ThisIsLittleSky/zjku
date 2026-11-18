@@ -1,0 +1,9 @@
+﻿{
+  "weather": "snow",
+  "menu": false,
+  "outDir": "artifacts/lawn",
+  "views": [
+    {"name": "snow-lawn", "x": 4, "z": 100, "y": 1.5, "tx": 0, "ty": 0.3, "tz": 80},
+    {"name": "snow-garden", "x": -158, "z": 82, "y": 1.7, "tx": -158, "ty": 5, "tz": 105}
+  ]
+}

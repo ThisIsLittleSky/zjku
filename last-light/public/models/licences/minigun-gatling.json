@@ -1,0 +1,26 @@
+{
+  "name": "Minigun Gatling",
+  "author": "未知（用户下载）",
+  "url": "",
+  "license": { "label": "待核实", "needsReview": true },
+  "localFile": "minigun-gatling/source/model.glb",
+  "archive": "minigun-gatling.zip",
+  "sha256": "68b6b65215a240b823d3b6c328087cd003f25292d8cd28c720b1120119c6d9db",
+  "archiveSha256": "9a8cdfc5a0a551ba0cff973af0b9f426cacc0409f81cfa163d66dabe796bd37b",
+  "bytes": 26649900,
+  "importedAt": "2026-11-19",
+  "inspect": {
+    "triangles": 541551,
+    "vertices": 320729,
+    "meshes": 1,
+    "nodes": 1,
+    "skins": 0,
+    "animations": 0,
+    "materials": 1,
+    "images": 3,
+    "islands": 2045,
+    "worldSize": "1.904 x 0.635 x 0.654 m"
+  },
+  "notes": "整枪是一个 mesh 里的 2045 个独立岛，枪管组没有独立节点——原地转枪管需要先在 Blender 里按位置选中前段管簇拆成 Barrels/Body 两个对象。外部还有 3 张 2MB 级 jpeg 贴图（gltf_embedded_*）。",
+  "changes": "未改动原件（减面 60k、拆枪管待做）"
+}

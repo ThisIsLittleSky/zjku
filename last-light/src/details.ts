@@ -16,6 +16,7 @@ export function buildCampusDetails(c:Campus){
  for(const z of [85,113,140,-40,-84])for(const x of [-13.3,13.3]){
   for(let j=0;j<5;j++){c.batch(x,.53,z+(j-2)*.12,2.35,.07,.1,wood);c.batch(x,.8+j*.1,z-.32,2.35,.07,.1,wood);}
   for(const side of [-1,1]){c.batch(x+side*.87,.27,z,.1,.54,.52,steel);c.batch(x+side*1.12,.77,z,.07,.45,.6,steel);}
+  c.collider(x,.62,z,2.35,1.15,.72);
  }
  for(const x of [-9.25,9.25])for(const center of [105,20])for(let z=center-29;z<center+29;z+=1.2)c.batch(x,.18,z,.35,.35,1.15,stone);
  for(const z of [150,76,-54,-80])for(const x of [-100,-16,16,100]){
@@ -25,13 +26,16 @@ export function buildCampusDetails(c:Campus){
  // Dual waste bins with lids and front openings.
  for(const [x,z] of [[-13,146],[13,76],[-13,-50],[92,-70],[-103,-94],[105,145]]){
   for(const side of [-1,1]){c.batch(x+side*.36,.55,z,.6,1.1,.55,steel);c.batch(x+side*.36,1.15,z,.65,.12,.6,c.mat(side===1?'#71867a':'#577285'));c.batch(x+side*.36,.91,z+.28,.4,.18,.025,c.mat('#243d33'));}
+  c.collider(x,.6,z,1.42,1.22,.62);
  }
  // Bicycle parking: instanced wheel rings, frames, handlebars and seats.
  const wheelMatrices:THREE.Matrix4[]=[];const obj=new THREE.Object3D();
- for(const [bx,bz] of [[-100,42],[100,42],[-100,-80],[130,-59]])for(let i=0;i<7;i++){
+ for(const [bx,bz] of [[-100,42],[100,42],[-100,-80],[130,-59]]){for(let i=0;i<7;i++){
   const x=bx+i*.82,z=bz;
   for(const dz of [-.53,.53]){obj.position.set(x,.36,z+dz);obj.rotation.set(0,Math.PI/2,0);obj.scale.setScalar(1);obj.updateMatrix();wheelMatrices.push(obj.matrix.clone());}
   c.batch(x,.72,z,.055,.055,1.0,c.mat(i%3===0?'#9d7558':'#5e7474'));c.batch(x,.5,z-.25,.055,.55,.055,steel);c.batch(x,.64,z+.43,.055,.7,.055,steel);c.batch(x,.93,z-.22,.22,.07,.25,c.mat('#27382f'));c.batch(x,1.03,z+.43,.43,.05,.055,steel);c.batch(x,.3,z,.06,.06,.65,steel);
+ }
+ c.collider(bx+2.46,.62,bz,6.6,1.2,1.35);
  }
  const wheels=new THREE.InstancedMesh(new THREE.TorusGeometry(.32,.026,6,18),c.mat('#344238'),wheelMatrices.length);wheelMatrices.forEach((m,i)=>wheels.setMatrixAt(i,m));wheels.castShadow=true;c.scene.add(wheels);
  // Recessed glazing, stone joints, internal courtyard elevations and roof details.

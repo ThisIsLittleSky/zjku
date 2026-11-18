@@ -8,13 +8,13 @@ import {buildMingdeSouth} from './mingde-entrance.ts';
 export const FRONT = {south:0, west:-Math.PI/2, north:Math.PI, east:Math.PI/2};
 
 export class LocalSite {
- readonly c:Campus;readonly x:number;readonly z:number;readonly angle:number;
- constructor(c:Campus,x:number,z:number,angle=0){this.c=c;this.x=x;this.z=z;this.angle=angle;}
+ readonly c:Campus;readonly x:number;readonly z:number;readonly angle:number;readonly y0:number;
+ constructor(c:Campus,x:number,z:number,angle=0,y0=0){this.c=c;this.x=x;this.z=z;this.angle=angle;this.y0=y0;}
  point(x:number,z:number){return {x:this.x+x*Math.cos(this.angle)+z*Math.sin(this.angle),z:this.z-x*Math.sin(this.angle)+z*Math.cos(this.angle)};}
- box(x:number,y:number,z:number,w:number,h:number,d:number,mat:THREE.Material,collide=false){const p=this.point(x,z);return this.c.box(p.x,y,p.z,w,h,d,mat,collide,true,this.angle);}
- batch(x:number,y:number,z:number,w:number,h:number,d:number,mat:THREE.Material){const p=this.point(x,z);this.c.batch(p.x,y,p.z,w,h,d,mat,this.angle);}
- sign(text:string,x:number,y:number,z:number,w:number,h:number,color:string){const p=this.point(x,z);return this.c.sign(text,p.x,y,p.z,w,h,color,'transparent',this.angle);}
- texture(map:THREE.Texture,x:number,y:number,z:number,w:number,h:number){const p=this.point(x,z);const mesh=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshStandardMaterial({map,roughness:.8,polygonOffset:true,polygonOffsetFactor:-1}));mesh.position.set(p.x,y,p.z);mesh.rotation.y=this.angle;this.c.scene.add(mesh);return mesh;}
+ box(x:number,y:number,z:number,w:number,h:number,d:number,mat:THREE.Material,collide=false){const p=this.point(x,z);return this.c.box(p.x,y+this.y0,p.z,w,h,d,mat,collide,true,this.angle);}
+ batch(x:number,y:number,z:number,w:number,h:number,d:number,mat:THREE.Material){const p=this.point(x,z);this.c.batch(p.x,y+this.y0,p.z,w,h,d,mat,this.angle);}
+ sign(text:string,x:number,y:number,z:number,w:number,h:number,color:string){const p=this.point(x,z);return this.c.sign(text,p.x,y+this.y0,p.z,w,h,color,'transparent',this.angle);}
+ texture(map:THREE.Texture,x:number,y:number,z:number,w:number,h:number){const p=this.point(x,z);const mesh=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshStandardMaterial({map,roughness:.8,polygonOffset:true,polygonOffsetFactor:-1}));mesh.position.set(p.x,y+this.y0,p.z);mesh.rotation.y=this.angle;this.c.scene.add(mesh);return mesh;}
 }
 
 function stone(c:Campus,color='#cdd0ca'){
@@ -88,20 +88,53 @@ function endElevation(c:Campus,x:number,z:number,depth:number,height:number,angl
 }
 
 export function buildWhiteAcademic(c:Campus,b:Landmark){
+ // 行政办公楼 stands on a raised podium (垫高): the facades start 1.5 m up, the
+ // south side gains a broad stair and a switchback stair up to the terrace.
+ const raised=b.name==='行政办公楼',lift=raised?1.5:0;
  for(const side of [-1,1]){
-  curtain(new LocalSite(c,b.x,b.z+side*(b.d/2+.08),side>0?0:Math.PI),b.w,b.h,{bands:true});
-  if(b.name!=='知行楼'||side!==1)curtain(new LocalSite(c,b.x+side*(b.w/2+.08),b.z,side*Math.PI/2),b.d,b.h,{bands:true});
+  curtain(new LocalSite(c,b.x,b.z+side*(b.d/2+.08),side>0?0:Math.PI,lift),b.w,b.h-lift,{bands:true});
+  if(b.name!=='知行楼'||side!==1)curtain(new LocalSite(c,b.x+side*(b.w/2+.08),b.z,side*Math.PI/2,lift),b.d,b.h-lift,{bands:true});
  }
- const s=new LocalSite(c,b.x,b.z+b.d/2),stone=c.mat('#c3c5b9');
+ const s=new LocalSite(c,b.x,b.z+b.d/2,0,lift),stone=c.mat('#c3c5b9');
  s.box(0,4.5,1.5,15,.3,3.5,c.mat('#7a8986'));
  for(let x=-6;x<=6;x+=1.5){s.batch(x,2,.22,.09,3.8,.15,c.mat('#869c99'));s.batch(x+.3,1.8,.35,.04,.6,.06,c.mat('#d3d8c9'));}
- stairs(s,18,4.6,4,.15,.45);
+ if(!raised)stairs(s,18,4.6,4,.15,.45);
+ else buildAdministrationPodium(c,b,lift);
  const title=b.name==='知行楼'?'知行楼':'行政办公楼';
  const labelX=b.name==='行政办公楼'?-b.w/2+2.2:b.w/2-7.5;
  // Vertical corner lettering in the gate close-up, not a banner above the door.
  s.box(labelX,b.h/2,.59,3.9,b.h,1.2,stone);
  for(const [i,ch] of Array.from(title).entries())s.sign(ch,labelX,b.h-3-i*1.4,1.21,1.2,1.1,'#c8c3a5').name=b.name==='行政办公楼'?`administration-south-west-sign-${i}`:`zhixing-south-east-sign-${i}`;
  for(let y=.5;y<b.h;y+=.75)s.batch(labelX,y,1.205,3.9,.012,.012,c.mat('#a1aaa1'));
+}
+
+/**
+ * 行政办公楼的抬高基座：1.5 m 高的石材平台、正中的大台阶，以及东侧一条
+ * 折返楼梯（下段向东爬升、转平台、上段折回向西），上到平台后正对门厅。
+ */
+function buildAdministrationPodium(c:Campus,b:Landmark,lift:number){
+ const g=new LocalSite(c,b.x,b.z+b.d/2),granite=c.mat('#9b9e95'),plinth=stone(c,'#cfd2c8'),cap=c.mat('#e0e2d7');
+ const podW=b.w-6,podD=8.4;
+ g.box(0,lift/2,podD/2+.1,podW,lift,podD,plinth,true).name='administration-podium';
+ g.batch(0,lift+.04,podD/2+.1,podW+.4,.09,podD+.2,cap);
+ // 正门大台阶：10 级，每级 0.15 m，踏面 0.45 m，宽 20 m，顶部踏面贴住平台边
+ const mainW=20,mainX=-6;
+ for(let i=0;i<10;i++){
+  const h=(i+1)*.15;g.box(mainX,h/2,podD+.05+(9-i)*.45+.225,mainW,h,.48,granite,true).name=`administration-main-step-${i}`;
+ }
+ // 东侧折返梯：下段自南向北五级到 +0.75 m，转平台，上段折向西五级贴平台边到 +1.5 m
+ for(let i=0;i<5;i++){
+  const lower=(i+1)*.15,upper=.75+(i+1)*.15;
+  g.box(13.2,lower/2,14.0-i*.52-.26,2.4,lower,.52,granite,true).name=`administration-switch-lower-${i}`;
+  g.box(9.6-i*.72-.36,upper/2,9.75,.72,upper,2.5,granite,true).name=`administration-switch-upper-${i}`;
+  g.box(14.55,(lower+.28)/2,14.0-i*.52-.26,.3,lower+.28,.52,granite,true);
+  g.box(9.6-i*.72-.36,(upper+.28)/2,11.15,.72,upper+.28,.3,granite,true);
+ }
+ g.box(12.0,.375,9.95,4.8,.75,2.9,granite,true).name='administration-switch-landing';
+ g.box(12.0,1.05/2,11.6,5.1,1.05,.3,granite,true).name='administration-switch-cheek';
+ // 平台边缘的石栏板，在正门台阶与折返梯口断开
+ const edge=podD;
+ for(const [cx,cw] of [[-23.75,15.5],[5,2],[20.55,21.9]])g.box(cx,lift+.45,edge-.1,cw,.9,.34,cap,true);
 }
 
 export function buildMingde(c:Campus){
@@ -170,19 +203,24 @@ function buildLakesidePavilion(c:Campus){
 }
 
 export function buildMottoWall(c:Campus){
- // South of the sunken plaza, reading towards it (front normal = north).
- const wall=new LocalSite(c,-91,-128,FRONT.north),mat=stone(c,'#bfc8c2');
+ // On the open paving north-east of the sunken plaza: the inscribed face looks
+ // west towards the track, so the wall runs north-south.
+ const wall=new LocalSite(c,-84,-96,FRONT.west),mat=stone(c,'#bfc8c2');
  wall.box(0,.16,0,31,.3,1.8,c.mat('#8d9891'),true);
  wall.box(2.5,1.28,0,25,2.25,.8,mat,true);wall.batch(0,2.44,0,30.3,.14,.95,c.mat('#d7ddd4'));
  // The small double row of openings to the left of the emblem is visible
  // in the reference; construct actual openings between stone ribs.
- for(const [y,h] of [[.46,.6],[1.18,.18],[1.94,.85]])wall.box(-12.5,y,0,5,h,.8,mat,true);
- for(let u=-15;u<=-10;u+=1.0)wall.box(u,1.16,0,.42,1.3,.8,mat,true);
+ // An open screen wall: a top lintel carried on slim piers, so the north end
+ // reads as perforated rather than as a painted grid.
+ wall.box(-12.5,2.28,0,5.4,.34,.8,mat,true);
+ for(let u=-15.1;u<=-10;u+=.85)wall.box(u,1.16,0,.3,2.05,.8,mat,true);
  const original=new THREE.TextureLoader().load('/references/明德楼西南，校训墙.png');original.colorSpace=THREE.SRGBColorSpace;
- // Preserve the source's complete emblem + calligraphic motto. The site is rotated
- // 180° so the face looks north, which mirrors u: flip repeat and shift offset back.
+ // Preserve the source's complete emblem + calligraphic motto. Facing west the
+ // plane's local +X runs south on screen, so the source reads left-to-right as
+ // authored and needs no u mirroring—unlike the north-facing original build.
  original.repeat.set(540/1184,70/884);original.offset.set(560/1184,.1516);
  wall.texture(original,2.5,1.38,.411,22.1,2.15).name='motto-west-face';
+
  for(let x=-9.8;x<15;x+=1.2)wall.batch(x,1.3,.407,.014,2.1,.01,c.mat('#919e97'));
 }
 
