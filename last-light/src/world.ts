@@ -52,14 +52,14 @@ function cut(r:Rect,h:Rect):Rect[]{
  return out.filter(q=>q[1]-q[0]>.6&&q[3]-q[2]>.6);
 }
 
-export class Campus { scene:THREE.Scene; physics:RAPIER.World; solids:THREE.Object3D[]=[]; bodies:{mesh:THREE.Object3D;body:RAPIER.RigidBody}[]=[];
+export class Campus { scene:THREE.Scene; physics:RAPIER.World; solids:THREE.Object3D[]=[]; groundSurfaces:THREE.Object3D[]=[]; bodies:{mesh:THREE.Object3D;body:RAPIER.RigidBody}[]=[];
  snowMaterials:THREE.MeshStandardMaterial[]=[]; windows!:THREE.InstancedMesh; lamps:THREE.Mesh[]=[]; lawns:Lawn[]=[];
  private boxGeo=new THREE.BoxGeometry(1,1,1); private materials=new Map<string,THREE.MeshStandardMaterial>();
  private batches=new Map<string,{mat:THREE.Material;items:THREE.Matrix4[]}>();
  constructor(scene:THREE.Scene,physics:RAPIER.World){this.scene=scene;this.physics=physics;}
  mat(color:string,roughness=.8){const key=color+roughness;if(!this.materials.has(key))this.materials.set(key,new THREE.MeshStandardMaterial({color,roughness}));return this.materials.get(key)!;}
  box(x:number,y:number,z:number,w:number,h:number,d:number,mat:THREE.Material,collision=false,shadow=true,rotation=0){
-  const mesh=new THREE.Mesh(this.boxGeo,mat);mesh.position.set(x,y,z);mesh.scale.set(w,h,d);mesh.rotation.y=rotation;mesh.castShadow=shadow;mesh.receiveShadow=true;this.scene.add(mesh);
+  const mesh=new THREE.Mesh(this.boxGeo,mat);mesh.position.set(x,y,z);mesh.scale.set(w,h,d);mesh.rotation.y=rotation;mesh.castShadow=shadow;mesh.receiveShadow=true;this.scene.add(mesh);if(y<1&&h<.65&&w>.5&&d>.5)this.groundSurfaces.push(mesh);
   if(collision){this.physics.createCollider(RAPIER.ColliderDesc.cuboid(w/2,h/2,d/2).setTranslation(x,y,z).setRotation({x:0,y:Math.sin(rotation/2),z:0,w:Math.cos(rotation/2)}));this.solids.push(mesh);}return mesh;
  }
  batch(x:number,y:number,z:number,w:number,h:number,d:number,mat:THREE.Material,ry=0){let b=this.batches.get(mat.uuid);if(!b){b={mat,items:[]};this.batches.set(mat.uuid,b);}b.items.push(new THREE.Matrix4().compose(new THREE.Vector3(x,y,z),new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),ry),new THREE.Vector3(w,h,d)));}
@@ -81,7 +81,7 @@ export class Campus { scene:THREE.Scene; physics:RAPIER.World; solids:THREE.Obje
   for(let i=0;i<12000;i++){const k=Math.floor(rnd()*60);ctx.fillStyle=`rgba(${k},${k},${k},${rnd()*.12})`;ctx.fillRect(rnd()*256,rnd()*256,1+rnd()*2,1+rnd()*2);}
   if(type==='pavement'){ctx.strokeStyle='#8f948b';ctx.lineWidth=1;for(let i=0;i<256;i+=64){ctx.beginPath();ctx.moveTo(i,0);ctx.lineTo(i,256);ctx.moveTo(0,i);ctx.lineTo(256,i);ctx.stroke();}}
   if(type==='brick'){ctx.strokeStyle='#a57c67';ctx.lineWidth=2;for(let j=0;j<256;j+=16){ctx.beginPath();ctx.moveTo(0,j);ctx.lineTo(256,j);ctx.stroke();for(let i=(j%32===0?0:16);i<256;i+=32){ctx.beginPath();ctx.moveTo(i,j);ctx.lineTo(i,j+16);ctx.stroke();}}}
-  const tex=new THREE.CanvasTexture(c);tex.wrapS=tex.wrapT=THREE.RepeatWrapping;tex.repeat.set(type==='brick'?4:50,type==='brick'?4:50);tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=4;return tex;
+  const tex=new THREE.CanvasTexture(c);tex.wrapS=tex.wrapT=THREE.RepeatWrapping;tex.repeat.set(type==='brick'?4:50,type==='brick'?4:50);tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=4;tex.userData.surface=type==='road'?'asphalt':type==='grass'?'grass':'stone';return tex;
  }
  sign(text:string,x:number,y:number,z:number,width=12,height=1.5,color='#d2ae6b',background='transparent',rotation=0){
   const c=document.createElement('canvas');c.width=1024;c.height=Math.round(1024*height/width);const ctx=c.getContext('2d')!;
@@ -114,7 +114,7 @@ export class Campus { scene:THREE.Scene; physics:RAPIER.World; solids:THREE.Obje
   this.sign(b.name,x,6,z+d/2+.35,Math.min(w-3,21),1.7,kind==='brick'?'#e0d5b4':'#324a52');
   for(let i=0;i<Math.floor(w/20);i++)this.batch(x-w/3+i*17,h+1,z,3,1.6,3,this.mat('#b1b9b5'));
  }
- road(x:number,z:number,w:number,d:number){this.box(x,-.015,z,w,.07,d,this.mat('#707878'),false,false);const dash=this.mat('#ddd5ad');if(d>w){for(let zz=z-d/2+4;zz<z+d/2;zz+=12)this.batch(x,.032,zz,.15,.015,4,dash);}else{for(let xx=x-w/2+4;xx<x+w/2;xx+=12)this.batch(xx,.032,z,4,.015,.15,dash);} }
+ road(x:number,z:number,w:number,d:number){const asphalt=this.box(x,-.015,z,w,.07,d,this.mat('#707878'),false,false);asphalt.userData.surface='asphalt';const dash=this.mat('#ddd5ad');if(d>w){for(let zz=z-d/2+4;zz<z+d/2;zz+=12)this.batch(x,.032,zz,.15,.015,4,dash);}else{for(let xx=x-w/2+4;xx<x+w/2;xx+=12)this.batch(xx,.032,z,4,.015,.15,dash);} }
  /** Pedestrian paving: raised slabs that stop at every road, each framed by a granite kerb. */
  pavedDeck(pavement:THREE.MeshStandardMaterial){
   const top=.145,thick=.12,kerb=this.mat('#b3b5aa'),kerbH=.178,kerbW=.34;
@@ -162,7 +162,7 @@ export class Campus { scene:THREE.Scene; physics:RAPIER.World; solids:THREE.Obje
   groundShape.holes.push(pitPath);
   const groundGeo=new THREE.ShapeGeometry(groundShape);
   const groundMesh=new THREE.Mesh(groundGeo,grassMat);
-  groundMesh.rotation.x=-Math.PI/2;groundMesh.position.y=-.05;groundMesh.receiveShadow=true;groundMesh.name='campus-ground';this.scene.add(groundMesh);
+  groundMesh.rotation.x=-Math.PI/2;groundMesh.position.y=-.05;groundMesh.receiveShadow=true;groundMesh.name='campus-ground';this.scene.add(groundMesh);groundMesh.userData.surface='grass';this.groundSurfaces.push(groundMesh);
   const groundColliders:[[number,number,number,number]][] = [];
   for(const [x0,x1,z0,z1] of [[-1100,-103.4,-1160,1040],[1100,-78.6,-1160,1040],[-103.4,-78.6,-1160,-148.6],[-103.4,-78.6,1040,-131.4]] as [number,number,number,number][]){
    const w=Math.abs(x1-x0),d=Math.abs(z1-z0);
@@ -186,7 +186,7 @@ export class Campus { scene:THREE.Scene; physics:RAPIER.World; solids:THREE.Obje
    lawnMap.wrapS=lawnMap.wrapT=THREE.RepeatWrapping;
    lawnMap.repeat.set(w/3.6,d/3.6);
    lawnMap.needsUpdate=true;
-   const lawnMat=new THREE.MeshStandardMaterial({map:lawnMap,roughness:1});
+   const lawnMat=new THREE.MeshStandardMaterial({map:lawnMap,roughness:1});lawnMat.userData.surface='grass';
    this.snowMaterials.push(lawnMat);
    this.box(x,.13,z,w,.28,d,lawnMat);
    lawnList.push({x,z,w,d,top:.27});
@@ -229,7 +229,7 @@ export class Campus { scene:THREE.Scene; physics:RAPIER.World; solids:THREE.Obje
   for(const [x,z] of [[30,146],[-89,56],[129,-69],[-110,-82],[76,-90],[-43,146],[19,-54],[85,-260]])this.dynamicCrate(x,z);
   for(let i=0;i<8;i++){const x=130+i*9,z=146;this.box(x,.7,z,2.9,1.2,5.8,this.mat(i%3===0?'#6e3d31':'#c5c7be'),true);this.box(x,1.55,z+.3,2.6,.7,2.8,this.mat('#4b5a5d'));}
  }
- dynamicCrate(x:number,z:number){const mesh=this.box(x,.8,z,1.5,1.5,1.5,this.mat('#a18c60'));const body=this.physics.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(x,.8,z).setLinearDamping(.35).setAngularDamping(.4));this.physics.createCollider(RAPIER.ColliderDesc.cuboid(.75,.75,.75).setMass(7).setFriction(.7).setRestitution(.15),body);mesh.userData.body=body;this.bodies.push({mesh,body});this.solids.push(mesh);return mesh;}
+ dynamicCrate(x:number,z:number){const mesh=this.box(x,.8,z,1.5,1.5,1.5,this.mat('#a18c60'));const body=this.physics.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(x,.8,z).setLinearDamping(.35).setAngularDamping(.4));this.physics.createCollider(RAPIER.ColliderDesc.cuboid(.75,.75,.75).setMass(7).setFriction(.7).setRestitution(.15),body);mesh.userData.body=body;mesh.userData.surface='wood';this.bodies.push({mesh,body});this.solids.push(mesh);return mesh;}
  mountains(){
   // Low, continuous distant ridgelines instead of conspicuous pyramid cones.
   const positions:number[]=[],colors:number[]=[],indices:number[]=[],segments=192;

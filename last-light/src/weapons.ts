@@ -1,9 +1,11 @@
 import * as THREE from 'three';
 import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import type {WeaponId} from './state.ts';
+import {surface} from './surface.ts';
+import {importedWeapon} from './asset-weapons';
 
 /**
- * Weapon models. Everything is centimetre-accurate against the real guns and
+ * Procedural weapon approximations in metres, with articulated moving parts,
  * built from rounded boxes / lathes so the silhouette holds up in the first
  * person view without any external asset download.
  *
@@ -20,8 +22,12 @@ export interface WeaponModel {
   ejection: THREE.Object3D;
   sightY: number;
   sightZ: number;
+  sights?: {rear:THREE.Vector3;front:THREE.Vector3};
   reach: number;
   shell: THREE.Vector3;
+  hands: THREE.Group[];
+  firstPersonParts?: THREE.Object3D[];
+  animate?: (reload: number, drop: number, cycle: number) => void;
 }
 
 const cache = new Map<string, THREE.Material>();
@@ -29,7 +35,8 @@ const mat = (color: string, metalness: number, roughness: number, extra: THREE.M
   const key = `${color}|${metalness}|${roughness}|${JSON.stringify(extra)}`;
   let m = cache.get(key);
   if (!m) {
-    m = new THREE.MeshStandardMaterial({color, metalness, roughness, ...extra});
+    const micro = surface(metalness > .3 ? 'steel' : color === '#6d4326' ? 'wood' : 'cloth');
+    m = new THREE.MeshStandardMaterial({color, metalness, roughness, bumpMap: micro, bumpScale: metalness > .3 ? .00015 : .0006, ...extra});
     cache.set(key, m);
   }
   return m;
@@ -38,7 +45,7 @@ const mat = (color: string, metalness: number, roughness: number, extra: THREE.M
 export const GUN_METAL = () => mat('#4c5458', .55, .42);
 export const GUN_DARK = () => mat('#262b2d', .40, .52);
 export const GUN_POLYMER = () => mat('#31383a', .10, .74);
-export const GUN_WOOD = () => mat('#6d4326', 0, .58, {bumpScale: .6});
+export const GUN_WOOD = () => mat('#6d4326', 0, .58);
 export const GUN_OLIVE = () => mat('#3d4a35', .18, .62);
 export const GUN_STEEL = () => mat('#a8b0b0', .85, .28);
 export const GUN_GLOVE = () => mat('#20272a', .05, .88);
@@ -51,6 +58,7 @@ function rbox(w: number, h: number, d: number, r = 0.012) {
   let g = boxCache.get(key);
   if (!g) {
     g = new RoundedBoxGeometry(w, h, d, 2, Math.min(r, Math.min(w, h, d) / 2 - 0.001));
+    g.userData.shared = true;
     boxCache.set(key, g);
   }
   return g;
@@ -72,6 +80,10 @@ function tube(parent: THREE.Object3D, r: number, len: number, m: THREE.Material,
 }
 
 function hand(parent: THREE.Object3D, side: number, grip: THREE.Vector3, wrap: number, reach: THREE.Vector3) {
+  const assembly = new THREE.Group();
+  assembly.name = side < 0 ? 'hand-right' : 'hand-left';
+  parent.add(assembly);
+  parent = assembly;
   // Palm + four curled fingers + thumb: enough to read as a hand at 30 cm.
   const glove = GUN_GLOVE();
   const palm = part(parent, .075, .095, .10, glove, grip.x, grip.y, grip.z, .028);
@@ -84,10 +96,12 @@ function hand(parent: THREE.Object3D, side: number, grip: THREE.Vector3, wrap: n
   thumb.rotation.set(.9, 0, side * .35);
   const forearm = part(parent, .085, .09, reach.z, GUN_SLEEVE(), grip.x + side * .012, grip.y - .075, grip.z + reach.z / 2 + .04, .03);
   forearm.rotation.set(reach.x, 0, side * .05);
-  return palm;
+  return assembly;
 }
 
 export function buildWeapon(id: WeaponId): WeaponModel {
+  const imported = importedWeapon(id);
+  if (imported) return imported;
   const root = new THREE.Group();
   const rear = new THREE.Group();
   root.add(rear);
@@ -124,13 +138,15 @@ export function buildWeapon(id: WeaponId): WeaponModel {
     const grip = part(root, .036, .105, .055, GUN_WOOD(), 0, -.088, .015, .012);
     grip.rotation.x = -.30;
     // stock
-    part(root, .036, .028, .12, GUN_WOOD(), 0, .006, .105, .01);
-    const stock = part(root, .04, .085, .20, GUN_WOOD(), 0, -.012, .27, .012);
+    part(rear, .036, .028, .12, GUN_WOOD(), 0, .006, .105, .01);
+    const stock = part(rear, .04, .085, .20, GUN_WOOD(), 0, -.012, .27, .012);
     stock.rotation.x = -.10;
-    part(root, .042, .112, .022, GUN_DARK(), 0, -.02, .375, .008);
+    part(rear, .042, .112, .022, GUN_DARK(), 0, -.02, .375, .008);
     // selector + charging handle
     part(root, .014, .012, .13, GUN_METAL(), .034, .03, -.10, .004);
-    part(root, .022, .02, .05, GUN_STEEL(), .04, .04, -.02, .006);
+    bolt = new THREE.Group();
+    part(bolt, .022, .02, .05, GUN_STEEL(), .04, .04, -.02, .006);
+    root.add(bolt);
     // curved magazine
     mag = new THREE.Group();
     mag.position.set(0, -.055, -.16);
@@ -145,6 +161,8 @@ export function buildWeapon(id: WeaponId): WeaponModel {
     magGeo.translate(0, 0, -.018);
     const magMesh = new THREE.Mesh(magGeo, GUN_DARK());
     mag.add(magMesh);
+    // The curved profile belongs in the Y/Z plane, not across the weapon.
+    magMesh.rotation.y = Math.PI / 2;
     part(mag, .042, .014, .042, GUN_METAL(), 0, -.19, 0, .006);
     root.add(mag);
     hand(root, -1, new THREE.Vector3(0, -.105, .03), 1, new THREE.Vector3(-.18, 0, .42));
@@ -288,7 +306,24 @@ export function buildWeapon(id: WeaponId): WeaponModel {
     reach = .40;
   }
 
-  root.add(muzzle);
+  root.add(muzzle, ejection);
+  if (mag) { mag.name = 'magazine'; mag.userData.rest = mag.position.toArray(); }
+  if (['ak', 'awp', 'deagle'].includes(id)) {
+    // Recessed bore and a thin annular muzzle edge read as an opening.
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(id === 'deagle' ? .012 : .009, .0025, 8, 20), GUN_STEEL());
+    ring.position.copy(muzzle.position);
+    root.add(ring);
+    const bore = new THREE.Mesh(new THREE.CircleGeometry(id === 'deagle' ? .010 : .007, 20), mat('#050606', 0, 1));
+    bore.rotation.y = Math.PI;
+    bore.position.copy(muzzle.position).add(new THREE.Vector3(0, 0, -.0005));
+    root.add(bore);
+    for (const s of [-1, 1]) for (let i = 0; i < 3; i++) {
+      const pin = new THREE.Mesh(new THREE.CylinderGeometry(.003, .003, .002, 8), GUN_STEEL());
+      pin.rotation.z = Math.PI / 2;
+      pin.position.set(s * (id === 'deagle' ? .027 : .032), -.012, -.04 - i * .045);
+      root.add(pin);
+    }
+  }
   root.traverse(o => {
     o.frustumCulled = false;
     if ((o as THREE.Mesh).isMesh) {
@@ -296,46 +331,14 @@ export function buildWeapon(id: WeaponId): WeaponModel {
       o.receiveShadow = false;
     }
   });
-  return {root, muzzle, mag, rear, bolt, slide, ejection, sightY, sightZ, reach, shell: ejection.position.clone()};
+  return {root, muzzle, mag, rear, bolt, slide, ejection, sightY, sightZ, reach, shell: ejection.position.clone(), hands: root.children.filter(o => o.name.startsWith('hand-')) as THREE.Group[]};
 }
 
-/** Compact shoulder weapon used by the AI actors (no hands, fewer parts). */
+/** Shared silhouettes and materials in first and third person. */
 export function buildActorWeapon(kind: 'rifle' | 'sniper' | 'pistol'): THREE.Group {
-  const g = new THREE.Group();
-  if (kind === 'sniper') {
-    part(g, .05, .06, .2, GUN_OLIVE(), 0, 0, -.05, .01);
-    part(g, .046, .08, .26, GUN_OLIVE(), 0, -.03, .14, .014);
-    tube(g, .013, .8, GUN_METAL(), 0, .012, -.45);
-    tube(g, .023, .3, GUN_DARK(), 0, .075, -.05);
-    part(g, .03, .034, .09, GUN_OLIVE(), 0, -.06, -.16, .012);
-    part(g, .026, .09, .05, GUN_OLIVE(), 0, -.07, -.01, .012);
-    part(g, .05, .09, .022, GUN_DARK(), 0, -.04, .27, .008);
-  } else if (kind === 'pistol') {
-    part(g, .05, .06, .19, GUN_STEEL(), 0, .01, -.05, .008);
-    part(g, .048, .045, .18, GUN_METAL(), 0, -.02, -.05, .008);
-    part(g, .038, .10, .055, GUN_POLYMER(), 0, -.08, .04, .012).rotation.x = -.24;
-  } else {
-    part(g, .055, .07, .28, GUN_METAL(), 0, 0, -.09, .008);
-    part(g, .05, .05, .1, GUN_WOOD(), 0, .008, -.26, .01);
-    tube(g, .012, .34, GUN_METAL(), 0, .01, -.42);
-    part(g, .034, .10, .05, GUN_WOOD(), 0, -.075, .01, .012).rotation.x = -.28;
-    part(g, .036, .08, .2, GUN_WOOD(), 0, -.01, .25, .012);
-    const shape = new THREE.Shape();
-    shape.moveTo(-.017, 0);
-    shape.lineTo(.017, 0);
-    shape.lineTo(.024, -.1);
-    shape.quadraticCurveTo(.028, -.16, .006, -.178);
-    shape.lineTo(-.028, -.145);
-    shape.closePath();
-    const geo = new THREE.ExtrudeGeometry(shape, {depth: .034, bevelEnabled: true, bevelSize: .003, bevelThickness: .003, bevelSegments: 1, curveSegments: 6});
-    geo.translate(0, 0, -.017);
-    const mag = new THREE.Mesh(geo, GUN_DARK());
-    mag.position.set(0, -.05, -.14);
-    g.add(mag);
-  }
-  g.traverse(o => {
-    o.frustumCulled = false;
-    if ((o as THREE.Mesh).isMesh) o.castShadow = true;
-  });
-  return g;
+  const model = buildWeapon(kind === 'rifle' ? 'ak' : kind === 'sniper' ? 'awp' : 'deagle');
+  model.hands.forEach(h => h.removeFromParent());
+  model.firstPersonParts?.forEach(h => h.removeFromParent());
+  model.root.traverse(o => { o.castShadow = true; o.receiveShadow = true; });
+  return model.root;
 }

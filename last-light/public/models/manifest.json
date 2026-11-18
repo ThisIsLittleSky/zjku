@@ -1,0 +1,381 @@
+{
+  "checked": "2026-11-18",
+  "credits": "../credits.html",
+  "assets": [
+    {
+      "file": "soldier.glb",
+      "bytes": 3094592,
+      "sha256": "6f229176b1ca49ff33605718ebfcca7fcee8f65d6d311ce3c86693df9310d2d7",
+      "source": "https://raw.githubusercontent.com/cktang88/3d-fps/main/public/assets/models/characters/soldier.glb",
+      "licences": [
+        "CC BY 4.0: BAMEN; 100STYLE authors",
+        "CC0: Quaternius"
+      ],
+      "animations": [
+        "aim_crouch_idle",
+        "aim_crouch_walk",
+        "aim_idle",
+        "aim_run",
+        "aim_sprint",
+        "aim_walk",
+        "crouch_idle",
+        "crouch_walk",
+        "death",
+        "downed",
+        "heal",
+        "hit",
+        "idle",
+        "interact",
+        "jump_land",
+        "jump_loop",
+        "jump_start",
+        "melee",
+        "pickup",
+        "prone_crawl",
+        "prone_idle",
+        "ready_crouch_idle",
+        "ready_crouch_walk",
+        "ready_idle",
+        "ready_run",
+        "ready_sprint",
+        "ready_walk",
+        "reload",
+        "revive_kneel",
+        "revived",
+        "run",
+        "shoot",
+        "slide_exit",
+        "slide_loop",
+        "slide_start",
+        "sprint",
+        "throw",
+        "walk",
+        "mocap_walk_F@1.1733",
+        "mocap_walk_B@0.7285",
+        "mocap_walk_L@0.7455",
+        "mocap_walk_R@0.7148",
+        "mocap_jog_F@1.7529",
+        "mocap_jog_B@1.3664",
+        "mocap_run_F@2.8652",
+        "mocap_run2_F@2.0049",
+        "mocap_crouch_F@0.6906",
+        "mocap_crouch_B@0.5448",
+        "mocap_crouch_L@0.6225",
+        "mocap_crouch_R@0.6382"
+      ],
+      "materials": [
+        {
+          "name": "Soldier_Clothes",
+          "baseColor": false,
+          "metallicRoughness": false,
+          "normal": false,
+          "occlusion": false
+        },
+        {
+          "name": "Soldier_Iron",
+          "baseColor": false,
+          "metallicRoughness": false,
+          "normal": false,
+          "occlusion": false
+        },
+        {
+          "name": "Soldier_Fabric",
+          "baseColor": false,
+          "metallicRoughness": false,
+          "normal": false,
+          "occlusion": false
+        },
+        {
+          "name": "Soldier_Metal",
+          "baseColor": false,
+          "metallicRoughness": false,
+          "normal": false,
+          "occlusion": false
+        },
+        {
+          "name": "Soldier_Elements",
+          "baseColor": false,
+          "metallicRoughness": false,
+          "normal": false,
+          "occlusion": false
+        },
+        {
+          "name": "Soldier_Armor",
+          "baseColor": false,
+          "metallicRoughness": false,
+          "normal": false,
+          "occlusion": false
+        },
+        {
+          "name": "Soldier_Flesh",
+          "baseColor": false,
+          "metallicRoughness": false,
+          "normal": false,
+          "occlusion": false
+        },
+        {
+          "name": "Soldier_Shoes",
+          "baseColor": false,
+          "metallicRoughness": false,
+          "normal": false,
+          "occlusion": false
+        },
+        {
+          "name": "Soldier_Boots",
+          "baseColor": false,
+          "metallicRoughness": false,
+          "normal": false,
+          "occlusion": false
+        },
+        {
+          "name": "Soldier_Glass",
+          "baseColor": false,
+          "metallicRoughness": false,
+          "normal": false,
+          "occlusion": false
+        },
+        {
+          "name": "Soldier_Skin",
+          "baseColor": false,
+          "metallicRoughness": false,
+          "normal": false,
+          "occlusion": false
+        }
+      ],
+      "modified": "Runtime scaling, orientation, rig retargeting, attachment and animation adaptation; upstream GLB modifications credited in credits.html."
+    },
+    {
+      "file": "soldier-tactical.glb",
+      "bytes": 4532132,
+      "sha256": "fe02bc307077d7a5a74069d085893988d93751495871c84082256e60bf9bfc9e",
+      "source": "https://raw.githubusercontent.com/cktang88/3d-fps/main/public/assets/models/characters/soldier_tac.glb",
+      "licences": [
+        "CC BY 4.0: DanlyVostok"
+      ],
+      "animations": [],
+      "materials": [
+        {
+          "name": "Mil_Suit_R5_Head",
+          "baseColor": true,
+          "metallicRoughness": true,
+          "normal": true,
+          "occlusion": false
+        },
+        {
+          "name": "Mil_Suit_Pads__R5",
+          "baseColor": true,
+          "metallicRoughness": false,
+          "normal": true,
+          "occlusion": false
+        },
+        {
+          "name": "Mil_Suit_R5_Puches",
+          "baseColor": true,
+          "metallicRoughness": true,
+          "normal": true,
+          "occlusion": true
+        },
+        {
+          "name": "Mil_Suit_R5__Plate",
+          "baseColor": true,
+          "metallicRoughness": true,
+          "normal": true,
+          "occlusion": true
+        },
+        {
+          "name": "Mil_Suit_R5",
+          "baseColor": true,
+          "metallicRoughness": true,
+          "normal": true,
+          "occlusion": true
+        },
+        {
+          "name": "GreenCap",
+          "baseColor": true,
+          "metallicRoughness": false,
+          "normal": true,
+          "occlusion": false
+        },
+        {
+          "name": "HeadphonesT",
+          "baseColor": true,
+          "metallicRoughness": true,
+          "normal": true,
+          "occlusion": true
+        }
+      ],
+      "modified": "Runtime scaling, orientation, rig retargeting, attachment and animation adaptation; upstream GLB modifications credited in credits.html."
+    },
+    {
+      "file": "ak.glb",
+      "bytes": 1958644,
+      "sha256": "8dbf4a8eaa22a1b79a227fb85a19e99fc01238e174e31a941d8bacafcb1e6c65",
+      "source": "https://raw.githubusercontent.com/cktang88/3d-fps/main/public/assets/models/fp/ak47.glb",
+      "licences": [
+        "CC0: taradavies",
+        "MIT: AetherRadar",
+        "CC BY 4.0: DJMaesen; Cransh"
+      ],
+      "animations": [
+        "grip_vgrip"
+      ],
+      "materials": [
+        {
+          "name": "arms",
+          "baseColor": true,
+          "metallicRoughness": true,
+          "normal": true,
+          "occlusion": true
+        },
+        {
+          "name": "AK47WornBoltSteel",
+          "baseColor": true,
+          "metallicRoughness": true,
+          "normal": false,
+          "occlusion": true
+        },
+        {
+          "name": "AK47PhosphateSteel",
+          "baseColor": true,
+          "metallicRoughness": true,
+          "normal": false,
+          "occlusion": true
+        },
+        {
+          "name": "AK47LaminatedWoodPBR",
+          "baseColor": true,
+          "metallicRoughness": true,
+          "normal": false,
+          "occlusion": true
+        },
+        {
+          "name": "AK47BakeliteMagazine",
+          "baseColor": true,
+          "metallicRoughness": true,
+          "normal": false,
+          "occlusion": true
+        },
+        {
+          "name": "AK47BluedReceiverSteel",
+          "baseColor": true,
+          "metallicRoughness": true,
+          "normal": false,
+          "occlusion": true
+        },
+        {
+          "name": "AK47ButtpadRubber",
+          "baseColor": false,
+          "metallicRoughness": false,
+          "normal": false,
+          "occlusion": true
+        },
+        {
+          "name": "AK47PhosphateSteel",
+          "baseColor": true,
+          "metallicRoughness": true,
+          "normal": false,
+          "occlusion": true
+        }
+      ],
+      "modified": "Runtime scaling, orientation, rig retargeting, attachment and animation adaptation; upstream GLB modifications credited in credits.html."
+    },
+    {
+      "file": "awp.glb",
+      "bytes": 1355460,
+      "sha256": "73b224e2beb43ceb689ae7e3cc91cf0a30d863249d9826b19fd69b01082d95c2",
+      "source": "https://raw.githubusercontent.com/cktang88/3d-fps/main/public/assets/models/fp/awm.glb",
+      "licences": [
+        "CC BY 4.0: ErhanMatur; DJMaesen; Cransh"
+      ],
+      "animations": [],
+      "materials": [
+        {
+          "name": "arms",
+          "baseColor": true,
+          "metallicRoughness": true,
+          "normal": true,
+          "occlusion": true
+        },
+        {
+          "name": "lambert3",
+          "baseColor": true,
+          "metallicRoughness": true,
+          "normal": false,
+          "occlusion": true
+        },
+        {
+          "name": "lambert2",
+          "baseColor": true,
+          "metallicRoughness": false,
+          "normal": false,
+          "occlusion": true
+        },
+        {
+          "name": "glass_lambert1",
+          "baseColor": false,
+          "metallicRoughness": false,
+          "normal": false,
+          "occlusion": true
+        }
+      ],
+      "modified": "Runtime scaling, orientation, rig retargeting, attachment and animation adaptation; upstream GLB modifications credited in credits.html."
+    },
+    {
+      "file": "deagle.glb",
+      "bytes": 11502692,
+      "sha256": "87b22c44a9b58d0a3aaee72232480de35008d95534f11ad84c8ae9a2cf4f9063",
+      "source": "https://raw.githubusercontent.com/AetherRadar/operation-steel-tide/main/assets/models/elizion_desert_eagle/desert_eagle.glb",
+      "licences": [
+        "CC BY 4.0: ELIZION"
+      ],
+      "animations": [],
+      "materials": [
+        {
+          "name": "Slide",
+          "baseColor": true,
+          "metallicRoughness": true,
+          "normal": true,
+          "occlusion": false
+        },
+        {
+          "name": "MainBody",
+          "baseColor": true,
+          "metallicRoughness": true,
+          "normal": true,
+          "occlusion": false
+        },
+        {
+          "name": "Magazine",
+          "baseColor": true,
+          "metallicRoughness": true,
+          "normal": true,
+          "occlusion": false
+        },
+        {
+          "name": "Bullet",
+          "baseColor": true,
+          "metallicRoughness": true,
+          "normal": true,
+          "occlusion": false
+        }
+      ],
+      "modified": "Runtime scaling, orientation, rig retargeting, attachment and animation adaptation; upstream GLB modifications credited in credits.html."
+    }
+  ],
+  "textures": [
+    {
+      "file": "arms_basecolor.webp",
+      "bytes": 136406,
+      "sha256": "4657bc61099b7cf92084c5481c0c6d19a1d8219c8ee8c08e546f9f823fec6946",
+      "source": "https://raw.githubusercontent.com/cktang88/3d-fps/main/public/assets/models/fp/arms_basecolor.webp",
+      "license": "CC BY 4.0: DJMaesen / Fps arms"
+    },
+    {
+      "file": "arms_normal.webp",
+      "bytes": 278326,
+      "sha256": "0500bdd5e6045621d980105cc281312dd6d7fc66a6649ddbe632fea802dba881",
+      "source": "https://raw.githubusercontent.com/cktang88/3d-fps/main/public/assets/models/fp/arms_normal.webp",
+      "license": "CC BY 4.0: DJMaesen / Fps arms"
+    }
+  ]
+}

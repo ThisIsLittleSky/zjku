@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import {buildWeapon, GUN_DARK, GUN_GLOVE, GUN_SLEEVE, type WeaponModel} from './weapons.ts';
+import {buildWeapon, type WeaponModel} from './weapons.ts';
 import type {WeaponId} from './state.ts';
 
 export {Sound} from './sound.ts';
@@ -26,7 +26,11 @@ export class Equipment {
   private brass = new THREE.MeshStandardMaterial({color: '#c9a24a', metalness: .95, roughness: .28});
   private recoil = 0;
   private recoilVel = 0;
-  private kick = 0;
+  private shotAge = 10;
+  private boltEjected = true;
+  private magRest = new THREE.Vector3();
+  private boltRest = new THREE.Vector3();
+  private gait = 0;
   private flashTime = 0;
   private smokeTime = 0;
   private reloadTotal = 0;
@@ -37,6 +41,16 @@ export class Equipment {
   private aimBlend = 0;
   private sprintBlend = 0;
   private melee = 0;
+  obstruction = 0;
+  landing = 0;
+  quiet = false;
+  airborne = false;
+  verticalSpeed = 0;
+  wallShift = 0;
+  private viewLayer = 0;
+  get adsBlend(){return this.aimBlend;}
+  get muzzleWorld(){this.root.updateWorldMatrix(true,true);return this.gun?.muzzle.getWorldPosition(new THREE.Vector3())??this.root.getWorldPosition(new THREE.Vector3());}
+  setViewLayer(layer:number){this.viewLayer=layer;this.root.traverse(o=>{o.layers.set(layer);if(o instanceof THREE.Mesh)o.castShadow=false;});}
 
   constructor(camera: THREE.Camera) {
     camera.add(this.root);
@@ -60,67 +74,46 @@ export class Equipment {
 
   build(id: WeaponId) {
     this.id = id;
+    this.aimBlend=this.sprintBlend=0;this.model.visible=true;
+    this.casings.forEach(c => { c.mesh.removeFromParent(); c.mesh.geometry.dispose(); });
+    this.casings.length = 0;
+    this.recoil = this.recoilVel = this.magOffset = this.boltCycle = 0;
+    this.reloadShown = this.reloadTotal = this.melee = 0;
+    this.flashTime = this.smokeTime = 0;
+    this.shotAge = 10; this.boltEjected = true;
+    this.flash.visible = this.flashCore.visible = this.smoke.visible = false;
     this.clear(this.model);
     while (this.hands.children.length) this.hands.remove(this.hands.children[0]);
     this.gun = buildWeapon(id);
     this.model.add(this.gun.root);
-    this.buildHands(id, this.gun);
+    this.magRest.copy(this.gun.mag?.position ?? new THREE.Vector3());
+    this.boltRest.copy(this.gun.bolt?.position ?? new THREE.Vector3());
+    // Attach effects to the same scaled space as the gun barrel.
+    this.gun.root.add(this.flash, this.flashCore, this.smoke, this.light);
     this.root.traverse(o => {
       o.frustumCulled = false;
     });
+    if(this.viewLayer)this.setViewLayer(this.viewLayer);
   }
 
   private clear(node: THREE.Object3D) {
+    for (const fx of [this.flash, this.flashCore, this.smoke, this.light]) fx.removeFromParent();
     for (const child of [...node.children]) {
       if (child === this.hands) continue;
       child.traverse(o => {
         if (o instanceof THREE.Mesh) {
-          o.geometry.dispose();
-          const mats = Array.isArray(o.material) ? o.material : [o.material];
-          mats.forEach(m => m.dispose());
+          if (!o.geometry.userData.shared) o.geometry.dispose();
+          // Cached materials also belong to other weapons and AI actors.
         }
       });
       node.remove(child);
     }
   }
 
-  /** Two gloved hands: right on the grip, left on the handguard. */
-  private buildHands(id: WeaponId, gun: WeaponModel) {
-    const glove = GUN_GLOVE();
-    const sleeve = GUN_SLEEVE();
-    const gripZ = id === 'awp' ? .02 : id === 'ak' ? .04 : .055;
-    const gripY = id === 'awp' ? -.10 : id === 'ak' ? -.10 : -.10;
-    const hand = (side: number, x: number, y: number, z: number, tilt: number, reach: number) => {
-      const g = new THREE.Group();
-      g.position.set(x, y, z);
-      const palm = new THREE.Mesh(new THREE.BoxGeometry(.086, .11, .115), glove);
-      palm.position.z = .01;
-      g.add(palm);
-      for (let i = 0; i < 4; i++) {
-        const finger = new THREE.Mesh(new THREE.BoxGeometry(.016, .026, .092), glove);
-        finger.position.set(-.026 + i * .018, .012, -.035);
-        finger.rotation.x = -.55;
-        g.add(finger);
-      }
-      const thumb = new THREE.Mesh(new THREE.BoxGeometry(.026, .066, .03), glove);
-      thumb.position.set(side * .045, .03, .02);
-      thumb.rotation.set(.4, 0, side * .5);
-      g.add(thumb);
-      const arm = new THREE.Mesh(new THREE.BoxGeometry(.095, .095, reach), sleeve);
-      arm.position.set(side * .01, -.085, reach / 2 + .02);
-      arm.rotation.set(tilt, 0, side * .04);
-      g.add(arm);
-      this.hands.add(g);
-      return g;
-    };
-    hand(-1, .005, gripY, gripZ, -.18, .16);
-    hand(1, -.004, id === 'ak' ? .015 : id === 'awp' ? -.02 : -.07, id === 'ak' ? -.29 : id === 'awp' ? -.24 : gripZ - .02, -.34, .16);
-    void gun;
-  }
-
   fire() {
     this.recoil = Math.min(1.35, this.recoil + 1);
-    this.kick = Math.min(1, this.kick + .85);
+    this.shotAge = 0;
+    this.boltEjected = this.id !== 'awp';
     this.recoilVel += this.id === 'awp' ? 2.6 : this.id === 'ak' ? 1.9 : 1.5;
     if (!['knife', 'mop', 'board', 'bow'].includes(this.id)) {
       this.flashTime = .05;
@@ -134,7 +127,7 @@ export class Equipment {
       }
       this.flash.rotation.z = Math.random() * Math.PI * 2;
       this.flash.scale.setScalar(.85 + Math.random() * .5);
-      this.ejectCasing();
+      if (this.id !== 'awp') this.ejectCasing();
     } else {
       this.melee = 1;
     }
@@ -147,6 +140,7 @@ export class Equipment {
     mesh.position.copy(start);
     mesh.rotation.set(0, 0, Math.PI / 2);
     this.model.add(mesh);
+    mesh.layers.set(this.viewLayer);
     this.casings.push({
       mesh,
       velocity: new THREE.Vector3(.9 + Math.random() * .5, .85 + Math.random() * .5, .35 + Math.random() * .5),
@@ -158,7 +152,7 @@ export class Equipment {
   /**
    * @param reloading seconds left on the reload (0 when not reloading)
    */
-  update(dt: number, t: number, moving: boolean, aim: boolean, reloading: number, board: boolean) {
+  update(dt: number, t: number, moving: boolean, aim: boolean, reloading: number, board: boolean, sprint = false, speed = moving ? 2.4 : 0) {
     const gun = this.gun;
     if (!gun) return;
     const meleeWeapon = ['knife', 'mop', 'board'].includes(this.id);
@@ -169,10 +163,14 @@ export class Equipment {
     const reloadProgress = reloading > 0 ? THREE.MathUtils.clamp(1 - reloading / Math.max(.001, this.reloadTotal), 0, 1) : 0;
 
     // --- blends
-    const wantAim = aim && !meleeWeapon ? 1 : 0;
+    const wantAim = aim && !meleeWeapon && !this.airborne && reloading <= 0 && this.obstruction < .2 ? 1 : 0;
     this.aimBlend = THREE.MathUtils.damp(this.aimBlend, wantAim, 14, dt);
-    const wantSprint = moving && !aim && !meleeWeapon ? 1 : 0;
+    const wantSprint = sprint && moving && !aim && !this.quiet && !this.airborne && !meleeWeapon && reloading <= 0 ? 1 : 0;
     this.sprintBlend = THREE.MathUtils.damp(this.sprintBlend, wantSprint, 8, dt);
+
+    this.shotAge += dt;
+    this.gait += dt * Math.max(0, speed) * 3.6;
+    if (!this.boltEjected && this.shotAge > .28) { this.ejectCasing(); this.boltEjected = true; }
 
     // --- recoil spring
     this.recoilVel -= this.recoilVel * Math.min(1, dt * 26);
@@ -215,19 +213,30 @@ export class Equipment {
     }
 
     // --- pose targets
-    const hip = new THREE.Vector3(board ? -.10 : .245, board && this.id === 'board' ? -.95 : -.285, board ? -.6 : -.86);
+    const hip = new THREE.Vector3(board ? -.10 : .22, board && this.id === 'board' ? -.95 : -.25, board ? -.6 : -.60);
+    const adsRotation=new THREE.Quaternion();
     const ads = new THREE.Vector3(board ? 0 : .012, board ? -.95 : -.185, board ? -.6 : -.62);
+    if(gun.sights){
+      adsRotation.setFromUnitVectors(gun.sights.front.clone().sub(gun.sights.rear).normalize(),new THREE.Vector3(0,0,-1));
+      ads.copy(gun.sights.rear).multiplyScalar(this.model.scale.x).applyQuaternion(adsRotation).negate().add(new THREE.Vector3(0,0,this.id==='deagle'?-.48:-.43));
+    }
+    const adsEuler=new THREE.Euler().setFromQuaternion(adsRotation);
     const target = hip.lerp(ads, this.aimBlend);
     // idle breathing + sprint sway
-    const breath = Math.sin(t * 1.7) * .004 * (1 - this.aimBlend * .7);
-    const swayX = Math.sin(t * 1.15) * (.010 + .022 * this.sprintBlend) * (1 - this.aimBlend * .8);
-    const swayY = Math.cos(t * 1.7) * (.008 + .020 * this.sprintBlend) * (1 - this.aimBlend * .8);
-    const bob = moving ? Math.sin(t * 11.5) * .008 * (1 - this.aimBlend * .85) : 0;
+    const breath = Math.sin(t * 1.7) * .004 * (1 - this.aimBlend);
+    const swayX = Math.sin(t * 1.15) * (.010 + .022 * this.sprintBlend) * (1 - this.aimBlend);
+    const swayY = Math.cos(t * 1.7) * (.008 + .020 * this.sprintBlend) * (1 - this.aimBlend);
+    const bob = moving&&!this.airborne ? Math.sin(this.gait * 2) * .008 * (this.quiet?.22:1) * (1 - this.aimBlend) : 0;
     this.sway.x = THREE.MathUtils.damp(this.sway.x, -swayX * .5, 8, dt);
     this.sway.y = THREE.MathUtils.damp(this.sway.y, -swayY * .5, 8, dt);
     target.x += swayX + breath;
     target.y += swayY + bob;
     target.z += this.recoil * (this.aimBlend > .6 ? .045 : .075);
+    target.z += this.obstruction * .18;
+    target.y -= this.obstruction * .06;
+    target.x -= this.wallShift*(1-this.aimBlend);
+    target.y += this.landing * .6;
+    if(this.airborne)target.y-=.045;
     if (this.sprintBlend > .01) {
       target.x += .10 * this.sprintBlend;
       target.y -= .10 * this.sprintBlend;
@@ -243,8 +252,8 @@ export class Equipment {
       reloadRoll = .55 * drop;
       reloadPitch = .30 * drop;
       reloadY = -.12 * drop;
-      this.magOffset = reloadProgress < .35 ? reloadProgress / .35 : reloadProgress > .72 ? 1 - (reloadProgress - .72) / .28 : 1;
-      if (gun.bolt) this.boltCycle = reloadProgress > .82 ? Math.sin((reloadProgress - .82) / .18 * Math.PI) : 0;
+      this.magOffset = THREE.MathUtils.smoothstep(reloadProgress, .15, .38) * (1 - THREE.MathUtils.smoothstep(reloadProgress, .55, .74));
+      this.boltCycle = reloadProgress > .82 ? Math.sin((reloadProgress - .82) / .18 * Math.PI) : 0;
     } else {
       this.magOffset = THREE.MathUtils.damp(this.magOffset, 0, 12, dt);
       this.boltCycle = THREE.MathUtils.damp(this.boltCycle, 0, 14, dt);
@@ -257,25 +266,36 @@ export class Equipment {
     this.root.position.x = THREE.MathUtils.damp(this.root.position.x, target.x, 16, dt);
     this.root.position.y = THREE.MathUtils.damp(this.root.position.y, target.y + reloadY, 16, dt);
     this.root.position.z = THREE.MathUtils.damp(this.root.position.z, target.z, 20, dt);
-    this.root.rotation.x = THREE.MathUtils.damp(this.root.rotation.x, -this.recoil * .12 + reloadPitch - swing * .85 + breath * 2, 18, dt);
-    this.root.rotation.y = THREE.MathUtils.damp(this.root.rotation.y, this.sway.x * .8 + (this.id === 'board' ? -.25 : .05) + this.aimBlend * .02 - swing * .5, 12, dt);
-    this.root.rotation.z = THREE.MathUtils.damp(this.root.rotation.z, -this.sway.y * .6 + reloadRoll + swing * .35, 12, dt);
+    this.root.rotation.x = THREE.MathUtils.damp(this.root.rotation.x, adsEuler.x*this.aimBlend-this.recoil * .12 + reloadPitch - swing * .85 + breath * 2 - this.obstruction * .65 + this.landing * .7+(this.airborne?THREE.MathUtils.clamp(this.verticalSpeed*.012,-.08,.08):0), 18, dt);
+    this.root.rotation.y = THREE.MathUtils.damp(this.root.rotation.y, adsEuler.y*this.aimBlend+(this.sway.x*.8+(this.id==='board'?-.25:.025))*(1-this.aimBlend)-swing*.5, 12, dt);
+    this.root.rotation.z = THREE.MathUtils.damp(this.root.rotation.z, adsEuler.z*this.aimBlend-this.sway.y*.6*(1-this.aimBlend) + reloadRoll + swing * .35, 12, dt);
+    this.model.visible=!(this.id==='awp'&&this.aimBlend>.96);
 
     // weapon parts
-    gun.rear.visible = this.aimBlend < .45;
+    gun.rear.visible = true;
     if (gun.mag) {
-      gun.mag.position.y = -this.magOffset * .16;
-      gun.mag.visible = this.magOffset < .96;
+      gun.mag.position.copy(this.magRest);
+      gun.mag.position.y -= this.magOffset * .22;
+      gun.mag.position.z += this.magOffset * .045;
+      gun.mag.visible = !(reloading > 0 && reloadProgress > .4 && reloadProgress < .52);
     }
-    if (gun.bolt) gun.bolt.rotation.z = this.boltCycle * .9;
-    if (gun.slide) gun.slide.position.z = this.boltCycle * .035;
-    this.bobbing(this.hands, moving, t, this.aimBlend);
-    void this.kick;
-  }
-
-  private bobbing(node: THREE.Object3D, moving: boolean, t: number, aimBlend: number) {
-    const amp = moving ? .012 * (1 - aimBlend * .8) : .002;
-    node.position.y = Math.sin(t * 11.5) * amp;
-    node.rotation.z = Math.sin(t * 5.6) * amp * .8;
+    const cycle = this.id === 'awp' && this.shotAge < .8
+      ? Math.sin(THREE.MathUtils.clamp((this.shotAge - .16) / .64, 0, 1) * Math.PI) : 0;
+    if (gun.bolt) {
+      gun.bolt.rotation.z = this.id === 'awp' ? Math.max(cycle, this.boltCycle) * -.9 : 0;
+      gun.bolt.position.copy(this.boltRest);
+      gun.bolt.position.z += this.id === 'awp' ? Math.max(cycle, this.boltCycle) * .075 : Math.exp(-this.shotAge * 35) * .055 + this.boltCycle * .055;
+    }
+    if (gun.slide) gun.slide.position.z = Math.exp(-this.shotAge * 32) * .042 + this.boltCycle * .035;
+    // Only one hand rig. The supporting hand follows the magazine during reload.
+    const left = gun.hands.find(h => h.name === 'hand-left');
+    if (left) {
+      const reach = reloading > 0 ? THREE.MathUtils.smoothstep(reloadProgress, .03, .15) * (1 - THREE.MathUtils.smoothstep(reloadProgress, .74, .95)) : 0;
+      left.position.set(-.035 * reach, (-.09 - this.magOffset * .22) * reach, (this.id === 'deagle' ? .01 : .16) * reach);
+      left.rotation.z = -.18 * reach;
+    }
+    const right = gun.hands.find(h => h.name === 'hand-right');
+    if (right) { right.position.set(cycle * .025, cycle * .07, cycle * .06); }
+    gun.animate?.(reloadProgress, this.magOffset, cycle);
   }
 }

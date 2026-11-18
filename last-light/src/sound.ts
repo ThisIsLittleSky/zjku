@@ -1,4 +1,5 @@
 import type {WeaponId} from './state.ts';
+import type {SurfaceKind} from './feedback';
 
 /**
  * Tiny WebAudio synth: everything is generated (no samples to download).
@@ -122,11 +123,22 @@ export class Sound {
     }
   }
 
-  foot(snow: boolean) {
-    if (snow) {
-      this.burst(.10, .10, 1500, 'highpass', .6);
-      return;
+  foot(surface: SurfaceKind | boolean, weight = 1) {
+    const kind=typeof surface==='boolean'?(surface?'snow':'stone'):surface;
+    const volume=.09*Math.min(1.8,weight);
+    if(kind==='snow'||kind==='grass'||kind==='soil'){
+      this.burst(kind==='snow'?.16:.12,volume,kind==='snow'?2100:950,'highpass',.5);
+      this.tone(78,.065,volume*.35,45);return;
     }
-    this.burst(.06, .12, 520, 'lowpass', .7);
+    if(kind==='metal'){this.burst(.055,volume,1800);this.tone(420,.13,volume*.5,270,'triangle');return;}
+    if(kind==='wood'){this.burst(.07,volume,650);this.tone(155,.09,volume*.6,90);return;}
+    this.burst(.055,volume,kind==='asphalt'?850:1600,'bandpass',.7);
+    this.tone(kind==='asphalt'?85:130,.06,volume*.5,65);
+  }
+
+  impact(surface:SurfaceKind){
+    if(surface==='metal'){this.burst(.07,.16,4200,'highpass');this.tone(1400,.16,.07,580,'triangle');}
+    else if(surface==='glass'){this.burst(.18,.13,6500,'highpass',2);}
+    else this.burst(surface==='fabric'?.07:.12,.12,surface==='wood'?900:1800,'bandpass',.7);
   }
 }

@@ -1,0 +1,8 @@
+.scope-overlay{position:fixed;inset:0;display:grid;place-items:center;pointer-events:none;z-index:4}
+.scope-lens{position:relative;width:min(82vh,82vw);height:min(82vh,82vw);border:12px solid #111516;border-radius:50%;box-shadow:0 0 0 150vmax #080b0d,inset 0 0 30px 12px #000b;background:radial-gradient(circle,transparent 55%,#153a4110 75%,#000b 100%)}
+.scope-lens svg{width:100%;height:100%;border-radius:50%;stroke:#121511;stroke-width:3;fill:none;filter:drop-shadow(0 0 1px #ddd6)}
+.scope-lens .scope-fine{stroke-width:1.1}
+#scope-power{position:absolute;bottom:12%;left:0;width:100%;text-align:center;font:12px monospace;letter-spacing:2px;color:#d9ded5;text-shadow:0 1px 3px #000}
+.movement-label{position:fixed;bottom:108px;right:38px;color:#d4ddcd;font-size:11px;letter-spacing:2px;pointer-events:none}
+.hud .hitmarker,.hud .reticle-label{z-index:5}
+.hud.scoped #interaction,.hud.scoped #objective-marker{visibility:hidden}

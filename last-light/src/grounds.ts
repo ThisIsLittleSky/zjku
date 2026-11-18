@@ -111,6 +111,7 @@ const crownGeo=new THREE.IcosahedronGeometry(1,1);
 export function buildGardenPark(c:Campus,cx:number,cz:number,w:number,d:number){
  const rnd=rng(7717);
  const lawn=new THREE.MeshStandardMaterial({map:groundMap('#6f8a4e',['#5d7a42','#82a05c','#587440','#93ac6b'],13000),roughness:1});
+ lawn.userData.surface='grass';
  const pave=new THREE.MeshStandardMaterial({map:c.texture('pavement'),roughness:.9});
  const stone=c.mat('#c9c6b8'),curb=c.mat('#b6b3a5'),soil=c.mat('#5b4c3a');
  c.snowMaterials.push(lawn);
@@ -214,6 +215,7 @@ function parkTree(trunks:Batch3,branches:Batch3,crowns:Batch3,x:number,z:number,
 export function buildTestField(c:Campus,cx:number,cz:number,w:number,d:number){
  const rnd=rng(20461);
  const soilMat=new THREE.MeshStandardMaterial({map:groundMap('#8a7454',['#6f5c42','#9c8663','#5f5140','#a8946f'],15000),roughness:1});
+ soilMat.userData.surface='soil';
  const earth=c.mat('#8a7454'),ridge=c.mat('#8b7355'),dryGrass=c.mat('#a89a63');
  // Bare earth pad with irregular rough patches on top of it.
  c.box(cx,.12,cz,w-4,.26,d-4,soilMat,false,false).name='east-field-soil';

@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import {buildActorWeapon, GUN_GLOVE, GUN_POLYMER} from './weapons.ts';
+import {buildActorWeapon, GUN_POLYMER} from './weapons.ts';
+import {surface} from './surface.ts';
+import {buildSkinnedActor} from './skinned-actor';
 
 /**
  * Articulated humans with real gear and two-bone arm IK.
@@ -30,6 +32,9 @@ export interface ActorRig {
   weapon: THREE.Group;
   muzzle: THREE.Object3D;
   height: number;
+  kind: ActorLook['kind'];
+  motion: {phase: number; crouch: number; aim: number; stride: number};
+  skinned?: {update(dt: number, pose: ActorPose): void};
 }
 
 export interface ActorLook {
@@ -47,6 +52,11 @@ export interface ActorPose {
   dead: number;
   t: number;
   reload?: number;
+  quiet?: boolean;
+  airborne?: boolean;
+  verticalSpeed?: number;
+  lean?: number;
+  obstruction?: number;
 }
 
 const CAMO = ['#4f574a', '#434c4b', '#57503f', '#48503f'];
@@ -90,7 +100,7 @@ function camoMat(base: string, alt: string) {
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(2.2, 2.2);
   tex.colorSpace = THREE.SRGBColorSpace;
-  const m = new THREE.MeshStandardMaterial({map: tex, roughness: .92, metalness: .02});
+  const m = new THREE.MeshStandardMaterial({map: tex, roughness: .92, metalness: 0, bumpMap: surface('cloth'), bumpScale: .0008});
   cache.set(key, m);
   return m;
 }
@@ -118,7 +128,26 @@ function group(parent: THREE.Object3D, x = 0, y = 0, z = 0) {
 
 const axisQuat = (dir: THREE.Vector3) => new THREE.Quaternion().setFromUnitVectors(DOWN, dir.clone().normalize());
 
+/** Tailored limb silhouette with broad muscle masses and small fabric folds. */
+function garment(parent: THREE.Object3D, length: number, radii: number[], material: THREE.Material) {
+  const points = radii.map((r, i) => new THREE.Vector2(r, -length + i * length / (radii.length - 1)));
+  points.unshift(new THREE.Vector2(0, -length));
+  points.push(new THREE.Vector2(0, 0));
+  const geometry = new THREE.LatheGeometry(points, 16);
+  const p = geometry.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const y = p.getY(i), angle = Math.atan2(p.getZ(i), p.getX(i));
+    const fold = 1 + .025 * Math.sin(y * 115 + angle * 3) * Math.sin(-y / length * Math.PI);
+    p.setXYZ(i, p.getX(i) * fold, y, p.getZ(i) * fold * .88);
+  }
+  geometry.computeVertexNormals();
+  const mesh = new THREE.Mesh(geometry, material); parent.add(mesh);
+  return mesh;
+}
+
 export function buildActor(look: ActorLook): ActorRig {
+  const imported = buildSkinnedActor(look);
+  if (imported) return imported;
   const variant = Math.abs(look.variant) % 4;
   const camo = camoMat(CAMO[variant], CAMO[(variant + 1) % 4]);
   const camoDark = camoMat('#3d4438', '#323a33');
@@ -139,13 +168,13 @@ export function buildActor(look: ActorLook): ActorRig {
   const hips = group(body, 0, .955, 0);
   rbox(hips, .275, .165, .195, camo, 0, -.055, 0, .05);
   rbox(hips, .288, .05, .205, rigMat, 0, -.135, 0, .02); // belt
-  for (const s of [-1, 1]) capsule(hips, .072, .02, camo, -.10); 
   rbox(hips, .075, .10, .075, rigMat, .13, -.10, -.055, .02);
   rbox(hips, .075, .10, .075, rigMat, -.13, -.10, -.055, .02);
   rbox(hips, .06, .07, .05, rigMat, 0, -.12, -.115, .015); // buckle
 
   // ---- torso --------------------------------------------------------------
   const chest = group(hips, 0, .055, 0);
+  rbox(chest, .255, .17, .18, camo, 0, .03, 0, .035); // abdomen bridges pelvis and rib cage
   // tapered rib cage: wide at the shoulders, narrow at the waist
   const ribGeo = new THREE.CylinderGeometry(.176, .142, .40, 16, 3, false);
   const torso = new THREE.Mesh(ribGeo, camo);
@@ -154,7 +183,7 @@ export function buildActor(look: ActorLook): ActorRig {
   chest.add(torso);
   const chestCap = new THREE.Mesh(new THREE.SphereGeometry(.176, 16, 10, 0, Math.PI * 2, 0, Math.PI * .52), camo);
   chestCap.position.y = .445;
-  chestCap.scale.set(1.06, .62, .68);
+  chestCap.scale.set(1.06, .24, .68);
   chest.add(chestCap);
   rbox(chest, .285, .11, .20, camo, 0, .425, 0, .05); // trapezius
   // plate carrier
@@ -163,6 +192,13 @@ export function buildActor(look: ActorLook): ActorRig {
   for (let i = 0; i < 3; i++) rbox(chest, .052, .088, .05, camoDark, -.064 + i * .064, .18, -.112, .014);
   rbox(chest, .088, .068, .03, accent, .098, .335, -.104, .012); // unit patch
   rbox(chest, .26, .05, .12, rigMat, 0, .095, 0, .02); // waist strap
+  for (let row = 0; row < 4; row++) for (let col = 0; col < 5; col++) {
+    rbox(chest, .043, .009, .008, rigMat, (col - 2) * .052, .21 + row * .037, -.101, .002);
+  }
+  for (const s of [-1, 1]) {
+    rbox(chest, .043, .13, .028, rigMat, s * .11, .42, -.06, .01).rotation.x = -.3;
+    rbox(chest, .049, .029, .015, mat('#555a50', .6, .2), s * .11, .38, -.082, .005);
+  }
   for (const s of [-1, 1]) rbox(chest, .055, .30, .075, rigMat, s * .088, .30, .105, .02); // pack straps
   // backpack
   rbox(chest, .215, .25, .105, rigMat, 0, .265, .142, .04);
@@ -179,7 +215,8 @@ export function buildActor(look: ActorLook): ActorRig {
   const neck = group(chest, 0, .445, 0);
   capsule(neck, .048, .055, maskMat, .015);
   const head = group(neck, 0, .055, 0);
-  const skull = new THREE.Mesh(new RoundedBoxGeometry(.145, .185, .165, 3, .05), maskMat);
+  const skull = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 18), maskMat);
+  skull.scale.set(.075, .104, .086);
   skull.position.y = .095;
   head.add(skull);
   const jaw = rbox(head, .125, .075, .150, maskMat, 0, .015, -.012, .035);
@@ -201,6 +238,12 @@ export function buildActor(look: ActorLook): ActorRig {
   const goggle = new THREE.Mesh(new RoundedBoxGeometry(.135, .048, .045, 2, .018), glass);
   goggle.position.set(0, .128, -.088);
   head.add(goggle);
+  // Contoured brow, nose bridge and stitched balaclava seam under the eyewear.
+  rbox(head, .025, .046, .036, maskMat, 0, .083, -.091, .012);
+  for (const s of [-1, 1]) {
+    rbox(head, .018, .09, .012, rigMat, s * .067, .048, -.048, .005).rotation.z = s * .22;
+    rbox(head, .012, .026, .12, glove, s * .078, .128, 0, .005);
+  }
   rbox(head, .128, .052, .035, maskMat, 0, .055, -.095, .016); // respirator
   for (const s of [-1, 1]) {
     const cup = new THREE.Mesh(new THREE.CylinderGeometry(.034, .034, .028, 12), rigMat);
@@ -214,14 +257,10 @@ export function buildActor(look: ActorLook): ActorRig {
   const L1 = .285, L2 = .275;
   const arm = (side: number): Limb => {
     const upper = group(chest, side * .203, .372, 0);
-    const up = new THREE.Mesh(new THREE.CapsuleGeometry(.056, .21, 5, 12), camo);
-    up.position.y = -L1 * .5;
-    upper.add(up);
+    garment(upper, L1, [.044, .05, .061, .069, .061, .042], camo);
     rbox(upper, .098, .085, .105, rigMat, side * .012, -.045, 0, .03); // shoulder pad
     const lower = group(upper, 0, -L1, 0);
-    const lo = new THREE.Mesh(new THREE.CapsuleGeometry(.047, .195, 5, 12), camo);
-    lo.position.y = -L2 * .5;
-    lower.add(lo);
+    garment(lower, L2, [.032, .036, .045, .053, .052, .044], camo);
     rbox(lower, .082, .055, .086, glove, 0, -L2 + .015, 0, .02); // glove cuff
     const end = group(lower, 0, -L2, 0);
     rbox(end, .062, .085, .052, glove, 0, -.035, 0, .022); // palm
@@ -236,19 +275,17 @@ export function buildActor(look: ActorLook): ActorRig {
   const leg = (side: number): Limb => {
     const thigh = group(hips, side * .092, -.095, 0);
     thigh.rotation.z = side * .035;
-    const th = new THREE.Mesh(new THREE.CylinderGeometry(.086, .064, .30, 12, 2), camo);
-    th.position.y = -.17;
-    thigh.add(th);
+    garment(thigh, .425, [.058, .065, .077, .091, .095, .081], camo);
+    rbox(thigh, .035, .15, .12, camoDark, side * .078, -.18, .005, .014);
     rbox(thigh, .103, .115, .113, rigMat, 0, -.34, -.028, .03); // kneepad
     capsule(thigh, .058, .03, camoDark, -.42); // knee joint
     const knee = group(thigh, 0, -.425, 0);
-    const sh = new THREE.Mesh(new THREE.CylinderGeometry(.064, .046, .30, 12, 2), camo);
-    sh.position.y = -.165;
-    knee.add(sh);
+    garment(knee, .35, [.043, .048, .063, .07, .063, .057], camo);
     rbox(knee, .086, .10, .098, boots, 0, -.345, -.004, .025); // boot shaft
     const foot = group(knee, 0, -.40, 0);
     rbox(foot, .096, .07, .25, boots, 0, -.028, -.05, .028);
     rbox(foot, .102, .024, .265, mat('#171a1b', .95, .02), 0, -.064, -.052, .012); // sole
+    for (let i = 0; i < 4; i++) rbox(foot, .058, .006, .008, rigMat, 0, .008 + i * .006, -.08 + i * .025, .002);
     return {upper: thigh, lower: knee, end: foot};
   };
   const legL = leg(-1);
@@ -267,7 +304,7 @@ export function buildActor(look: ActorLook): ActorRig {
     o.receiveShadow = true;
   });
 
-  return {root, body, hips, chest, head, armL, armR, legL, legR, weapon, muzzle, height: H};
+  return {root, body, hips, chest, head, armL, armR, legL, legR, weapon, muzzle, height: H, kind: look.kind, motion: {phase: 0, crouch: 0, aim: 0, stride: 0}};
 }
 
 function armMat() {
@@ -300,19 +337,28 @@ const ease = (a: number, b: number, k: number, dt: number) => a + (b - a) * (1 -
 
 /** Procedural full-body animation. Mutates the rig in place. */
 export function animateActor(rig: ActorRig, dt: number, pose: ActorPose) {
+  if (rig.skinned) { rig.skinned.update(dt, pose); return; }
   const {speed, aim, crouch, firing, hit, dead, t} = pose;
   const reload = pose.reload ?? 0;
+  const handling = THREE.MathUtils.smoothstep(reload, .03, .16) * (1 - THREE.MathUtils.smoothstep(reload, .76, 1));
+  const magazineDrop = THREE.MathUtils.smoothstep(reload, .15, .38) * (1 - THREE.MathUtils.smoothstep(reload, .55, .74));
+  const magazine = rig.weapon.getObjectByName('magazine');
+  if (magazine) {
+    magazine.position.fromArray(magazine.userData.rest);
+    magazine.position.y -= magazineDrop * .22;
+    magazine.visible = !(reload > .4 && reload < .52);
+  }
   const run = Math.min(1, speed / 4.6);
-  const stride = THREE.MathUtils.clamp(speed / 1.4, 0, 1);
-  const phase = t * (2.4 + run * 5.2);
-  const swing = Math.sin(phase) * (.14 + .55 * stride);
-  const swingB = Math.sin(phase + Math.PI) * (.14 + .55 * stride);
-  const kneeL = Math.max(0, Math.cos(phase)) * (.12 + .5 * stride);
-  const kneeR = Math.max(0, Math.cos(phase + Math.PI)) * (.12 + .5 * stride);
+  rig.motion.stride = ease(rig.motion.stride, THREE.MathUtils.clamp(speed / 1.4, 0, 1), 8, dt);
+  rig.motion.phase += dt * Math.max(0, speed) * 3.4;
+  rig.motion.crouch = ease(rig.motion.crouch, crouch ? 1 : 0, 9, dt);
+  rig.motion.aim = ease(rig.motion.aim, aim ? 1 : 0, 10, dt);
+  const stride = rig.motion.stride;
+  const phase = rig.motion.phase;
   const bob = Math.cos(phase * 2) * (.006 + .03 * stride);
   const breath = Math.sin(t * 1.7) * .008;
-  const crouchAmt = crouch ? 1 : 0;
-  const aimAmt = aim ? 1 : 0;
+  const crouchAmt = rig.motion.crouch;
+  const aimAmt = rig.motion.aim;
   const kick = firing > 0 ? Math.min(1, firing) : 0;
 
   const hipsRest = .955 - crouchAmt * .28;
@@ -335,11 +381,22 @@ export function animateActor(rig: ActorRig, dt: number, pose: ActorPose) {
   rig.root.rotation.x = ease(rig.root.rotation.x, 0, 8, dt);
   rig.root.position.y = ease(rig.root.position.y, 0, 8, dt);
 
-  // legs
-  rig.legL.upper.rotation.x = ease(rig.legL.upper.rotation.x, swing - crouchAmt * .55, 14, dt);
-  rig.legR.upper.rotation.x = ease(rig.legR.upper.rotation.x, swingB - crouchAmt * .55, 14, dt);
-  rig.legL.lower.rotation.x = ease(rig.legL.lower.rotation.x, kneeL + crouchAmt * .85, 14, dt);
-  rig.legR.lower.rotation.x = ease(rig.legR.lower.rotation.x, kneeR + crouchAmt * .85, 14, dt);
+  // Foot trajectories: stance stays at floor height, swing clears the ground.
+  // Solve sagittal hip/knee angles rather than swinging rigid legs through it.
+  const step = (limb: Limb, offset: number) => {
+    const p = ((phase + offset) / (Math.PI * 2)) % 1;
+    const swingPhase = THREE.MathUtils.clamp((p - .6) / .4, 0, 1);
+    const travel = p < .6 ? p / .6 : 1 - (swingPhase * swingPhase * (3 - 2 * swingPhase));
+    const z = (travel - .5) * (.25 + run * .2) * stride;
+    const y = .076 + Math.sin(swingPhase * Math.PI) * (.055 + run * .05) * stride - .86 - rig.body.position.y;
+    const d = THREE.MathUtils.clamp(Math.hypot(y, z), .12, .824);
+    const a = Math.atan2(-z, -y) - Math.acos(THREE.MathUtils.clamp((.425 ** 2 + d * d - .4 ** 2) / (2 * .425 * d), -1, 1));
+    const k = Math.acos(THREE.MathUtils.clamp((d * d - .425 ** 2 - .4 ** 2) / (2 * .425 * .4), -1, 1));
+    limb.upper.rotation.x = a;
+    limb.lower.rotation.x = k;
+    limb.end.rotation.x = -a - k;
+  };
+  step(rig.legL, 0); step(rig.legR, Math.PI);
   rig.legL.upper.rotation.z = ease(rig.legL.upper.rotation.z, .03, 8, dt);
   rig.legR.upper.rotation.z = ease(rig.legR.upper.rotation.z, -.03, 8, dt);
 
@@ -360,19 +417,24 @@ export function animateActor(rig: ActorRig, dt: number, pose: ActorPose) {
   rig.weapon.position.x = ease(rig.weapon.position.x, wx, 12, dt);
   rig.weapon.position.y = ease(rig.weapon.position.y, wy, 12, dt);
   rig.weapon.position.z = ease(rig.weapon.position.z, wz, 16, dt);
-  rig.weapon.rotation.x = ease(rig.weapon.rotation.x, -kick * .18 + reload * .22, 14, dt);
+  rig.weapon.rotation.x = ease(rig.weapon.rotation.x, -kick * .18 + handling * .22, 14, dt);
   rig.weapon.rotation.y = ease(rig.weapon.rotation.y, aimAmt * -.02, 10, dt);
-  rig.weapon.rotation.z = ease(rig.weapon.rotation.z, reload * .35 + hit * .18, 12, dt);
+  rig.weapon.rotation.z = ease(rig.weapon.rotation.z, handling * .35 + hit * .18, 12, dt);
   rig.weapon.updateMatrix();
 
   // hands onto the weapon
   const toChest = (x: number, y: number, z: number) =>
     new THREE.Vector3(x, y, z).applyMatrix4(rig.weapon.matrix);
   const gripR = toChest(0, -.028, .045);
-  const gripL = toChest(0, -.030, -.235);
-  const magL = toChest(.012, -.10, -.09);
+  const gripL = rig.kind === 'pistol' ? toChest(-.025, -.05, .045) : toChest(0, -.030, -.235);
+  const magL = toChest(.012, -.10 - magazineDrop * .22, rig.kind === 'pistol' ? .04 : -.09);
+  gripL.lerp(magL, handling);
   rig.armR.upper.position.set(.203, .372, 0);
   rig.armL.upper.position.set(-.203, .372, 0);
   solveArm(rig.armR, gripR, new THREE.Vector3(.9, -.5, .15), .285, .275);
-  solveArm(rig.armL, reload > .35 ? magL : gripL, new THREE.Vector3(-.9, -.45, .2), .285, .275);
+  solveArm(rig.armL, gripL, new THREE.Vector3(-.9, -.45, .2), .285, .275);
+  // Cancel forearm orientation at the wrist so palms follow the gun, not the elbow.
+  for (const arm of [rig.armR, rig.armL]) {
+    arm.end.quaternion.copy(arm.upper.quaternion).multiply(arm.lower.quaternion).invert().multiply(rig.weapon.quaternion);
+  }
 }

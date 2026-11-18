@@ -1,0 +1,14 @@
+{
+  "name": "AWM",
+  "author": "ErhanMatur",
+  "url": "https://sketchfab.com/3d-models/awm-bacc05ad5c074c9daa3aa7ca02766a6c",
+  "license": {
+    "uri": "https://api.sketchfab.com/v3/licenses/322a749bcfa841b29dff1e8a1bb74b0b",
+    "label": "CC Attribution",
+    "fullName": "Creative Commons Attribution",
+    "requirements": "Author must be credited. Commercial use is allowed.",
+    "url": "http://creativecommons.org/licenses/by/4.0/",
+    "slug": "by"
+  },
+  "description": "Tamamen PBR ve herhangi bir atıcı oyun için hazır.\n4 tabanca için 2048x2048 doku ve kapsam için 4 1024x1024 doku .fbx"
+}
