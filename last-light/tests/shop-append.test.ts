@@ -16,6 +16,9 @@ test('shop entries all point at real weapons or items, and never at nothing', as
    assert.ok((entry.n??0)>0,`${entry.name} 得给发数`);
   }else if(entry.kind==='weapon'){
    assert.ok(entry.weapon&&entry.weapon in WEAPONS,`${entry.name} 不是真枪`);
+  }else if(entry.id==='cover'){
+   // 折叠掩体是当场摆下去的，不进背包，所以没有 item
+   assert.ok(entry.name.includes('掩体'));
   }else{
    assert.ok(entry.item&&ITEMS[entry.item],`${entry.name} 不是真物品`);
   }

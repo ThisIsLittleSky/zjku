@@ -13,3 +13,7 @@ test-results/
 /shot*.png
 /tools/patch-*.cjs
 /dormlobby.png
+/dormlobby.png
+/minigunstand.png
+/.smoke-p*/
+/tools/snippet-*.txt

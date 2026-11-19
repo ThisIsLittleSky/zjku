@@ -14,6 +14,7 @@ export interface ShopEntry {
 
 // 勤勉楼的价格表：越靠后越贵，狙击弹单卖很贵，血包便宜——让学生"没钱也能打"。
 export const SHOP_ENTRIES: ShopEntry[] = [
+ { id: 'cover', name: '折叠掩体', price: 70, kind: 'item', note: '按 B 摆在身前一米，能挡子弹，中弹会掉血' },
  { id: 'medkit', name: '急救包', price: 60, kind: 'item', item: 'medkit', note: '一次回 55 点血，占一格' },
  { id: 'ammo-pistol', name: '手枪弹 ×50', price: 40, kind: 'ammo', weapon: 'deagle', n: 50 },
  { id: 'ammo-rifle', name: '步枪弹 ×60', price: 60, kind: 'ammo', weapon: 'ak', n: 60 },
