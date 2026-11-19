@@ -270,7 +270,7 @@ interface StaticTuft { x: number; z: number; y: number; h: number; w: number; a:
 /**
  * Static turf over the whole of every lawn. Crossed alpha cards carry a full clump each, so
  * one pass at ~50 cm already reads as turf, a second denser pass thickens the kerb line, and
- * scattered tall clumps keep the surface from looking combed. Bucketed into 96 m chunks so
+ * scattered tall clumps keep the surface from looking combed. Bucketed into 32 m chunks so
  * the camera can cull the lawns behind it.
  *
  * This is what makes a lawn look like grass beyond arm's reach: the follow-camera carpet in
@@ -278,7 +278,7 @@ interface StaticTuft { x: number; z: number; y: number; h: number; w: number; a:
  */
 export function buildGrassTufts(c: Campus, lawns: readonly Lawn[], step = .5, bladeHeight = .2): number {
   if (!lawns.length) return 0;
-  const CHUNK = 96;
+  const CHUNK = 32;
   const buckets = new Map<string, StaticTuft[]>();
   const push = (t: StaticTuft) => {
     const key = `${Math.floor(t.x / CHUNK)},${Math.floor(t.z / CHUNK)}`;
@@ -371,6 +371,8 @@ export function buildGrassTufts(c: Campus, lawns: readonly Lawn[], step = .5, bl
     mesh.computeBoundingSphere();
     if (mesh.boundingSphere) mesh.boundingSphere.radius += .3;
     c.scene.add(mesh);
+    // Beyond this range the turf texture supplies the lawn's colour and grain.
+    c.registerDetail(mesh, 48);
   }
   return total;
 }
@@ -384,7 +386,7 @@ interface RingState {
   width: number;
   mesh: THREE.InstancedMesh;
   max: number;
-  count: number;
+  templates: Float32Array;
 }
 
 const hash = (n: number) => {
@@ -392,6 +394,28 @@ const hash = (n: number) => {
   x -= Math.floor(x);
   return x;
 };
+
+const VARIATIONS = 256;
+// Each template describes one tuft around its origin. The lattice picks templates
+// by world cell, so neighbouring camera anchors never rotate blades between frames.
+function tuftTemplates(blades: number, width: number, height: number, spacing: number) {
+  const matrices = new Float32Array(VARIATIONS * blades * 16);
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
+  const offset = new THREE.Vector3(), scale = new THREE.Vector3();
+  for (let i = 0; i < VARIATIONS; i++) {
+    const h1 = hash(i * 13.7), h2 = hash(i * 19.1), h3 = hash(i * 5.3);
+    offset.set((h1 - .5) * spacing * .8, 0, (h2 - .5) * spacing * .8);
+    const wide = width * (.017 + hash(h1 * 91.7) * .013);
+    for (let k = 0; k < blades; k++) {
+      const seed = h1 + k * .37;
+      e.set((h3 - .5) * .55, seed * Math.PI * 2, (h2 - .5) * .45);
+      scale.set(wide, height * (.55 + h3 * .6) * (.72 + hash(seed * 41.3) * .55), wide);
+      m.compose(offset, q.setFromEuler(e), scale);
+      m.toArray(matrices, (i * blades + k) * 16);
+    }
+  }
+  return matrices;
+}
 
 /**
  * The near carpet: a dense ring of real blades that follows the player, split into a fine
@@ -404,12 +428,6 @@ export class GrassField {
   private rings: RingState[];
   private anchorX = 1e9;
   private anchorZ = 1e9;
-  private m = new THREE.Matrix4();
-  private q = new THREE.Quaternion();
-  private e = new THREE.Euler();
-  private v = new THREE.Vector3();
-  private s = new THREE.Vector3();
-  private color = new THREE.Color();
   height: number;
 
   constructor(c: Campus, lawns: readonly Lawn[], spacing = .12, radius = 12.5, height = .115) {
@@ -425,7 +443,6 @@ export class GrassField {
       color: '#ffffff', roughness: .92, metalness: 0, side: THREE.DoubleSide, vertexColors: true,
     }), windClock(c), .022, 1.45);
     c.snowMaterials.push(material);
-    const zero = new THREE.Matrix4().makeScale(0, 0, 0);
     this.rings = ringSpecs.map(spec => {
       const max = Math.ceil(Math.PI * (spec.radius * spec.radius - spec.minRadius * spec.minRadius) / (spec.spacing * spec.spacing)) + 96;
       const mesh = new THREE.InstancedMesh(geometry, material, max * spec.blades);
@@ -434,7 +451,6 @@ export class GrassField {
       mesh.castShadow = false;
       mesh.receiveShadow = true;
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-      for (let i = 0; i < max * spec.blades; i++) mesh.setMatrixAt(i, zero);
       const tint = new THREE.Color();
       for (let i = 0; i < max; i++) {
         const t = hash(i * 7.13);
@@ -445,7 +461,7 @@ export class GrassField {
       mesh.instanceMatrix.needsUpdate = true;
       mesh.count = 0;
       c.scene.add(mesh);
-      return {...spec, mesh, max, count: 0};
+      return {...spec, mesh, max, templates: tuftTemplates(spec.blades, spec.width, spec.height, spec.spacing)};
     });
     this.mesh = this.rings[0].mesh;
   }
@@ -464,7 +480,9 @@ export class GrassField {
     const sp = ring.spacing, r = ring.radius, r0 = ring.minRadius;
     // Snap the lattice to the world grid: blades stay put as the player walks, instead of
     // sliding along with the anchor and shimmering.
-    const ax = Math.round(cx / sp) * sp, az = Math.round(cz / sp) * sp;
+    const gridX = Math.round(cx / sp), gridZ = Math.round(cz / sp);
+    const ax = gridX * sp, az = gridZ * sp;
+    const output = ring.mesh.instanceMatrix.array;
     let i = 0;
     const fadeStart = r * .84;
     const entry = Math.min(1.1, sp * 2.2);
@@ -481,34 +499,37 @@ export class GrassField {
           const dist = Math.hypot(bx - cx, bz - cz);
           if (dist > r || dist <= r0) continue;
           if (!lawnHas(l, bx, bz)) continue;
-          const h1 = hash(bx * 13.7 + bz * 71.3), h2 = hash(bz * 19.1 + bx * 3.7), h3 = hash(bx * 5.3 - bz * 11.9);
           const distanceFade = dist > fadeStart ? 1 - (dist - fadeStart) / (r - fadeStart) : 1;
           const ringFade = r0 > 0 ? Math.min(1, (dist - r0) / entry) : 1;
           const keep = Math.max(0, Math.min(1, distanceFade * ringFade));
-          const px = bx + (h1 - .5) * sp * .8, pz = bz + (h2 - .5) * sp * .8;
-          const tall = ring.height * (.55 + h3 * .6) * (.35 + .65 * keep);
-          const wide = ring.width * (.017 + hash(h1 * 91.7) * .013) * (.4 + .6 * keep);
+          const gx = gridX + gi, gz = gridZ + gj;
+          const mixed = Math.imul(gx, 73856093) ^ Math.imul(gz, 19349663);
+          const template = ((mixed ^ (mixed >>> 13)) & (VARIATIONS - 1)) * ring.blades * 16;
+          const widthFade = .4 + .6 * keep, heightFade = .35 + .65 * keep;
           for (let k = 0; k < ring.blades; k++) {
-            const seed = h1 + k * .37;
-            this.e.set((h3 - .5) * .55, seed * Math.PI * 2, (h2 - .5) * .45);
-            this.q.setFromEuler(this.e);
-            this.v.set(px, l.top + .002, pz);
-            this.s.set(wide, tall * (.72 + hash(seed * 41.3) * .55), wide);
-            this.m.compose(this.v, this.q, this.s);
-            ring.mesh.setMatrixAt(i * ring.blades + k, this.m);
+            const src = template + k * 16, dst = (i * ring.blades + k) * 16;
+            for (let row = 0; row < 3; row++) {
+              output[dst + row] = ring.templates[src + row] * widthFade;
+              output[dst + 4 + row] = ring.templates[src + 4 + row] * heightFade;
+              output[dst + 8 + row] = ring.templates[src + 8 + row] * widthFade;
+            }
+            output[dst + 12] = bx + ring.templates[src + 12];
+            output[dst + 13] = l.top + .002;
+            output[dst + 14] = bz + ring.templates[src + 14];
+            output[dst + 15] = 1;
           }
           i++;
         }
       }
     }
-    // Park the unused tail out of sight.
-    if (i < ring.count) {
-      const zero = new THREE.Matrix4().makeScale(0, 0, 0);
-      for (let j = i * ring.blades; j < ring.count * ring.blades; j++) ring.mesh.setMatrixAt(j, zero);
-    }
-    ring.count = i;
+    // Draw only the populated prefix. Stale tail entries are outside mesh.count.
     ring.mesh.count = i * ring.blades;
-    ring.mesh.instanceMatrix.needsUpdate = true;
+    const matrices = ring.mesh.instanceMatrix;
+    matrices.clearUpdateRanges();
+    if (ring.mesh.count) {
+      matrices.addUpdateRange(0, ring.mesh.count * 16);
+      matrices.needsUpdate = true;
+    }
     ring.mesh.visible = i > 0;
   }
 }

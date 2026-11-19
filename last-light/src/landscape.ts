@@ -50,18 +50,37 @@ export function buildAxisLandscape(c:Campus){
 
 function buildFlowers(c:Campus){
  let seed=7261;const rnd=()=>{seed=seed*16807%2147483647;return seed/2147483647;};
- const blooms:THREE.Matrix4[]=[],colors:THREE.Color[]=[],leaves:THREE.Matrix4[]=[];const o=new THREE.Object3D();
+ // A shallow five-lobed cup reads as one flower head from above and from the path.
+ const cup=new THREE.BufferGeometry(),vertices=[0,.02,0],indices:number[]=[];
+ for(let i=0;i<10;i++){
+  const a=i*Math.PI/5,r=i%2?.045:.1;
+  vertices.push(Math.cos(a)*r,i%2?.006:.026,Math.sin(a)*r);
+  indices.push(0,(i+1)%10+1,i+1);
+ }
+ cup.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));cup.setIndex(indices);cup.computeVertexNormals();
+ const petalMat=new THREE.MeshStandardMaterial({roughness:.85,side:THREE.DoubleSide});
+ const leafGeo=new THREE.OctahedronGeometry(1),leafMat=c.mat('#567341');
  const beds=[{x:0,z:180.5,w:35,d:1.2},{x:0,z:135,w:16,d:1.0},{x:0,z:75,w:16,d:1.0},{x:0,z:50,w:16,d:.8},{x:0,z:-10,w:16,d:.8},{x:-80,z:139,w:10,d:1.1},{x:78,z:139,w:10,d:1.1}];
+ const pose=new THREE.Object3D(),color=new THREE.Color();
  for(const bed of beds){
   c.batch(bed.x,.15,bed.z,bed.w,.17,bed.d,c.mat('#565e42'));
+  const count=Math.ceil((bed.w-.12)/.28)*Math.ceil((bed.d-.1)/.3);
+  const petals=new THREE.InstancedMesh(cup,petalMat,count);
+  const foliage=new THREE.InstancedMesh(leafGeo,leafMat,count*2);
+  let i=0;
   for(let x=-bed.w/2+.12;x<bed.w/2;x+=.28)for(let z=-bed.d/2+.1;z<bed.d/2;z+=.3){
    const xx=bed.x+x+(rnd()-.5)*.16,zz=bed.z+z+(rnd()-.5)*.12,h=.18+rnd()*.14;
    c.batch(xx,.16+h/2,zz,.014,h,.014,c.mat('#44663a'));
-   const color=new THREE.Color().setHSL(rnd()<.78?.13:.03,.62,.55+rnd()*.16);
-   for(let i=0;i<5;i++){const a=i/5*Math.PI*2;o.position.set(xx+Math.cos(a)*.04,.16+h,zz+Math.sin(a)*.04);o.rotation.set(-Math.PI/2+.23,0,a);o.scale.set(.068,.05,.026);o.updateMatrix();blooms.push(o.matrix.clone());colors.push(color);}
-   for(let i=0;i<2;i++){o.position.set(xx+(i-.5)*.1,.2+h*.45,zz);o.rotation.set(.6,i*2,1.1);o.scale.set(.12,.042,.05);o.updateMatrix();leaves.push(o.matrix.clone());}
+   color.setHSL(rnd()<.78?.13:.03,.62,.55+rnd()*.16);
+   pose.position.set(xx,.16+h,zz);pose.rotation.set(.12,i*2.4,.14);pose.scale.setScalar(1);
+   pose.updateMatrix();petals.setMatrixAt(i,pose.matrix);petals.setColorAt(i,color);
+   for(let j=0;j<2;j++){
+    pose.position.set(xx+(j-.5)*.1,.2+h*.45,zz);pose.rotation.set(.6,j*2,1.1);
+    pose.scale.set(.12,.042,.05);pose.updateMatrix();foliage.setMatrixAt(i*2+j,pose.matrix);
+   }
+   i++;
   }
+  petals.count=i;foliage.count=i*2;petals.name='landscape-yellow-and-coral-flowers';
+  petals.receiveShadow=foliage.receiveShadow=true;c.scene.add(petals,foliage);
  }
- const petals=new THREE.InstancedMesh(new THREE.SphereGeometry(1,5,3),new THREE.MeshStandardMaterial({roughness:.85}),blooms.length);petals.name='landscape-yellow-and-coral-flowers';blooms.forEach((m,i)=>{petals.setMatrixAt(i,m);petals.setColorAt(i,colors[i]);});petals.receiveShadow=true;c.scene.add(petals);
- const foliage=new THREE.InstancedMesh(new THREE.SphereGeometry(1,5,3),c.mat('#567341'),leaves.length);leaves.forEach((m,i)=>foliage.setMatrixAt(i,m));foliage.receiveShadow=true;c.scene.add(foliage);
 }

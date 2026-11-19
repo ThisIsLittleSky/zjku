@@ -1,4 +1,5 @@
 ﻿import './style.css';
+import {DistantActor,UnitGroup} from './distant-actor';
 import './handling.css';
 import * as THREE from 'three';
 import {Sky} from 'three/addons/objects/Sky.js';
@@ -44,7 +45,7 @@ function randomCharacter():CharacterId{
 }
 const weatherNames:Record<Weather,string>={sun:'晴天',overcast:'阴天',snow:'雪天',sunset:'金色夕阳',night:'黑夜',rain:'雨天'};
 const weatherOrder:Weather[]=['sunset','sun','overcast','rain','snow','night'];
-interface Drone {hit:number;mesh:THREE.Group;rig:ActorRig;health:number;home:THREE.Vector3;cooldown:number;phase:number;stage:number;ally:boolean;wave:number;fire:number;dead:number;aimBlend:number;speed:number;stuck:number;pingAt?:number;stepAt?:number;melee?:boolean;kind?:'rifle'|'sniper'|'pistol'|'melee';power?:number;}
+interface Drone {distant?:DistantActor;poseTime?:number;hit:number;mesh:THREE.Group;rig:ActorRig;health:number;home:THREE.Vector3;cooldown:number;phase:number;stage:number;ally:boolean;wave:number;fire:number;dead:number;aimBlend:number;speed:number;stuck:number;pingAt?:number;stepAt?:number;melee?:boolean;kind?:'rifle'|'sniper'|'pistol'|'melee';power?:number;}
 interface Loot {mesh:THREE.Group;id:string;name:string;collected:boolean;}
 interface Effect {mesh:THREE.Object3D;life:number;velocity?:THREE.Vector3;}
 interface Arrow {mesh:THREE.Mesh;velocity:THREE.Vector3;life:number;}
@@ -82,10 +83,10 @@ class Game {
  constructor(){
   this.renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});this.renderer.domElement.id='world';document.body.prepend(this.renderer.domElement);
   this.renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));this.renderer.setSize(innerWidth,innerHeight);this.renderer.shadowMap.enabled=true;this.renderer.shadowMap.type=THREE.PCFSoftShadowMap;this.renderer.shadowMap.autoUpdate=false;this.renderer.info.autoReset=false;this.renderer.toneMapping=THREE.ACESFilmicToneMapping;this.renderer.toneMappingExposure=1.05;
-  this.scene.add(this.camera);this.camera.rotation.order='YXZ';this.equipment=new Equipment(this.camera);this.equipment.setViewLayer(1);this.equipment.root.visible=false;this.sun.layers.enable(1);this.hemi.layers.enable(1);
+  this.scene.matrixAutoUpdate=false;this.scene.add(this.camera);this.camera.rotation.order='YXZ';this.equipment=new Equipment(this.camera);this.equipment.setViewLayer(1);this.equipment.root.visible=false;this.sun.layers.enable(1);this.hemi.layers.enable(1);
   this.scene.fog=new THREE.FogExp2('#c6cbbb',.0013);this.sky.scale.setScalar(1800);this.scene.add(this.sky,this.sun,this.hemi);
   this.sun.castShadow=true;this.sun.shadow.mapSize.set(2048,2048);Object.assign(this.sun.shadow.camera,{left:-85,right:85,top:85,bottom:-85,near:1,far:350});this.sun.shadow.bias=-.00015;this.sun.shadow.normalBias=.15;this.scene.add(this.sun.target);this.sun.shadow.camera.updateProjectionMatrix();
-  this.cinematic=new Cinematic(this.renderer,this.scene,this.camera);
+  this.cinematic=new Cinematic(this.renderer,this.scene,this.camera,[this.sun,this.hemi]);
   this.campaign=new Campaign(this.makeHost());this.bag.reset();
   this.bindUI();
  }
@@ -117,7 +118,8 @@ class Game {
   if(!await this.chooseCharacter(isCharacterId(preferred)?preferred:'soldier'))await this.chooseCharacter('soldier');
   await RAPIER.init();this.physics=new RAPIER.World({x:0,y:-20,z:0});this.physics.timestep=1/60;this.campus=new Campus(this.scene,this.physics);await this.campus.build();this.grass=new GrassField(this.campus,this.campus.lawns,.12,13.5,.115);this.grass.update(22,194,true);
   this.player=this.physics.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(22,1,194));this.collider=this.physics.createCollider(RAPIER.ColliderDesc.capsule(.5,.35).setFriction(.1),this.player);this.controller=this.physics.createCharacterController(.02);this.controller.enableAutostep(.6,.25,true);this.controller.enableSnapToGround(.35);this.controller.setApplyImpulsesToDynamicBodies(true);this.controller.setCharacterMass(75);
-  this.buildSnow();this.buildRain();this.buildStars();this.buildVehicle();this.buildLoot();this.buildDrones();this.setWeather('sunset');$('loading-text').textContent='正在预编译材质与光照…';await this.renderer.compileAsync(this.scene,this.camera);this.ready=true;$('loading').classList.add('hidden');$('start').removeAttribute('disabled');$('start').innerHTML='<b>从南门出发</b><span>↗</span>';this.checkSave();
+  this.buildSnow();this.buildRain();this.buildStars();this.buildVehicle();this.buildLoot();this.buildDrones();
+  this.quality(($('quality') as HTMLSelectElement).value);this.setWeather('sunset');$('loading-text').textContent='正在预编译材质与光照…';await this.renderer.compileAsync(this.scene,this.camera);this.ready=true;$('loading').classList.add('hidden');$('start').removeAttribute('disabled');$('start').innerHTML='<b>从南门出发</b><span>↗</span>';this.checkSave();
   if(import.meta.env.DEV&&new URLSearchParams(location.search).has('qa'))this.installQA();
   this.renderer.setAnimationLoop(()=>this.frame());
  }
@@ -250,7 +252,7 @@ class Game {
   this.equipment.root.visible=(this.mode==='campaign'||this.weapon==='letter')&&!this.driving&&!third&&!front;
   if(third){
    const offset=new THREE.Vector3(this.prone?.35:.55,this.prone?1.15:.35,this.prone?4.6:3.1).applyAxisAngle(new THREE.Vector3(0,1,0),this.yaw);
-   const length=offset.length(),room=clearance(this.camera.position,offset,length,this.campus.solids,.25);
+   const length=offset.length(),room=this.sceneClearance(this.camera.position,offset,length,.25);
    this.camera.position.addScaledVector(offset.normalize(),Math.max(2.1,room));
    if(room<.6)avatar.root.visible=false;
   }
@@ -258,7 +260,7 @@ class Game {
    const eye=new THREE.Vector3(p.x,p.y+(this.prone?.1:.62),p.z);
    const back=new THREE.Vector3(-Math.sin(this.yaw),0,-Math.cos(this.yaw)).multiplyScalar(this.prone?4.8:4.6);
    back.y=this.prone?.1:.12;
-   const room=clearance(eye,back,back.length(),this.campus.solids,.25);
+   const room=this.sceneClearance(eye,back,back.length(),.25);
    this.camera.position.copy(eye).addScaledVector(back.clone().normalize(),Math.max(3.6,room));
    this.camera.rotation.set(-this.pitch*.35,this.yaw+Math.PI,0);
    this.equipment.root.visible=false;
@@ -633,7 +635,7 @@ class Game {
   const existing=pool[index];
   if(existing)return existing;
   const rig=buildActor({ally:false,kind:kind==='melee'?'pistol':kind,variant:(index*3+1)%13});
-  const group=new THREE.Group();rig.root.scale.setScalar(.97);group.add(rig.root);
+  const group=new UnitGroup();rig.root.scale.setScalar(.97);group.add(rig.root);
   group.visible=false;this.scene.add(group);
   const id=this.drones.length;
   group.traverse(o=>{o.userData.drone=id;});
@@ -690,7 +692,7 @@ class Game {
   mesh.castShadow=true;mesh.receiveShadow=true;
   this.scene.add(mesh);
   // 进了 solids，敌人视线与玩家射击都会被它挡住
-  this.campus.solids.push(mesh);
+  this.campus.solids.push(mesh);this.campus.solidIndex.addDynamic(mesh);
   const collider=this.physics.createCollider(
    RAPIER.ColliderDesc.cuboid(.85,.575,.17).setTranslation(x,.6,z).setRotation({x:0,y:Math.sin(rot/2),z:0,w:Math.cos(rot/2)}));
   this.covers.push({mesh,collider,hp:500});
@@ -797,7 +799,7 @@ class Game {
   const existing=this.drones.filter(d=>d.stage===Game.CAMPAIGN_STAGE)[index];
   if(existing)return existing;
   const rig=buildActor({ally:false,kind:kind==='melee'?'pistol':kind,variant:(this.campaignPool*5+index)%13});
-  const group=new THREE.Group();rig.root.scale.setScalar(.96+((index*37)%9)*.012);group.add(rig.root);
+  const group=new UnitGroup();rig.root.scale.setScalar(.96+((index*37)%9)*.012);group.add(rig.root);
   group.visible=false;this.scene.add(group);
   const id=this.drones.length;
   group.traverse(o=>{o.userData.drone=id;});
@@ -910,7 +912,13 @@ class Game {
  openInventory(){if(this.mode==='explore')return;this.pause(false);$('inventory').classList.remove('hidden');$('inventory-grid').innerHTML=this.loadout.map((id,i)=>`<div class="inventory-item">${i+1} / ${WEAPONS[id].name}<small>${WEAPONS[id].capacity?`${this.ammo[id]} / ${this.reserve[id]} AMMO`:'近战装备'}</small></div>`).join('');$('supplies').textContent=`急救包 × ${this.medkits} · 护甲 ${Math.round(this.armor)} · E 使用战地补给箱，H 使用急救包。`;}
  checkSave(){let valid=false;try{valid=isSave(JSON.parse(localStorage.getItem(SAVE_KEY)||'null'));}catch{/* Corrupt saves are ignored. */}$('continue').classList.toggle('hidden',!valid);}
  save(notify=true){if(!this.active||this.finished)return;const p=this.player.translation();const data:SaveData={version:3,mode:this.mode,cls:this.cls,character:this.character,thirdPerson:this.thirdPerson,elapsed:this.elapsed,stage:this.stage,health:this.health,armor:this.armor,kills:this.kills,medkits:this.medkits,looted:[...this.collected],unitHealth:this.drones.map(d=>Math.max(0,d.health)),ammo:{...this.ammo},reserve:{...this.reserve},weapon:this.weapon,position:{x:p.x,y:p.y,z:p.z},yaw:this.yaw,pitch:this.pitch,weather:this.weather};try{localStorage.setItem(SAVE_KEY,JSON.stringify(data));if(this.mode==='campaign')this.writeCampaignSave();if(notify)this.toast(this.mode==='explore'?'游览位置已保存。':'战役进度已保存。');}catch{if(notify)this.toast('无法保存到当前浏览器。');}}
- quality(q:string){const scale=q==='high'?1.5:q==='medium'?1.15:1;this.renderer.setPixelRatio(Math.min(devicePixelRatio,scale));this.renderer.shadowMap.enabled=q!=='low';const size=q==='high'?2048:1024;this.sun.shadow.mapSize.set(size,size);this.cinematic.quality(q);this.cinematic.resize(innerWidth,innerHeight,this.renderer.getPixelRatio());this.sun.shadow.map?.dispose();this.sun.shadow.map=null;this.renderer.shadowMap.needsUpdate=true;this.renderer.setSize(innerWidth,innerHeight);if(this.snow)this.snow.geometry.setDrawRange(0,q==='high'?4500:q==='medium'?2500:1000);}
+ quality(selection:string){
+  const halfResolution=selection==='performance';
+  this.integratedGraphics=halfResolution;
+  this.campus?.useDiffuseSurfaces(halfResolution);
+  const q=halfResolution?'low':selection;
+  const scale=halfResolution?.5:q==='high'?1.5:q==='medium'?1.15:1;
+  this.renderer.setPixelRatio(Math.min(devicePixelRatio,scale));this.renderer.shadowMap.enabled=q!=='low';const size=q==='high'?2048:1024;this.sun.shadow.mapSize.set(size,size);this.cinematic.quality(q);this.cinematic.resize(innerWidth,innerHeight,this.renderer.getPixelRatio());this.sun.shadow.map?.dispose();this.sun.shadow.map=null;this.renderer.shadowMap.needsUpdate=true;this.renderer.setSize(innerWidth,innerHeight);if(this.snow)this.snow.geometry.setDrawRange(0,q==='high'?4500:q==='medium'?2500:1000);}
  buildSnow(){const arr=new Float32Array(4500*3);for(let i=0;i<4500;i++){arr[i*3]=(Math.random()-.5)*130;arr[i*3+1]=Math.random()*55;arr[i*3+2]=(Math.random()-.5)*130;}const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.BufferAttribute(arr,3));const c=document.createElement('canvas');c.width=c.height=32;const ctx=c.getContext('2d')!;const g=ctx.createRadialGradient(16,16,1,16,16,15);g.addColorStop(0,'#fff');g.addColorStop(.35,'#ffffffbb');g.addColorStop(1,'#ffffff00');ctx.fillStyle=g;ctx.fillRect(0,0,32,32);this.snow=new THREE.Points(geo,new THREE.PointsMaterial({color:'#f1f8fa',size:.17,map:new THREE.CanvasTexture(c),transparent:true,opacity:.8,depthWrite:false}));this.snow.frustumCulled=false;this.scene.add(this.snow);}
   buildRain(){const n=2600;const arr=new Float32Array(n*6);for(let i=0;i<n;i++){const x=(Math.random()-.5)*100,y=Math.random()*46,z=(Math.random()-.5)*100;const len=.55+Math.random()*.55;arr[i*6]=x;arr[i*6+1]=y;arr[i*6+2]=z;arr[i*6+3]=x+.05;arr[i*6+4]=y-len;arr[i*6+5]=z;}const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.BufferAttribute(arr,3));this.rain=new THREE.LineSegments(geo,new THREE.LineBasicMaterial({color:'#cbdde8',transparent:true,opacity:.34,depthWrite:false}));this.rain.frustumCulled=false;this.rain.visible=false;this.scene.add(this.rain);}
   buildStars(){const n=1600;const arr=new Float32Array(n*3);for(let i=0;i<n;i++){const a=Math.random()*Math.PI*2;const e=Math.acos(Math.random()*.9);const r=430;arr[i*3]=Math.cos(a)*Math.sin(e)*r;arr[i*3+1]=Math.cos(e)*r+14;arr[i*3+2]=Math.sin(a)*Math.sin(e)*r;}const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.BufferAttribute(arr,3));const c=document.createElement('canvas');c.width=c.height=32;const ctx=c.getContext('2d')!;const g=ctx.createRadialGradient(16,16,0,16,16,15);g.addColorStop(0,'#fff');g.addColorStop(.4,'#e8f0ffaa');g.addColorStop(1,'#ffffff00');ctx.fillStyle=g;ctx.fillRect(0,0,32,32);this.stars=new THREE.Points(geo,new THREE.PointsMaterial({color:'#dbe8ff',size:2.6,map:new THREE.CanvasTexture(c),transparent:true,opacity:.9,depthWrite:false,fog:false}));this.stars.frustumCulled=false;this.stars.visible=false;this.scene.add(this.stars);}
@@ -982,7 +990,7 @@ class Game {
   const configs:{x:number;z:number;stage:number;ally:boolean}[]=[];
   for(let i=0;i<4;i++)configs.push({x:18+i*2,z:156,stage:0,ally:true});
   for(let stage=1;stage<4;stage++){const q=OBJECTIVES[stage];for(let i=0;i<q.count;i++)configs.push({x:stage===1?-80+(i%6)*9:stage===2?-48+(i%8)*13:-65+(i%8)*12,z:stage===1?98+(i%2)*9:q.z-(Math.floor(i/8)*10)+(i%2?2:8),stage,ally:false});}
-  for(let i=0;i<configs.length;i++){const cfg=configs[i],g=new THREE.Group();
+  for(let i=0;i<configs.length;i++){const cfg=configs[i],g=new UnitGroup();
    const kind:'rifle'|'sniper'|'pistol'=cfg.ally?'rifle':cfg.stage===3?(i%3===0?'sniper':'pistol'):'rifle';
    const rig=buildActor({ally:cfg.ally,kind,variant:i});
    rig.root.scale.setScalar(.96+((i*37)%9)*.012);
@@ -998,7 +1006,7 @@ class Game {
   if(isFirearm(this.weapon)){
     if(this.motion.sprint||this.equipment.obstruction>.58)return;
     const barrel=this.firingMuzzle.clone().sub(this.firstPersonEye),distance=barrel.length();
-    if(clearance(this.firstPersonEye,barrel,distance,this.campus.solids,.035)<distance-.01)return;
+    if(this.sceneClearance(this.firstPersonEye,barrel,distance,.035)<distance-.01)return;
   }
   if(w.capacity&&this.ammo[this.weapon]<=0){this.reload();return;}if(w.capacity)this.ammo[this.weapon]--;this.shotCooldown=w.interval;this.equipment.fire();this.sound.shot(this.weapon);
   const direction=new THREE.Vector3();this.camera.getWorldDirection(direction);const origin=this.camera.position.clone();
@@ -1022,7 +1030,7 @@ class Game {
    if(coverHit.hp<=0){
     this.scene.remove(coverHit.mesh);
     this.physics.removeCollider(coverHit.collider,true);
-    this.campus.solids.splice(this.campus.solids.indexOf(coverHit.mesh),1);
+    this.campus.solids.splice(this.campus.solids.indexOf(coverHit.mesh),1);this.campus.solidIndex.removeDynamic(coverHit.mesh);
     this.covers.splice(this.covers.indexOf(coverHit),1);
     this.toast('掩体被打塌了。');
    }
@@ -1333,6 +1341,13 @@ class Game {
   }
   animateActor(d.rig,dt,{speed:d.speed,aim:false,crouch:false,firing:0,hit:d.hit,dead:0,t:this.simTime*.4,obstruction:0});
  }
+ private integratedGraphics=false;
+ private queryEnd=new THREE.Vector3();
+ private sceneClearance(origin:THREE.Vector3,direction:THREE.Vector3,distance:number,radius:number){
+  this.queryEnd.copy(direction).normalize().multiplyScalar(distance).add(origin);
+  const nearby=this.campus.solidIndex.query(origin,this.queryEnd,2*radius);
+  return clearance(origin,direction,distance,nearby,radius);
+ }
  updateDrones(dt:number){
   // 敌人脚步：16 m 内按距离衰减，近战比持枪的踩得更重
   for(const e of this.drones){
@@ -1343,20 +1358,33 @@ class Game {
    if(e.stepAt<=0){this.sound.enemyStep(dist,e.melee?1.15:.8);e.stepAt=e.melee?.55:.78;}
   }
   if((this as unknown as {frozen?:boolean}).frozen)return;
-  if(this.mode==='explore')return;for(const d of this.drones){if(d.dead<=0)continue;d.dead+=dt;animateActor(d.rig,dt,{speed:0,aim:false,crouch:false,firing:0,hit:0,dead:Math.min(1,d.dead/1.1),t:this.simTime+d.phase});if(d.dead>2.6){d.mesh.visible=false;d.dead=0;}}
+  if(this.mode==='explore')return;for(const d of this.drones){if(d.dead<=0)continue;if(d.distant)d.distant.visible=false;d.rig.root.visible=true;d.dead+=dt;animateActor(d.rig,dt,{speed:0,aim:false,crouch:false,firing:0,hit:0,dead:Math.min(1,d.dead/1.1),t:this.simTime+d.phase});if(d.dead>2.6){d.mesh.visible=false;d.dead=0;}}
+  const focalPixels=this.renderer.domElement.height/(2*Math.tan(THREE.MathUtils.degToRad(this.camera.fov)*.5));
   const live=this.drones.filter(d=>d.mesh.visible&&d.health>0),goal=OBJECTIVES[this.stage];
   for(const d of live){d.hit=Math.max(0,d.hit-dt);d.cooldown-=dt;
-   if(this.bossAI&&this.bossState&&d===this.drones[this.bossState.index]){this.updateBossAI(d,dt);continue;}const origin=d.mesh.position.clone().add(new THREE.Vector3(0,1.4,0));let target:Drone|undefined;let targetPosition=this.camera.position;let distance=d.ally?Infinity:origin.distanceTo(targetPosition);
+   if(this.bossAI&&this.bossState&&d===this.drones[this.bossState.index]){if(d.distant)d.distant.visible=false;d.rig.root.visible=true;this.updateBossAI(d,dt);continue;}const origin=d.mesh.position.clone().add(new THREE.Vector3(0,1.4,0));let target:Drone|undefined;let targetPosition=this.camera.position;let distance=d.ally?Infinity:origin.distanceTo(targetPosition);
    for(const other of live){if(other.ally===d.ally)continue;const dist=d.mesh.position.distanceTo(other.mesh.position);if(dist<distance){distance=dist;target=other;targetPosition=other.mesh.position.clone().add(new THREE.Vector3(0,1.3,0));}}
-   let sees=false;if(distance<65){this.ray.set(origin,targetPosition.clone().sub(origin).normalize());this.ray.far=distance;sees=this.ray.intersectObjects(this.campus.solids,false).length===0;}
+   let sees=false;if(distance<65){this.ray.set(origin,targetPosition.clone().sub(origin).normalize());this.ray.far=distance;sees=this.ray.intersectObjects(this.campus.solidIndex.query(origin,this.ray.ray.at(distance,this.queryEnd),.01),false).length===0;}
    let destination:THREE.Vector3;if(sees)destination=targetPosition.clone();else if(d.ally)destination=new THREE.Vector3(this.camera.position.x+(d.phase%4-2)*2,0,this.camera.position.z-7);else destination=d.home.clone().add(new THREE.Vector3(Math.sin(this.simTime*.35+d.phase)*5,0,Math.cos(this.simTime*.3+d.phase)*3));
    // 近战兵：不问视线，直接贴着玩家走
    if(d.melee&&!d.ally)destination=new THREE.Vector3(this.camera.position.x,0,this.camera.position.z);
    const delta=destination.clone().sub(d.mesh.position).setY(0),moving=delta.length()>(d.melee?1.8:(sees?12:3));if(moving)this.advanceDrone(d,delta.normalize(),dt);
    d.mesh.lookAt(destination.x,0,destination.z);d.mesh.rotateY(Math.PI);d.speed=THREE.MathUtils.damp(d.speed,moving?(d.ally?3.6:2.4):0,6,dt);d.aimBlend=THREE.MathUtils.damp(d.aimBlend,sees&&distance<58?1:0,5,dt);d.fire=Math.max(0,d.fire-dt*5);
-    if(this.simTime>=(d.mesh.userData.nextGunProbe??0)){d.mesh.userData.nextGunProbe=this.simTime+.12+(d.phase%1)*.04;d.mesh.userData.gunRoom=clearance(d.mesh.position.clone().add(new THREE.Vector3(0,!moving&&sees?1.08:1.45,0)),new THREE.Vector3(0,0,-1).applyQuaternion(d.mesh.quaternion),1.2,this.campus.solids,.06);}
+    if(this.simTime>=(d.mesh.userData.nextGunProbe??0)){d.mesh.userData.nextGunProbe=this.simTime+.12+(d.phase%1)*.04;d.mesh.userData.gunRoom=this.sceneClearance(d.mesh.position.clone().add(new THREE.Vector3(0,!moving&&sees?1.08:1.45,0)),new THREE.Vector3(0,0,-1).applyQuaternion(d.mesh.quaternion),1.2,.06);}
     const gunRoom=d.mesh.userData.gunRoom??1.2;
-   animateActor(d.rig,dt,{speed:d.speed,aim:d.aimBlend>.5,crouch:!moving&&sees,firing:d.fire,hit:d.hit,dead:d.dead,t:this.simTime+d.phase,obstruction:1-THREE.MathUtils.smoothstep(gunRoom,.4,1.2)});
+   const cameraDistance=d.mesh.position.distanceTo(this.camera.position);
+   const pixels=focalPixels*d.rig.height/Math.max(1,cameraDistance);
+   const distant=this.integratedGraphics&&pixels<(d.distant?.visible?36:30);
+   const entering=distant&&!d.distant?.visible;
+   if(distant&&!d.distant){d.distant=new DistantActor(d.ally);d.mesh.add(d.distant);}
+   if(d.distant)d.distant.visible=distant;
+   d.rig.root.visible=!distant;
+   d.poseTime=(d.poseTime??0)+dt;
+   if(!distant||entering||d.poseTime>=.075+(d.phase%1)*.025){
+    const poseDelta=d.poseTime;d.poseTime=0;
+    animateActor(d.rig,poseDelta,{speed:d.speed,aim:d.aimBlend>.5,crouch:!moving&&sees,firing:d.fire,hit:d.hit,dead:d.dead,t:this.simTime+d.phase,obstruction:1-THREE.MathUtils.smoothstep(gunRoom,.4,1.2)});
+    if(distant)d.distant!.sync(d.rig);
+   }
     if(d.melee&&!d.ally&&distance<2.8&&d.cooldown<=0){d.fire=.3;d.cooldown=1.15;this.damage(d.power??12);this.sound.noise(.22,.12,320);}
     if(!d.melee&&sees&&gunRoom>.75&&distance<58&&d.cooldown<=0){d.fire=.22;d.cooldown=(d.ally?.6:1.2)+Math.random()*.8;this.tracer(d.rig.muzzle.getWorldPosition(new THREE.Vector3()),targetPosition.clone(),'#e4b37a',.09);if(target){target.health-=d.ally?9:6;if(target.health<=0){target.health=0;target.dead=.001;for(let j=0;j<3;j++)this.debris(target.mesh.position.clone().add(new THREE.Vector3(0,1.2,0)));}}else if(!d.ally&&Math.random()>.55){this.damage(6,true);}if(distance<25)this.sound.tone(110,.045,.025,55);
     // 敌人的枪声按距离传过来，同时在小地图上留一圈声纹
@@ -1415,7 +1443,7 @@ class Game {
   const position=this.player.translation();this.camera.position.copy(this.previousPosition).lerp(new THREE.Vector3(position.x,position.y,position.z),this.accumulator*60);this.eyeHeight=THREE.MathUtils.damp(this.eyeHeight,this.prone?-.62:this.crouch?.14:.72,16,dt);this.camera.position.y+=this.eyeHeight+this.landing.update(dt);this.equipment.landing=this.landing.offset;this.feedback.update(dt);const frontView=this.frontView&&!this.thirdPerson&&!this.driving;this.camera.rotation.set(frontView?-.12-this.pitch*.4:this.pitch,frontView?this.yaw+Math.PI:this.yaw,0);
   const intent=this.driving?0:leanIntent(this.keys.has('KeyE'),this.keys.has('KeyQ'),this.grounded,this.motion.sprint);
   this.lean=THREE.MathUtils.damp(this.lean,intent,12,dt);
-  if(Math.abs(this.lean)>.001){const side=new THREE.Vector3(Math.sign(this.lean),0,0).applyAxisAngle(new THREE.Vector3(0,1,0),this.yaw);const room=clearance(this.camera.position,side,Math.abs(this.lean)*.34,this.campus.solids,.12);this.lean=Math.sign(this.lean)*Math.min(Math.abs(this.lean),room/.34);this.camera.position.addScaledVector(side,Math.abs(this.lean)*.34);this.camera.position.y-=Math.abs(this.lean)*.045;this.camera.rotation.z=-this.lean*.14;}
+  if(Math.abs(this.lean)>.001){const side=new THREE.Vector3(Math.sign(this.lean),0,0).applyAxisAngle(new THREE.Vector3(0,1,0),this.yaw);const room=this.sceneClearance(this.camera.position,side,Math.abs(this.lean)*.34,.12);this.lean=Math.sign(this.lean)*Math.min(Math.abs(this.lean),room/.34);this.camera.position.addScaledVector(side,Math.abs(this.lean)*.34);this.camera.position.y-=Math.abs(this.lean)*.045;this.camera.rotation.z=-this.lean*.14;}
   if(this.driving){const vp=this.vehicle.position;this.camera.position.set(vp.x-Math.sin(this.vehicleYaw)*.22,2.62,vp.z-Math.cos(this.vehicleYaw)*.22);this.camera.rotation.set(this.pitch-.045,this.vehicleYaw,0);}
   if(this.mode==='campaign')this.updateCampaign(dt);if(this.activeQte){const q=this.activeQte;q.update(dt);if(q.id==='fire')q.onKey('KeyF',this.keys.has('KeyF'));}
   this.shotCooldown=Math.max(0,this.shotCooldown-dt);if(this.reloadTime>0){this.reloadTime-=dt;if(this.reloadTime<=0){const need=WEAPONS[this.weapon].capacity-this.ammo[this.weapon],amount=Math.min(need,this.reserve[this.weapon]);this.ammo[this.weapon]+=amount;this.reserve[this.weapon]-=amount;this.sound.reload(this.weapon==='ak'||this.weapon==='thompson'?'rifle':this.weapon==='awp'?'rifle':this.weapon==='m72'?'shotgun':'pistol');}}
@@ -1423,12 +1451,17 @@ class Game {
   this.rockets.update(dt,[...this.campus.solids,...this.campus.groundSurfaces,...this.drones.filter(d=>d.health>0&&d.mesh.visible).map(d=>d.mesh)]);
   for(let i=this.arrows.length-1;i>=0;i--){const a=this.arrows[i],old=a.mesh.position.clone();a.velocity.y-=9.81*dt;const step=a.velocity.clone().multiplyScalar(dt);this.ray.set(old,step.clone().normalize());this.ray.far=step.length();const hit=this.ray.intersectObjects([...this.campus.solids,...this.drones.filter(d=>d.health>0&&d.mesh.visible).map(d=>d.mesh)],true)[0];if(hit){this.castShot(old,step.clone().normalize(),step.length()+.02,WEAPONS.bow.damage);a.life=0;}a.mesh.position.add(step);a.mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),a.velocity.clone().normalize());a.life-=dt;if(a.life<=0||a.mesh.position.y<0){this.scene.remove(a.mesh);a.mesh.geometry.dispose();(a.mesh.material as THREE.Material).dispose();this.arrows.splice(i,1);}}
   for(let i=this.effects.length-1;i>=0;i--){const e=this.effects[i];e.life-=dt;if(e.velocity){e.velocity.y-=20*dt;e.mesh.position.addScaledVector(e.velocity,dt);e.mesh.rotation.x+=dt*5;}if(e.life<=0){this.scene.remove(e.mesh);const m=e.mesh as THREE.Mesh;m.geometry.dispose();(m.material as THREE.Material).dispose();this.effects.splice(i,1);}}
-  const forward=this.camera.getWorldDirection(new THREE.Vector3()),nearest=clearance(this.camera.position.clone().add(new THREE.Vector3(0,-.08,0).applyQuaternion(this.camera.quaternion)),forward,1.5,this.campus.solids,.10);
-  const right=new THREE.Vector3(1,0,0).applyQuaternion(this.camera.quaternion),rightRoom=clearance(this.camera.position,right,.38,this.campus.solids,.10),leftRoom=clearance(this.camera.position,right.clone().negate(),.25,this.campus.solids,.10);
-  this.equipment.wallShift=THREE.MathUtils.damp(this.equipment.wallShift,Math.max(0,.30-rightRoom)-Math.max(0,.17-leftRoom),18,dt);
-  const barrel=this.equipment.muzzleWorld.clone().sub(this.camera.position),barrelLength=barrel.length();
-  const crossed=isFirearm(this.weapon)&&clearance(this.camera.position,barrel,barrelLength,this.campus.solids,.035)<barrelLength-.03;
-  this.equipment.obstruction=THREE.MathUtils.damp(this.equipment.obstruction,this.driving?0:Math.max(crossed?.8:0,1-THREE.MathUtils.smoothstep(nearest,.38,this.weapon==='deagle'?.85:1.45)),14,dt);
+  if(this.mode==='campaign' || this.weapon==='letter') {
+   const forward=this.camera.getWorldDirection(new THREE.Vector3()),nearest=this.sceneClearance(this.camera.position.clone().add(new THREE.Vector3(0,-.08,0).applyQuaternion(this.camera.quaternion)),forward,1.5,.10);
+   const right=new THREE.Vector3(1,0,0).applyQuaternion(this.camera.quaternion),rightRoom=this.sceneClearance(this.camera.position,right,.38,.10),leftRoom=this.sceneClearance(this.camera.position,right.clone().negate(),.25,.10);
+   this.equipment.wallShift=THREE.MathUtils.damp(this.equipment.wallShift,Math.max(0,.30-rightRoom)-Math.max(0,.17-leftRoom),18,dt);
+   const barrel=this.equipment.muzzleWorld.clone().sub(this.camera.position),barrelLength=barrel.length();
+   const crossed=isFirearm(this.weapon)&&this.sceneClearance(this.camera.position,barrel,barrelLength,.035)<barrelLength-.03;
+   this.equipment.obstruction=THREE.MathUtils.damp(this.equipment.obstruction,this.driving?0:Math.max(crossed?.8:0,1-THREE.MathUtils.smoothstep(nearest,.38,this.weapon==='deagle'?.85:1.45)),14,dt);
+  } else {
+   this.equipment.wallShift=0;
+   this.equipment.obstruction=0;
+  }
   const effectiveAim=this.aim&&!this.driving&&this.mode==='campaign'&&this.grounded&&this.equipment.obstruction<.2&&this.reloadTime<=0&&(isFirearm(this.weapon)||this.weapon==='bow');this.aimActive=effectiveAim;
   this.equipment.quiet=this.motion.gait==='quiet';this.equipment.airborne=!this.grounded;this.equipment.verticalSpeed=this.vy;
   const moving=this.speed.length()>.3;this.equipment.update(dt,this.simTime,moving,effectiveAim,this.reloadTime,this.weapon==='board'&&this.weather==='snow',this.motion.sprint,this.speed.length());this.camera.fov=THREE.MathUtils.damp(this.camera.fov,effectiveAim?(this.weapon==='awp'?magnifiedFov(this.baseFov,this.scopeZoom):Math.max(48,this.baseFov-18)):this.baseFov+(this.motion.sprint?5:0),this.weapon==='awp'?14:10,dt);this.camera.updateProjectionMatrix();
@@ -1528,11 +1561,12 @@ class Game {
    this.camera.updateProjectionMatrix();
   }
   if(this.sun.userData.direction){this.shadowTime+=dt;const moved=this.shadowAnchor.distanceToSquared(this.camera.position)>1.0;if(moved){this.shadowAnchor.copy(this.camera.position);this.sun.target.position.copy(this.camera.position).setY(0);this.sun.position.copy(this.sun.target.position).addScaledVector(this.sun.userData.direction,180);this.renderer.shadowMap.needsUpdate=true;}if(this.active&&this.mode==='campaign'&&!this.paused&&this.shadowTime>.08){this.renderer.shadowMap.needsUpdate=true;this.shadowTime=0;}}
+  this.campus.updateDetail(this.camera.position,.84/Math.tan(THREE.MathUtils.degToRad(this.camera.fov)*.5));
   if(this.grass)this.grass.update(this.camera.position.x,this.camera.position.z);
   if(this.snow.visible&&(!this.active||!this.paused)){this.snow.position.set(this.camera.position.x,0,this.camera.position.z);const a=this.snow.geometry.attributes.position.array as Float32Array;for(let i=0;i<a.length;i+=3){a[i]+=(this.weather==='snow'?3.5:1)*dt;a[i+1]-=(3+(i%5))*dt;if(a[i+1]<0)a[i+1]=55;if(a[i]>65)a[i]=-65;}this.snow.geometry.attributes.position.needsUpdate=true;}
   if(this.rain.visible&&(!this.active||!this.paused)){this.rain.position.set(this.camera.position.x,0,this.camera.position.z);const r=this.rain.geometry.attributes.position.array as Float32Array;for(let i=0;i<r.length;i+=6){const fall=(26+(i%9)*1.9)*dt;r[i+1]-=fall;r[i+4]-=fall;r[i]+=2.2*dt;r[i+3]+=2.2*dt;if(r[i+4]<-1){const h=r[i+1]-r[i+4];r[i+1]=46;r[i+4]=46-h;r[i]=(Math.random()-.5)*100;r[i+3]=r[i]+.05;r[i+2]=(Math.random()-.5)*100;r[i+5]=r[i+2];}}this.rain.geometry.attributes.position.needsUpdate=true;}
   if(this.stars.visible)this.stars.rotation.y+=dt*.004;
-  if(this.toastTimer>0){this.toastTimer-=dt;if(this.toastTimer<=0)$('toast').classList.add('hidden');}this.frames++;this.fpsTime+=frameDelta;if(this.fpsTime>=.75){this.fps=Math.round(this.frames/this.fpsTime);$('fps').textContent=`${this.fps} FPS · ${this.renderer.info.render.calls} DRAWS`;this.frames=0;this.fpsTime=0;}this.renderer.info.reset();this.cinematic.render();
+  if(this.toastTimer>0){this.toastTimer-=dt;if(this.toastTimer<=0)$('toast').classList.add('hidden');}this.frames++;this.fpsTime+=frameDelta;if(this.fpsTime>=.75){this.fps=Math.round(this.frames/this.fpsTime);$('fps').textContent=`${this.fps} FPS · ${this.renderer.info.render.calls} DRAWS`;this.frames=0;this.fpsTime=0;}this.renderer.info.reset();this.cinematic.render(this.equipment.root.visible);
  }
  installQA(){(window as unknown as {__game:unknown}).__game={scene:this.scene,sound:this.sound,assetStatus,collection:()=>({character:this.character,thirdPerson:this.thirdPerson,avatarVisible:this.avatar?.root.visible,animation:this.avatar?.root.userData.animation,loadout:this.loadout,rockets:{fired:this.rockets.fired,exploded:this.rockets.exploded,active:this.rockets.active}}),character:(id:CharacterId)=>this.chooseCharacter(id),thirdPerson:(v:boolean)=>{this.thirdPerson=v;},rocketTarget:()=>{const p=this.firstPersonEye.clone().add(new THREE.Vector3(0,0,-5));this.explode(p);},feedback:()=>({surface:this.surface,impact:this.feedback.lastSurface,landing:this.landing.offset,obstruction:this.equipment.obstruction}),freeze:(v:boolean)=>{(this as unknown as {frozen?:boolean}).frozen=v;},portrait:(i:number,dist=2.6)=>{const d=this.drones[i];const p=d.mesh.position;this.player.setTranslation({x:p.x,y:.55,z:p.z-dist},true);this.player.setNextKinematicTranslation({x:p.x,y:.55,z:p.z-dist});this.yaw=Math.PI;this.pitch=Math.atan2(1.0-1.27,dist);},THREE,campaignInfo:()=>({chapter:this.campaign.chapter,step:this.campaign.stepIndex,id:this.campaign.stepDef.id,title:this.campaign.stepDef.title,kind:this.campaign.stepDef.kind,x:this.campaign.stepDef.x,z:this.campaign.stepDef.z,radius:this.campaign.stepDef.radius??5,done:this.campaign.done,progress:this.campaign.progress(),bag:this.bag.items,coins:this.coins,remaining:this.campaignRemaining(),stepNumber:this.campaign.stepNumber,journal:this.journal.stage}),campaignSkip:()=>this.campaign.skip(),
   cover:()=>({charges:this.coverCharges,live:this.covers.map(c=>Math.round(c.hp))}),

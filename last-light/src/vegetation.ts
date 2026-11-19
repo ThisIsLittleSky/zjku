@@ -66,6 +66,8 @@ export function buildVegetation(c: Campus) {
   };
 
   const stone = c.mat('#a3a59b'), soil = c.mat('#625d46');
+  const litterMatrices: THREE.Matrix4[] = [];
+  const disc = new THREE.Object3D();
   const litterGeometry = new THREE.CircleGeometry(1, 12);
   const litterCanvas = document.createElement('canvas');
   litterCanvas.width = litterCanvas.height = 64;
@@ -97,17 +99,22 @@ export function buildVegetation(c: Campus) {
     if (spot.species === 'maple') {
       // Fallen red leaves stain the paving around each maple.
       for (let i = 0; i < 2; i++) {
-        const disc = new THREE.Mesh(litterGeometry, litterMaterial);
         disc.rotation.x = -Math.PI / 2;
         disc.scale.setScalar(range(1.05, 1.75) * s);
         disc.position.set(spot.x + range(-.7, .7), .156 + i * .002, spot.z + range(-.7, .7));
-        disc.receiveShadow = true;
-        disc.name = 'maple-leaf-litter';
-        c.scene.add(disc);
+        disc.updateMatrix();
+        litterMatrices.push(disc.matrix.clone());
       }
     }
     void pit;
   });
+
+  const litter = new THREE.InstancedMesh(litterGeometry, litterMaterial, litterMatrices.length);
+  litterMatrices.forEach((matrix, i) => litter.setMatrixAt(i, matrix));
+  litter.name = 'maple-leaf-litter';
+  litter.receiveShadow = true;
+  litter.computeBoundingSphere();
+  c.scene.add(litter);
 
   const supports = new THREE.InstancedMesh(new THREE.CylinderGeometry(.8, 1, 1, 5), c.mat('#988366'), supportMatrices.length);
   supports.name = 'vegetation-tree-supports';

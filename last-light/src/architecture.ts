@@ -51,23 +51,58 @@ function rooftop(c:Campus,x:number,z:number,w:number,d:number,h:number){
  for(let i=0;i<3;i++){const xx=x+(i-1)*w*.27;c.box(xx,h+1.1,z,5.6,2.0,4.2,equipment);c.batch(xx,h+2.15,z,6,.14,4.5,edge);for(let j=0;j<6;j++)c.batch(xx-2+j*.8,h+1.2,z+2.12,.55,.7,.04,c.mat('#4d5c58'));}
 }
 
+// Four window bays share one repeating texture. Thick fins, floor bands and
+// entrances still have depth; sub-pixel glazing bars use filtered texels.
+const curtainGlass = new WeakMap<Campus, THREE.MeshStandardMaterial>();
+function glazingStripMaterial(c:Campus) {
+ let material = curtainGlass.get(c);
+ if (material) return material;
+ const canvas = document.createElement('canvas');
+ canvas.width = 256; canvas.height = 128;
+ const ctx = canvas.getContext('2d')!;
+ const tones = ['#3d5b68','#5a7681','#35525d','#4b6b78'];
+ tones.forEach((tone, i) => {
+  const x = i*64;
+  ctx.fillStyle = tone; ctx.fillRect(x,0,64,128);
+  ctx.fillStyle = 'rgba(175,199,200,.12)'; ctx.fillRect(x,0,64,49);
+  ctx.fillStyle = '#52676b'; ctx.fillRect(x+51,0,2,128);
+  ctx.fillStyle = '#768886'; ctx.fillRect(x,73,64,2);
+  ctx.fillStyle = '#344948'; ctx.fillRect(x+57,0,7,128);
+ });
+ const map = new THREE.CanvasTexture(canvas);
+ map.wrapS = map.wrapT = THREE.RepeatWrapping;
+ map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;
+ material = new THREE.MeshStandardMaterial({map, metalness:.48, roughness:.22, envMapIntensity:1.1});
+ curtainGlass.set(c,material);
+ return material;
+}
+
 /** Layered curtain wall: glazing is recessed behind projecting stone fins.
  * Local +Z is outward. Instancing keeps thousands of mullions inexpensive. */
 export function curtain(s:LocalSite,width:number,height:number,options:{fins?:boolean;ground?:boolean;bands?:boolean}={}){
  const c=s.c,white=c.mat('#d6d9d2'),dark=c.mat('#344948',.42),frame=c.mat('#81918b',.3);
- const panes=[glass(c,'#3d5b68'),glass(c,'#4b6b78'),glass(c,'#35525d'),glass(c,'#5a7681')];
+ const groundGlass=glass(c,'#3d5b68');
  const floorH=3.55,base=options.ground===false?0:3.8;
  s.box(0,height/2,-.24,width,height,.35,dark);
- if(base){s.box(0,1.8,.02,width-1,3.5,.08,panes[0]);for(let x=-width/2+.7;x<width/2;x+=1.8){s.batch(x,1.8,.1,.065,3.6,.14,frame);}s.batch(0,3.75,.36,width,.45,.8,c.mat('#e1e2d9'));}
- const pitch=.95;
+ if(base){s.box(0,1.8,.02,width-1,3.5,.08,groundGlass);for(let x=-width/2+.7;x<width/2;x+=1.8){s.batch(x,1.8,.1,.065,3.6,.14,frame);}s.batch(0,3.75,.36,width,.45,.8,c.mat('#e1e2d9'));}
+ const pitch=.95, positions:number[]=[], uv:number[]=[], indices:number[]=[];
  for(let floor=0,y=base+.22;y<height-1.2;y+=floorH,floor++){
   const ph=Math.min(floorH-.35,height-.7-y);
-  for(let col=0,x=-width/2+.8;x<width/2-.4;x+=pitch,col++){
-   s.batch(x,y+ph/2,.02,pitch-.11,ph,.09,panes[(col*7+floor*3)%4]);
-   s.batch(x,y+ph*.42,.11,pitch-.12,.04,.07,frame);
-   s.batch(x+.38,y+ph/2,.12,.035,ph,.1,frame);
-  }
+  const left=-width/2+.8-pitch/2, bays=Math.ceil((width-1.2)/pitch);
+  const right=left+bays*pitch, first=positions.length/3, u=floor*.25;
+  positions.push(left,y,.07,right,y,.07,left,y+ph,.07,right,y+ph,.07);
+  uv.push(u,0,u+bays/4,0,u,1,u+bays/4,1);
+  indices.push(first,first+1,first+2,first+2,first+1,first+3);
   s.batch(0,y+ph+.12,.15,width,.3,.4,white);
+ }
+ if(indices.length){
+  const geometry=new THREE.BufferGeometry();
+  geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+  geometry.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+  geometry.setIndex(indices);geometry.computeVertexNormals();
+  const glazing=new THREE.Mesh(geometry,glazingStripMaterial(c));
+  glazing.position.set(s.x,s.y0,s.z);glazing.rotation.y=s.angle;
+  glazing.name='curtain-glazing-strips';glazing.receiveShadow=true;c.scene.add(glazing);
  }
  if(options.fins!==false)for(let x=-width/2+.15;x<=width/2;x+=pitch)s.batch(x,(height+base)/2,.4,.12,height-base,.66,white);
  for(const x of [-width/2,width/2])s.batch(x,height/2,.26,.75,height,.75,white);
@@ -96,7 +131,12 @@ export function buildWhiteAcademic(c:Campus,b:Landmark){
   if(b.name!=='知行楼'||side!==1)curtain(new LocalSite(c,b.x+side*(b.w/2+.08),b.z,side*Math.PI/2,lift),b.d,b.h-lift,{bands:true});
  }
  const s=new LocalSite(c,b.x,b.z+b.d/2,0,lift),stone=c.mat('#c3c5b9');
+ // A shaded soffit, bright fascia and paired jambs make the entrance legible from the path.
  s.box(0,4.5,1.5,15,.3,3.5,c.mat('#7a8986'));
+ s.batch(0,4.39,3.23,15,.10,.12,c.mat('#364b4b'));
+ s.batch(0,4.58,3.25,15,.12,.10,c.mat('#c4c9be'));
+ for(const x of [-6.85,6.85])s.batch(x,2.15,.42,.38,4.3,.54,stone);
+ s.batch(0,3.83,.37,13.6,.23,.42,c.mat('#475956'));
  for(let x=-6;x<=6;x+=1.5){s.batch(x,2,.22,.09,3.8,.15,c.mat('#869c99'));s.batch(x+.3,1.8,.35,.04,.6,.06,c.mat('#d3d8c9'));}
  if(!raised)stairs(s,18,4.6,4,.15,.45);
  else buildAdministrationPodium(c,b,lift);
@@ -324,6 +364,7 @@ export function buildSouthGate(c:Campus){
  }
  // External approach plaza and central lawn visible in all nine aerial references.
  const paving=new THREE.MeshStandardMaterial({map:c.texture('pavement'),roughness:.92});c.snowMaterials.push(paving);
+ paving.map!.repeat.set(70/4.8,77/4.8);
  c.box(0,.015,218,70,.08,77,paving,false,false);
  c.box(0,.12,225,35,.25,47,c.mat('#73896a'));
  for(const x of [-18.5,18.5])c.box(x,.16,225,1.1,.3,49,c.mat('#b8c1af'));

@@ -97,3 +97,57 @@ test('render batching preserves static bullet occlusion and dynamic props',()=>{
  assert.equal(hit.object.visible,false,'collision proxy is not rendered twice');
  assert.ok(campus.bodies.every(({mesh})=>mesh.visible),'dynamic boxes retain their moving meshes');
 });
+
+test('field detail follows viewing distance and maize leaves grow inside the field',()=>{
+ const leaves=scene.getObjectByName('field-maize-leaves');
+ const near=scene.getObjectByName('trial-field-near');
+ const far=scene.getObjectByName('trial-field-distant');
+ assert.ok(leaves instanceof THREE.InstancedMesh && near && far);
+ const bounds=new THREE.Box3().setFromObject(leaves);
+ assert.ok(bounds.min.x>120 && bounds.max.x<200 && bounds.min.z>70 && bounds.max.z<140);
+ campus.updateDetail(new THREE.Vector3(21,2,194));
+ assert.equal(near.visible,false);assert.equal(far.visible,true);
+ campus.updateDetail(new THREE.Vector3(161,2,105));
+ assert.equal(near.visible,true);assert.equal(far.visible,false);
+});
+
+test('spatial queries preserve ray distances for campus geometry and moving obstacles',()=>{
+ const origin=new THREE.Vector3(),end=new THREE.Vector3();
+ const ray=new THREE.Raycaster();
+ // Several elevations cross walls, tree limbs, railings and the field perimeter.
+ for(const [x,z] of [[21,151],[-17,104],[0,194],[-169,-206],[161,105],[-158,105]]){
+  for(let i=0;i<16;i++){
+   origin.set(x,1+(i%4)*.8,z);
+   const dir=new THREE.Vector3(Math.cos(i*.71),0,Math.sin(i*.71));
+   ray.set(origin,dir);ray.far=48;ray.ray.at(ray.far,end);
+   const full=ray.intersectObjects(campus.solids,false)[0];
+   const indexed=ray.intersectObjects(campus.solidIndex.query(origin,end,.01),false)[0];
+   assert.equal(!!indexed,!!full);
+   if(full&&indexed)assert.ok(Math.abs(full.distance-indexed.distance)<1e-4);
+  }
+ }
+ const moving=new THREE.Mesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshBasicMaterial());
+ campus.solidIndex.addDynamic(moving);
+ moving.position.set(804,1,800);moving.updateMatrixWorld(true);
+ origin.set(800,1,800);ray.set(origin,new THREE.Vector3(1,0,0));ray.far=6;ray.ray.at(6,end);
+ assert.equal(ray.intersectObjects(campus.solidIndex.query(origin,end,0))[0]?.object,moving);
+ campus.solidIndex.removeDynamic(moving);
+ assert.equal(ray.intersectObjects(campus.solidIndex.query(origin,end,0)).length,0);
+ moving.geometry.dispose();moving.material.dispose();
+});
+
+test('integrated trees restore their full canopy for close, magnified and native views',()=>{
+ const far=scene.getObjectsByProperty('type','Mesh').find(mesh=>mesh.name.startsWith('vegetation-leaf-clusters-')&&mesh.name.endsWith('-distant'));
+ assert.ok(far instanceof THREE.InstancedMesh);
+ const near=scene.getObjectByName(far.name.slice(0,-'-distant'.length));
+ assert.ok(near instanceof THREE.InstancedMesh && near.count>far.count);
+ const bounds=new THREE.Box3().setFromObject(near);
+ const position=bounds.getCenter(new THREE.Vector3());
+ campus.useDiffuseSurfaces(true);
+ campus.updateDetail(position);assert.ok(near.visible&&!far.visible);
+ position.x=bounds.max.x+130;
+ campus.updateDetail(position);assert.ok(!near.visible&&far.visible);
+ campus.updateDetail(position,3);assert.ok(near.visible&&!far.visible);
+ campus.useDiffuseSurfaces(false);
+ campus.updateDetail(position);assert.ok(near.visible&&!far.visible);
+});

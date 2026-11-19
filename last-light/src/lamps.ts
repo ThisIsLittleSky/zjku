@@ -50,12 +50,13 @@ export function buildLamps(c:Campus){
  for(const b of [[-62,150],[62,150],[-62,-96],[62,-96]])bollard(b[0],b[1]);
 
  // D. Ground uplights along the lawn kerbs and wall bases.
- const uplight=(x:number,z:number)=>{
-  const disc=new THREE.Mesh(new THREE.CircleGeometry(.19,10),warm);
-  disc.rotation.x=-Math.PI/2;disc.position.set(x,.30,z);disc.name='ground-uplight';c.scene.add(disc);
- };
+ const lights:THREE.Matrix4[]=[];
+ const uplight=(x:number,z:number)=>lights.push(new THREE.Matrix4().makeRotationX(-Math.PI/2).setPosition(x,.30,z));
  for(const x of [-8.6,8.6])for(let z=-56;z<=146;z+=11)uplight(x,z);
  for(const x of [-30,30])for(let z=-40;z<=140;z+=22)uplight(x,z);
  for(let i=0;i<10;i++)uplight(-58+i*13,132-((i%3)*3));
+ const discs=new THREE.InstancedMesh(new THREE.CircleGeometry(.19,10),warm,lights.length);
+ lights.forEach((matrix,i)=>discs.setMatrixAt(i,matrix));
+ discs.name='ground-uplight';discs.computeBoundingSphere();c.scene.add(discs);
  return {warm,soft};
 }

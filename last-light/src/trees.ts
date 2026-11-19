@@ -475,6 +475,27 @@ function buildBatches(c: Campus, wood: Piece[], leafy: Piece[], leafTexture: THR
       if (mesh.boundingSphere) mesh.boundingSphere.radius += .3;
       if (depth) mesh.customDepthMaterial = depth;
       c.scene.add(mesh);
+      // Sample the original canopy rather than inventing a second tree shape.
+      // Wider cards keep distant crowns filled; the full trunk remains the collision source.
+      const scale = new THREE.Vector3();
+      const farPieces = depth
+        ? list.filter((_, i) => i % 5 === 0)
+        : list.filter(piece => scale.setFromMatrixScale(piece.matrix).x >= .15);
+      if (farPieces.length < list.length) {
+        const far = new THREE.InstancedMesh(instancedGeometry, material, farPieces.length);
+        const matrix = new THREE.Matrix4(), enlarge = new THREE.Vector3(1.65, 1.65, 1.65);
+        farPieces.forEach((piece, i) => {
+          matrix.copy(piece.matrix);
+          if (depth) matrix.scale(enlarge);
+          far.setMatrixAt(i, matrix);
+          far.setColorAt(i, piece.color);
+        });
+        far.name = mesh.name + '-distant';
+        far.receiveShadow = true;
+        far.computeBoundingSphere();
+        c.scene.add(far);
+        c.registerDetail(mesh, 80, far, true);
+      }
       // Trunks and limbs stop bullets; the leaf cards stay see-through on purpose.
       if (name === 'vegetation-trunks-and-limbs') c.solids.push(mesh);
     }

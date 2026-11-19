@@ -200,6 +200,7 @@ export function buildTestField(c:Campus,cx:number,cz:number,w:number,d:number){
  }
 
  // ---- 成熟玉米 + 向日葵：叶片、雄穗、果穗、花盘都单独建模并实例化 ----
+ const farPlants=new Batch3();
  const stalks=new Batch3(),leaves=new Batch3(),tassels=new Batch3(),cobs=new Batch3(),husks=new Batch3();
  const sunStalks=new Batch3(),sunLeaves=new Batch3(),sunDisks=new Batch3(),sunPetals=new Batch3();
  const greenA=new THREE.Color('#6f8f3c'),greenB=new THREE.Color('#8fae4d'),greenC=new THREE.Color('#5a7a33');
@@ -214,6 +215,7 @@ export function buildTestField(c:Campus,cx:number,cz:number,w:number,d:number){
    const pz=z+(lane?.5:-.5)+rnd()*.25;
    const h=(2.05+rnd()*.55);           // mature maize, over two metres
    const baseY=.43;
+   farPlants.add(new THREE.Vector3(x,baseY,pz),new THREE.Euler(0,i*2.4,0),new THREE.Vector3(1,h,1),greenA);
    stalks.add(new THREE.Vector3(x,baseY+h/2,pz),new THREE.Euler((rnd()-.5)*.06,rnd()*6.28,(rnd()-.5)*.06),new THREE.Vector3(1,h,1),greenC.clone());
    // Long arching leaves up the stalk, alternating sides.
    const nLeaf=12;
@@ -224,7 +226,7 @@ export function buildTestField(c:Campus,cx:number,cz:number,w:number,d:number){
     const y=baseY+h*t;
     const pitch=-(.55+rnd()*.62);      // hangs out and down like real maize
     const e=new THREE.Euler(0,a,pitch,'YXZ');
-    const off=new THREE.Vector3(Math.cos(a)*.05,y,Math.sin(a)*.05);
+    const off=new THREE.Vector3(x+Math.cos(a)*.05,y,pz+Math.sin(a)*.05);
     const col=(k%3===0?greenA:greenB).clone();
     col.offsetHSL((rnd()-.5)*.02,0,(rnd()-.5)*.08);
     leaves.add(off,e,new THREE.Vector3(len,len*1.15,len),col);
@@ -261,15 +263,31 @@ export function buildTestField(c:Campus,cx:number,cz:number,w:number,d:number){
   sunDisks.add(head,new THREE.Euler().setFromQuaternion(q),new THREE.Vector3(1,1,1),new THREE.Color('#5f3b21').offsetHSL(0,0,(rnd()-.5)*.05));
   sunPetals.add(head,new THREE.Euler().setFromQuaternion(q),new THREE.Vector3(1.05,1,1.05),new THREE.Color('#e8bc4c').offsetHSL((rnd()-.5)*.02,.04,(rnd()-.5)*.05));
  }
- stalks.build(c,stalkGeo,c.mat('#ffffff'),'field-maize-stalks');
- leaves.build(c,leafGeo,new THREE.MeshStandardMaterial({roughness:.85,flatShading:true,side:THREE.DoubleSide}),'field-maize-leaves');
- tassels.build(c,tasselGeo,c.mat('#ffffff'),'field-maize-tassels');
- cobs.build(c,cobGeo,c.mat('#ffffff'),'field-maize-cobs');
- husks.build(c,cobGeo,new THREE.MeshStandardMaterial({roughness:.8,flatShading:true}),'field-maize-husks');
- sunStalks.build(c,stalkGeo,c.mat('#ffffff'),'field-sunflower-stems');
- sunLeaves.build(c,sunflowerLeafGeo,new THREE.MeshStandardMaterial({roughness:.85,flatShading:true,side:THREE.DoubleSide}),'field-sunflower-leaves');
- sunDisks.build(c,sunDiscGeo,new THREE.MeshStandardMaterial({roughness:.85,side:THREE.DoubleSide}),'field-sunflower-disks');
- sunPetals.build(c,sunPetalGeo,new THREE.MeshStandardMaterial({roughness:.7,side:THREE.DoubleSide,flatShading:true}),'field-sunflower-petals');
+ const crops=new THREE.Group();
+ crops.name='trial-field-near';
+ const parts=[
+  stalks.build(c,stalkGeo,c.mat('#ffffff'),'field-maize-stalks'),
+  leaves.build(c,leafGeo,new THREE.MeshStandardMaterial({roughness:.85,flatShading:true,side:THREE.DoubleSide}),'field-maize-leaves'),
+  tassels.build(c,tasselGeo,c.mat('#ffffff'),'field-maize-tassels'),
+  cobs.build(c,cobGeo,c.mat('#ffffff'),'field-maize-cobs'),
+  husks.build(c,cobGeo,new THREE.MeshStandardMaterial({roughness:.8,flatShading:true}),'field-maize-husks'),
+  sunStalks.build(c,stalkGeo,c.mat('#ffffff'),'field-sunflower-stems'),
+  sunLeaves.build(c,sunflowerLeafGeo,new THREE.MeshStandardMaterial({roughness:.85,flatShading:true,side:THREE.DoubleSide}),'field-sunflower-leaves'),
+  sunDisks.build(c,sunDiscGeo,new THREE.MeshStandardMaterial({roughness:.85,side:THREE.DoubleSide}),'field-sunflower-disks'),
+  sunPetals.build(c,sunPetalGeo,new THREE.MeshStandardMaterial({roughness:.7,side:THREE.DoubleSide,flatShading:true}),'field-sunflower-petals'),
+ ];
+ for(const mesh of parts)if(mesh)crops.add(mesh);
+ c.scene.add(crops);
+ // Eight folded leaf silhouettes retain the rows and plant heights at distance.
+ const proxy=new THREE.BufferGeometry(),vertices:number[]=[];
+ for(let i=0;i<8;i++){
+  const a=i*2.4,dx=Math.cos(a),dz=Math.sin(a),y=.22+i*.09;
+  vertices.push(0,y,0, dx*.33-dz*.13,y+.16,dz*.33+dx*.13, dx*.65,y+.07,dz*.65,
+                0,y,0, dx*.65,y+.07,dz*.65, dx*.33+dz*.13,y+.16,dz*.33-dx*.13);
+ }
+ proxy.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));proxy.computeVertexNormals();
+ const far=farPlants.build(c,proxy,new THREE.MeshStandardMaterial({roughness:.9,side:THREE.DoubleSide}),'trial-field-distant',false);
+ c.registerDetail(crops,70,far??undefined);
 
  // Weeds and thistle clumps in the fallow strips between furrows.
  for(let i=0;i<110;i++){

@@ -40,9 +40,16 @@ export function buildSkinnedActor(look: ActorLook): ActorRig | null {
     geometry.translate(shift.x,shift.y,shift.z);geometry.applyMatrix4(head.matrixWorld.clone().invert());geometry.computeVertexNormals();
     const accessory=new THREE.Mesh(geometry,part.material);accessory.castShadow=true;head.add(accessory);part.removeFromParent();
   }
-  const links: {source:THREE.Bone;target:THREE.Bone;correction:THREE.Quaternion}[]=[];
+  const links: {source:THREE.Bone;target:THREE.Bone;correction:THREE.Quaternion;parentInverse?:THREE.Quaternion}[]=[];
   // Parent-first traversal is required when converting desired world rotations back to local.
   model.traverse(o=>{if(o instanceof THREE.Bone){const s=sourceBones.get(boneKey(o.name));if(s)links.push({source:s,target:o,correction:s.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(o.getWorldQuaternion(new THREE.Quaternion()))});}});
+  // For matching parent-child pairs the common world rotation cancels. Cache
+  // the bind-space conversion once; unmatched/accessory hierarchies use world space.
+  const linksByTarget=new Map<THREE.Object3D,(typeof links)[number]>(links.map(link=>[link.target,link]));
+  for(const link of links){
+    const parent=linksByTarget.get(link.target.parent!);
+    if(parent && parent.source===link.source.parent)link.parentInverse=parent.correction.clone().invert();
+  }
   const hips=targetBones.get('Hips')!, sourceHips=sourceBones.get('Hips')!;
   const restHip=hips.getWorldPosition(new THREE.Vector3()), sourceHip=sourceHips.getWorldPosition(new THREE.Vector3());
   reference.stop();
@@ -81,16 +88,23 @@ export function buildSkinnedActor(look: ActorLook): ActorRig | null {
       root.userData.animation=next;
       if(next==='reload'&&pose.reload){action.time=pose.reload*action.getClip().duration;action.timeScale=0;}
       model.position.y=0;
-      mixer.update(dt);source.updateMatrixWorld(true);root.updateWorldMatrix(true,true);
+      mixer.update(dt);
       root.getWorldQuaternion(worldQ);
-      for(const link of links){desired.copy(worldQ).multiply(link.source.getWorldQuaternion(new THREE.Quaternion())).multiply(link.correction);link.target.quaternion.copy(link.target.parent!.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(desired));link.target.updateWorldMatrix(false,false);}
+      for(const link of links){
+        if(link.parentInverse){
+          link.target.quaternion.copy(link.parentInverse).multiply(link.source.quaternion).multiply(link.correction);
+        }else{
+          link.source.getWorldQuaternion(desired).premultiply(worldQ).multiply(link.correction);
+          link.target.parent!.getWorldQuaternion(link.target.quaternion).invert().multiply(desired);
+        }
+      }
       const hip=sourceHips.getWorldPosition(new THREE.Vector3()).sub(sourceHip).add(restHip);
       // Gameplay owns world translation; clips supply only local posture and vertical motion.
       hip.x=restHip.x;hip.z=restHip.z;
-      hips.position.copy(hips.parent!.worldToLocal(root.localToWorld(hip)));root.updateWorldMatrix(true,true);
+      hips.position.copy(hips.parent!.worldToLocal(root.localToWorld(hip)));
       // Keep the feet on the local floor without forcing the legs into an artificial pose.
       if(pose.dead<=0&&!pose.airborne){const low=Math.min(legL.end.getWorldPosition(new THREE.Vector3()).y,legR.end.getWorldPosition(new THREE.Vector3()).y)-root.getWorldPosition(new THREE.Vector3()).y;
-        const correction=THREE.MathUtils.clamp(.085-low,-.18,.18);model.position.y+=correction;root.updateWorldMatrix(true,true);}
+        const correction=THREE.MathUtils.clamp(.085-low,-.18,.18);model.position.y+=correction;}
       const chestPoint=root.worldToLocal(rig.chest.getWorldPosition(new THREE.Vector3()));
       // Place the stock in front of the shoulder, then solve BOTH hands to the
       // authored wrist sockets. Following the wrist first put the receiver in the palm.
@@ -98,7 +112,6 @@ export function buildSkinnedActor(look: ActorLook): ActorRig | null {
       weapon.rotation.set((pose.aim?0:-.10)-pose.firing*.06,0,(pose.reload??0)>.1?.18:0);
       const blocked=pose.obstruction??0;weapon.position.z+=blocked*.12;weapon.position.y-=blocked*.12;weapon.rotation.x-=blocked*1.05;
       if(pose.dead>0){weapon.position.copy(root.worldToLocal(armR.end.getWorldPosition(new THREE.Vector3())));weapon.rotation.x=-.5;}
-      root.updateWorldMatrix(true,true);
       if(pose.dead<=0){for(const [side,arm] of [['R',armR],['L',armL]] as const){
         const grip=weapon.userData.grips?.[side]??[side==='R'?.04:-.04,-.12,side==='R'?.10:look.kind==='pistol'?.07:-.30];
         const wrist=new THREE.Vector3().fromArray(grip);

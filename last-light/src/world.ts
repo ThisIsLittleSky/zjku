@@ -1,4 +1,5 @@
 ﻿import * as THREE from 'three';
+import {SolidIndex} from './solid-index.ts';
 import RAPIER from '@dimforge/rapier3d-compat';
 import {buildMingde,buildMottoWall,buildDining,buildSouthGate,buildWhiteAcademic} from './architecture.ts';
 import {buildSunkenPlaza,buildMingdeWestBays,buildPlazaSouth} from './sunken-plaza.ts';
@@ -55,10 +56,56 @@ function cut(r:Rect,h:Rect):Rect[]{
  return out.filter(q=>q[1]-q[0]>.6&&q[3]-q[2]>.6);
 }
 
+/** Buildings and their collision proxies stay in world space after construction. */
+class FixedScenery extends THREE.Group {
+ override updateMatrixWorld(force = false) {
+  if (force || this.matrixWorldNeedsUpdate) super.updateMatrixWorld(true);
+ }
+}
+
 export class Campus { scene:THREE.Scene; physics:RAPIER.World; solids:THREE.Object3D[]=[]; groundSurfaces:THREE.Object3D[]=[]; bodies:{mesh:THREE.Object3D;body:RAPIER.RigidBody}[]=[];
  snowMaterials:THREE.MeshStandardMaterial[]=[]; windows!:THREE.InstancedMesh; lamps:THREE.Mesh[]=[]; lawns:Lawn[]=[];
  private boxGeo=new THREE.BoxGeometry(1,1,1); private proxyMaterial=new THREE.MeshBasicMaterial({color:'#000000',visible:false,transparent:true,opacity:0}); private materials=new Map<string,THREE.MeshStandardMaterial>();
- private batches=new Map<string,{mat:THREE.Material;items:THREE.Matrix4[]}>();
+ readonly solidIndex=new SolidIndex();
+ private diffuseMeshes:{mesh:THREE.Mesh;standard:THREE.MeshStandardMaterial;diffuse:THREE.MeshLambertMaterial}[]=[];
+ private prepareDiffuseMaterials(){
+  const variants=new Map<THREE.MeshStandardMaterial,THREE.MeshLambertMaterial>();
+  for(const mesh of this.scene.children){
+   if(!(mesh instanceof THREE.Mesh)||!mesh.visible)continue;
+   if(mesh.geometry!==this.boxGeo&&mesh.name!=='campus-ground')continue;
+   const mat=mesh.material;
+   if(!(mat instanceof THREE.MeshStandardMaterial)||mat.roughness<.75||mat.metalness>0||
+      mat.transparent||mat.bumpMap||mat.normalMap||mat.emissive.getHex()!==0)continue;
+   let diffuse=variants.get(mat);
+   if(!diffuse){
+    diffuse=new THREE.MeshLambertMaterial({map:mat.map,side:mat.side,vertexColors:mat.vertexColors});
+    diffuse.userData=mat.userData;diffuse.name=mat.name;
+    diffuse.color=mat.color; // Rain and snow tint the same surface in either preset.
+    variants.set(mat,diffuse);
+   }
+   this.diffuseMeshes.push({mesh,standard:mat,diffuse});
+  }
+ }
+ useDiffuseSurfaces(enabled:boolean){
+  this.integratedSurfaces=enabled;
+  for(const {mesh,standard,diffuse} of this.diffuseMeshes)mesh.material=enabled?diffuse:standard;
+ }
+ private integratedSurfaces=false;
+ private detailGroups:{bounds:THREE.Box3;near:THREE.Object3D;far?:THREE.Object3D;distance:number;performanceOnly:boolean}[]=[];
+ registerDetail(near:THREE.Object3D,distance:number,far?:THREE.Object3D,performanceOnly=false){
+  const bounds=new THREE.Box3().setFromObject(near);
+  this.detailGroups.push({near,far,bounds,distance,performanceOnly});
+  if(far)far.visible=false;
+ }
+ updateDetail(camera:THREE.Vector3,zoomScale=1){
+  for(const group of this.detailGroups){
+   const limit=group.distance*zoomScale*(group.near.visible?1.06:1);
+   const nearby=(group.performanceOnly&&!this.integratedSurfaces)||group.bounds.distanceToPoint(camera)<limit;
+   group.near.visible=nearby;
+   if(group.far)group.far.visible=!nearby;
+  }
+ }
+ private batches=new Map<string,{mat:THREE.Material;items:THREE.Matrix4[];cast?:boolean;receive?:boolean}>();
  constructor(scene:THREE.Scene,physics:RAPIER.World){this.scene=scene;this.physics=physics;}
  mat(color:string,roughness=.8){const key=color+roughness;if(!this.materials.has(key))this.materials.set(key,new THREE.MeshStandardMaterial({color,roughness}));return this.materials.get(key)!;}
  box(x:number,y:number,z:number,w:number,h:number,d:number,mat:THREE.Material,collision=false,shadow=true,rotation=0){
@@ -83,19 +130,70 @@ export class Campus { scene:THREE.Scene; physics:RAPIER.World; solids:THREE.Obje
   // Retain named collision meshes for ray queries, but draw static box details
   // in shared batches. Dynamic props keep their own mesh and rigid-body transform.
   for(const object of [...this.scene.children]){
-   if(!(object instanceof THREE.Mesh)||object.geometry!==this.boxGeo||object.userData.body||Array.isArray(object.material)||!object.castShadow)continue;
+   if(!(object instanceof THREE.Mesh)||object.geometry!==this.boxGeo||object.userData.body||Array.isArray(object.material)||!object.visible||object.material.transparent)continue;
    object.updateMatrixWorld(true);
-   let batch=this.batches.get(object.material.uuid);if(!batch){batch={mat:object.material,items:[]};this.batches.set(object.material.uuid,batch);}
-   batch.items.push(object.matrixWorld.clone());object.visible=false;
+   const key=object.castShadow&&object.receiveShadow?object.material.uuid:object.material.uuid+'/'+object.castShadow+'/'+object.receiveShadow;
+   let batch=this.batches.get(key);
+   if(!batch){
+    batch={mat:object.material,items:[],cast:object.castShadow,receive:object.receiveShadow};
+    this.batches.set(key,batch);
+   }
+   batch.items.push(object.matrixWorld.clone());object.visible=false;object.matrixAutoUpdate=false;
   }
-  for(const b of this.batches.values()){const mesh=new THREE.InstancedMesh(this.boxGeo,b.mat,b.items.length);b.items.forEach((m,i)=>mesh.setMatrixAt(i,m));mesh.castShadow=true;mesh.receiveShadow=true;mesh.computeBoundingSphere();this.scene.add(mesh);}this.batches.clear();
+  // Flat colours from Campus.mat share the same shader. Store their colour per
+  // instance, while textured and weather-controlled materials keep their identity.
+  const flat=new Set<THREE.Material>(this.materials.values());
+  for(const material of this.snowMaterials)flat.delete(material);
+  const shared=new Map<string,THREE.Material>();
+  const cells=new Map<string,{material:THREE.Material;matrices:THREE.Matrix4[];colors:THREE.Color[];cast:boolean;receive:boolean;fine:boolean}>();
+  for(const {mat,items,cast=true,receive=true} of this.batches.values()){
+   let material=mat;
+   const colored=flat.has(mat)&&mat instanceof THREE.MeshStandardMaterial;
+   if(colored){
+    const key=mat.roughness+','+mat.side;
+    if(!shared.has(key)){
+     const neutral=mat.clone();neutral.color.set(0xffffff);shared.set(key,neutral);
+    }
+    material=shared.get(key)!;
+   }
+   for(const matrix of items){
+    const e=matrix.elements;
+    // Thin rails, mullions and furniture details occupy a fraction of a pixel at distance.
+    // Keep large faces, illuminated details and textured surfaces in the skyline.
+    const w=Math.hypot(e[0],e[1],e[2]),h=Math.abs(e[5]),d=Math.hypot(e[8],e[9],e[10]);
+    const longest=Math.max(w,h,d),middle=w+h+d-longest-Math.min(w,h,d);
+    const fine=colored && longest<12 && (longest<1.6 || middle<.24);
+    const region=colored||items.length>=512?Math.floor(e[12]/96)+','+Math.floor(e[14]/96):'all';
+    const key=material.uuid+'/'+region+'/'+cast+'/'+receive+'/'+fine;
+    let cell=cells.get(key);
+    if(!cell){cell={material,matrices:[],colors:[],cast,receive,fine};cells.set(key,cell);}
+    cell.matrices.push(matrix);
+    if(colored)cell.colors.push(mat.color);
+   }
+  }
+  for(const {material,matrices,colors,cast,receive,fine} of cells.values()){
+   const mesh=new THREE.InstancedMesh(this.boxGeo,material,matrices.length);
+   matrices.forEach((matrix,i)=>mesh.setMatrixAt(i,matrix));
+   colors.forEach((color,i)=>mesh.setColorAt(i,color));
+   mesh.castShadow=cast;mesh.receiveShadow=receive;mesh.matrixAutoUpdate=false;
+   mesh.computeBoundingSphere();this.scene.add(mesh);
+   if(fine)this.registerDetail(mesh,65,undefined,true);
+  }
+  this.batches.clear();
  }
  texture(type:'grass'|'pavement'|'road'|'brick'){
   const c=document.createElement('canvas');c.width=c.height=256;const ctx=c.getContext('2d')!;
   const colors={grass:'#79806a',pavement:'#a9aaa1',road:'#646c6c',brick:'#8b4c3d'};ctx.fillStyle=colors[type];ctx.fillRect(0,0,256,256);
   let seed=241;const rnd=()=>{seed=(seed*16807)%2147483647;return(seed-1)/2147483646;};
-  for(let i=0;i<12000;i++){const k=Math.floor(rnd()*60);ctx.fillStyle=`rgba(${k},${k},${k},${rnd()*.12})`;ctx.fillRect(rnd()*256,rnd()*256,1+rnd()*2,1+rnd()*2);}
-  if(type==='pavement'){ctx.strokeStyle='#8f948b';ctx.lineWidth=1;for(let i=0;i<256;i+=64){ctx.beginPath();ctx.moveTo(i,0);ctx.lineTo(i,256);ctx.moveTo(0,i);ctx.lineTo(256,i);ctx.stroke();}}
+  // Give adjoining slabs small warm/cool differences at walking distance.
+  if(type==='pavement'){
+   const stones=['#a9aaa1','#acada4','#a7aaa2','#aaa99f'];
+   for(let y=0;y<256;y+=64)for(let x=0;x<256;x+=64){
+    ctx.fillStyle=stones[Math.floor(rnd()*stones.length)];ctx.fillRect(x,y,64,64);
+   }
+  }
+  for(let i=0;i<12000;i++){const k=Math.floor(rnd()*60);ctx.fillStyle=`rgba(${k},${k},${k},${rnd()*(type==='pavement'?.045:.12)})`;ctx.fillRect(rnd()*256,rnd()*256,1+rnd()*2,1+rnd()*2);}
+  if(type==='pavement'){ctx.strokeStyle='#8b9088';ctx.lineWidth=1.5;for(let i=0;i<256;i+=64){ctx.beginPath();ctx.moveTo(i,0);ctx.lineTo(i,256);ctx.moveTo(0,i);ctx.lineTo(256,i);ctx.stroke();}}
   if(type==='brick'){ctx.strokeStyle='#a57c67';ctx.lineWidth=2;for(let j=0;j<256;j+=16){ctx.beginPath();ctx.moveTo(0,j);ctx.lineTo(256,j);ctx.stroke();for(let i=(j%32===0?0:16);i<256;i+=32){ctx.beginPath();ctx.moveTo(i,j);ctx.lineTo(i,j+16);ctx.stroke();}}}
   const tex=new THREE.CanvasTexture(c);tex.wrapS=tex.wrapT=THREE.RepeatWrapping;tex.repeat.set(type==='brick'?4:50,type==='brick'?4:50);tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=4;tex.userData.surface=type==='road'?'asphalt':type==='grass'?'grass':'stone';return tex;
  }
@@ -167,6 +265,7 @@ export class Campus { scene:THREE.Scene; physics:RAPIER.World; solids:THREE.Obje
   for(const [x0,x1,z0,z1] of carved)slab(x0,z0,x1,z1);
  }
  async build(){
+  const existing=new Set(this.scene.children);
   this.scene.userData.landmarks=LANDMARKS;
   const grassMat=new THREE.MeshStandardMaterial({map:this.texture('grass'),roughness:1});this.snowMaterials.push(grassMat);
   // Ground plane with a rectangular opening where the sunken plaza drops 1.6 m.
@@ -235,6 +334,21 @@ export class Campus { scene:THREE.Scene; physics:RAPIER.World; solids:THREE.Obje
   this.physics.createCollider(RAPIER.ColliderDesc.cuboid(245,20,.5).setTranslation(0,10,270));
   for(const x of [-235,235])this.physics.createCollider(RAPIER.ColliderDesc.cuboid(.5,20,44).setTranslation(x,10,226));
   this.flush();
+  this.prepareDiffuseMaterials();
+  for(const solid of this.solids){
+   if(solid.userData.body)this.solidIndex.addDynamic(solid);
+   else this.solidIndex.addStatic(solid);
+  }
+  const fixed=new FixedScenery(), proxies=new THREE.Group();
+  fixed.name='campus-fixed-scenery';fixed.matrixAutoUpdate=false;
+  proxies.name='campus-collision-proxies';proxies.visible=false;fixed.add(proxies);
+  for(const object of [...this.scene.children]){
+   if(existing.has(object)||object.userData.body)continue;
+   const isProxy=!object.visible && object instanceof THREE.Mesh && !(object instanceof THREE.InstancedMesh) && object.geometry===this.boxGeo;
+   (isProxy?proxies:fixed).add(object);
+  }
+  this.scene.add(fixed);
+  fixed.updateMatrixWorld(true);
  }
  track(){
   buildSportsVenue(this);
