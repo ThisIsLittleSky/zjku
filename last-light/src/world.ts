@@ -6,6 +6,7 @@ import {buildVegetation} from './vegetation.ts';
 import {buildCampusDetails} from './details.ts';
 import {buildArmory,buildArmorySign} from './armory.ts';
 import {buildCampaignProps} from './campaign-props.ts';
+import {buildDormLobbies} from './dorm.ts';
 import {buildZhizhen,buildWencui,buildQinmian} from './academic.ts';
 import {buildZhixing} from './zhixing.ts';
 import {buildSportsVenue} from './sports.ts';
@@ -223,7 +224,7 @@ export class Campus { scene:THREE.Scene; physics:RAPIER.World; solids:THREE.Obje
   this.track();buildAxisLandscape(this);buildVegetation(this);this.furniture();buildLamps(this);buildCampusDetails(this);this.mountains();
   buildSouthGate(this);
   // 行政楼南侧的秘密武器库（战役第一章要进的那间）
-  buildArmory(this);buildArmorySign(this);buildCampaignProps(this);
+  buildArmory(this);buildArmorySign(this);buildCampaignProps(this);buildDormLobbies(this);
   buildMottoWall(this);
   buildSunkenPlaza(this);
   buildMingdeWestBays(this);
