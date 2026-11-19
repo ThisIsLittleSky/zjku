@@ -1,6 +1,8 @@
 ﻿# 战役模式重制 · 施工计划（plan.md）
 
-依据：[`campaign-redesign.md`](./campaign-redesign.md) v1.3。
+状态：已完成的历史施工记录；其中计划、待办与验收描述保留当时口径，不代表当前未完成事项。现行规则见 [`current-gameplay.md`](./current-gameplay.md)，原始设计讨论见 [`design-history.md`](./design-history.md)。
+
+依据：[`design-history.md`](./design-history.md) v1.3。
 原则：**每阶段做完就自检，红了先修再往下**。不追求一次写完，追求每阶段结束后游戏仍可启动、可通关。
 
 ## 自检口径（每阶段末尾都跑）

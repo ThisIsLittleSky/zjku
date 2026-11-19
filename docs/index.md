@@ -1,0 +1,40 @@
+# 项目文档索引
+
+维护规则见仓库根目录 [`AGENTS.md`](../AGENTS.md)。项目开发入口见 [`last-light/README.md`](../last-light/README.md)；完整说明按主题整理在本目录。
+
+## 文档树
+
+```text
+docs/
+├── index.md                         文档索引与阅读导航
+├── project/
+│   └── overview.md                  项目介绍、运行方式、代码结构与性能说明
+├── campaign/
+│   ├── current-gameplay.md          当前战役玩法与操作规则（以代码为准）
+│   ├── design-history.md            战役重制历史设计稿（仅作讨论记录）
+│   └── implementation-plan-history.md  已完成的历史施工计划
+├── design/
+│   ├── character-realism.md         人物与装备写实化设计记录
+│   └── selected-models-history.md   候选模型导入前的历史清单
+├── reference/
+│   └── reference-audit.md            校园参考图片核查与建模依据
+├── assets/
+│   └── sources-and-licenses.md       资源来源、授权与项目生成素材说明
+└── history/
+    ├── campaign-commit-summary.txt  战役重制提交摘要（历史记录）
+    └── model-revision.md             按日期记录的模型与场景修订历史
+```
+
+## 按任务阅读
+
+- **首次运行项目**：先看 [`项目概览`](project/overview.md)，再从 [`应用入口`](../last-light/README.md)启动开发服务器。
+- **了解或修改单人战役**：看 [`当前玩法`](campaign/current-gameplay.md)；改章节时以 `last-light/src/campaign/script.ts`、`runner.ts` 为准。
+- **查看战役旧方案与施工记录**：看 [`设计历史`](campaign/design-history.md) 和 [`历史施工计划`](campaign/implementation-plan-history.md)，不要将其待办/状态当作现行规则。
+- **理解模型风格与素材**：看 [`人物与装备设计`](design/character-realism.md)、[`素材与许可`](assets/sources-and-licenses.md)；候选模型旧清单见 [`历史候选清单`](design/selected-models-history.md)。
+- **查校园照片依据**：看 [`参考图核查`](reference/reference-audit.md)。
+- **追溯历史模型调整**：看 [`模型修订记录`](history/model-revision.md)。
+- **查看战役重制提交摘要**：看 [`历史提交摘要`](history/campaign-commit-summary.txt)。
+
+## 文档边界
+
+项目维护的说明、设计、参考和历史记录归入此目录。随模型、依赖或发布内容分发的许可原件和第三方文件继续留在原资源目录；无需将 `node_modules/`、`dist/` 内部文档纳入本索引。
