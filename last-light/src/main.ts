@@ -495,7 +495,9 @@ class Game {
      drone.power=24;
      drone.cooldown=1.6;
      this.bossState={name:step.boss.name,max:step.boss.hp,index:this.drones.indexOf(drone),phase:0};
-     this.bossAI={mode:'idle',t:1.4,from:drone.mesh.position.clone(),to:drone.mesh.position.clone(),phase:1};
+     // 名字里带「龙」的会飞：盘旋 → 俯冲 → 尾扫；四足的（石虎）走地面那一套
+     this.bossFlying=/龙/.test(step.boss.name);
+     this.bossAI={mode:'idle',t:this.bossFlying?2:1.4,from:drone.mesh.position.clone(),to:drone.mesh.position.clone(),phase:1};
     }else{
      drone.mesh.scale.setScalar(1);
     }
@@ -506,6 +508,8 @@ class Game {
  /** Boss 招式状态机：逼近 → 蓄力 → 扑击 → 落空硬直 / 砸地。 */
  /** Boss 招式切换记录，QA 用 tick 快进时读它。 */
  bossTrace:string[]=[];
+ /** 这一场 Boss 是不是飞行的（恶龙）。 */
+ bossFlying=false;
  bossAI?:{mode:'idle'|'telegraph'|'leap'|'stagger'|'slam';t:number;from:THREE.Vector3;to:THREE.Vector3;phase:number};
  /** 小地图声纹：只记「哪儿响了一枪」，不记人。 */
  ripples:{x:number;z:number;t:number;d:number}[]=[];
@@ -975,6 +979,68 @@ class Game {
   * 逼近 1.4 s → 咆哮蓄力 0.6 s → 抛物线扑击（落点 4 m 内 40 伤害 + 击退）→ 落空硬直 2.5 s 挨双倍。
   * 半血后取消凝滞、蓄力缩到 0.55 s；四分之一血以后跳不动了，只能原地砸地。
   */
+ /**
+  * 飞天恶龙：不贴地，靠高度差压迫玩家。
+  * hover 盘旋 2 s（悬在 14 m 高、绕玩家转）→ dive 俯冲 0.9 s（路过玩家 3 m 内 55 伤害）
+  * → sweep 尾扫（落地 1.2 s，8 m 内 30 伤害）→ 回到 hover。
+  * 血量低于 25 % 时盘旋高度掉到 6 m、俯冲间隔减半——翅膀受伤，飞不稳了。
+  */
+ updateFlyingBoss(d:Drone,dt:number,phase:number,flat:THREE.Vector3,ai:{mode:'idle'|'telegraph'|'leap'|'stagger'|'slam';t:number;from:THREE.Vector3;to:THREE.Vector3;phase:number}){
+  const p=this.player.translation();
+  const hoverY=phase===3?6.5:14;
+  d.hit=Math.max(0,d.hit-dt);
+  ai.t-=dt;
+  switch(ai.mode){
+   case 'idle':{
+    // 盘旋：绕着玩家画圈，同时慢慢抬高
+    const a=this.simTime*.9;
+    const target=new THREE.Vector3(flat.x+Math.cos(a)*13,hoverY,flat.z+Math.sin(a)*13);
+    d.mesh.position.lerp(target,Math.min(1,dt*1.6));
+    d.speed=3;d.mesh.lookAt(flat.x,hoverY,flat.z);
+    if(ai.t<=0){ai.from.copy(d.mesh.position);ai.to.copy(flat);ai.mode='telegraph';ai.t=phase===3?.35:.5;this.sound.tone(120,.4,.25,70,'sawtooth');}
+    break;
+   }
+   case 'telegraph':{
+    d.speed=0;
+    d.mesh.position.y+=Math.sin(this.simTime*22)*.06;
+    if(ai.t<=0){ai.mode='leap';ai.t=phase===3?.55:.9;this.sound.noise(.4,.5,900,'highpass');}
+    break;
+   }
+   case 'leap':{
+    const span=phase===3?.55:.9;
+    const u=1-Math.max(0,ai.t)/span;
+    const pos=ai.from.clone().lerp(ai.to,u);
+    pos.y=THREE.MathUtils.lerp(ai.from.y,2.4,u);
+    d.mesh.position.copy(pos);
+    d.mesh.lookAt(ai.to.x,2.4,ai.to.z);
+    d.speed=9;
+    const near=Math.hypot(p.x-pos.x,p.z-pos.z);
+    if(near<3&&!d.mesh.userData.diveHit){d.mesh.userData.diveHit=true;this.damage(32);}
+    if(ai.t<=0){
+     this.debris(ai.to.clone().setY(.6));this.sound.noise(.5,.5,320,'lowpass');
+     ai.mode='slam';ai.t=1.2;
+    }
+    break;
+   }
+   case 'slam':{
+    // 落地尾扫
+    d.speed=0;
+    if(!d.mesh.userData.swept&&Math.hypot(p.x-d.mesh.position.x,p.z-d.mesh.position.z)<8){d.mesh.userData.swept=true;this.damage(18);this.toast('龙尾扫过来了。');}
+    if(ai.t<=0){
+     ai.mode='idle';ai.t=phase===3?1.6:2.6;
+     d.mesh.userData.diveHit=false;d.mesh.userData.swept=false;
+     ai.from.copy(d.mesh.position);
+     this.debris(d.mesh.position.clone().setY(.5));
+    }
+    break;
+   }
+   case 'stagger':{
+    ai.mode='idle';
+    break;
+   }
+  }
+  animateActor(d.rig,dt,{speed:d.speed,aim:false,crouch:false,firing:0,hit:d.hit,dead:0,t:this.simTime*.5,obstruction:0});
+ }
  updateBossAI(d:Drone,dt:number){
   const ai=this.bossAI!;
   if(this.bossTrace[this.bossTrace.length-1]!==ai.mode){this.bossTrace.push(ai.mode);if(this.bossTrace.length>60)this.bossTrace.shift();}
@@ -986,6 +1052,7 @@ class Game {
   const flat=new THREE.Vector3(p.x,0,p.z);
   d.hit=Math.max(0,d.hit-dt);
   ai.t-=dt;
+  if(this.bossFlying){this.updateFlyingBoss(d,dt,phase,flat,ai);return;}
   switch(ai.mode){
    case 'idle':{
     const delta=flat.clone().sub(d.mesh.position).setY(0);
@@ -1040,6 +1107,9 @@ class Game {
    }
    case 'slam':{
     d.speed=0;
+    // 碎裂阶段：后腿撑不住了，整体往下塌一点，每一步都掉渣
+    if(d.mesh.scale.y>2.05)d.mesh.scale.y=Math.max(2.05,d.mesh.scale.y-dt*1.2);
+    if(Math.random()<dt*2.4)this.debris(d.mesh.position.clone().setY(.5));
     if(ai.t<=0){
      const dist=Math.hypot(p.x-ai.from.x,p.z-ai.from.z);
      for(let i=0;i<14;i++)this.debris(ai.from.clone().setY(.4));
