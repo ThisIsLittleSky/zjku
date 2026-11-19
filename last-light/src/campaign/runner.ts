@@ -15,6 +15,8 @@ import type {ChapterDef, Host, StepDef} from './types.ts';
  *  extract  在半径内按 F
  */
 export class Campaign {
+ /** 章节状态迁移记录，排查「战役莫名回到第一章」用。 */
+ trace:string[]=[];
  chapter=0;
  stepIndex=0;
  active=false;
@@ -38,6 +40,7 @@ export class Campaign {
  get stepNumber(){let n=0;for(let i=0;i<this.chapter;i++)n+=CHAPTERS[i].steps.length;return n+this.stepIndex+1;}
 
  start(){
+  this.trace.push('start');
   this.chapter=0;this.stepIndex=0;this.notes=[];this.active=true;this.done=false;this.time=0;
   this.enterChapter(0);
  }
@@ -47,6 +50,7 @@ export class Campaign {
   this.enterStep(true);
  }
  enterChapter(index:number){
+  this.trace.push('enter:'+index);
   this.chapter=Math.max(0,Math.min(index,CHAPTERS.length-1));
   this.stepIndex=0;
   // 直接跳章（QA、读档、死亡重来）也要把状态机点着，否则 update 会一直早退
@@ -176,6 +180,7 @@ export class Campaign {
  /** 存档用。 */
  snapshot(){return {chapter:this.chapter,step:this.stepIndex,notes:this.notes.slice(),time:this.time};}
  restore(data:{chapter:number;step:number;notes?:{chapter:number;text:string}[];time?:number}|undefined){
+  this.trace.push('restore:'+(data?.chapter??-1));
   if(!data)return false;
   this.chapter=Math.max(0,Math.min(data.chapter,CHAPTERS.length-1));
   this.stepIndex=Math.max(0,Math.min(data.step,this.chapterDef.steps.length-1));

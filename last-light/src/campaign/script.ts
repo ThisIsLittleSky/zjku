@@ -32,7 +32,7 @@ export const CHAPTERS:ChapterDef[]=[
    {id:'teacher',title:'和老师说话',hint:'行政楼台阶',kind:'talk',x:55,z:105,radius:5,npc:'teacher',
     speech:[{who:'老师',text:'你是新生？……行吧，先别管为什么。跟我进来。',tone:'npc'},
      {who:'老师',text:'一楼这间屋子是我的秘密。别问一个教体育的为什么有这些。',tone:'npc'}]},
-   {id:'armory',title:'进入一楼武器库',hint:'行政楼一层 · 小房间',kind:'reach',x:55,z:120,radius:4,
+   {id:'armory',title:'进入一楼武器库',hint:'行政楼一层 · 小房间',kind:'reach',x:55,z:132,y:1.2,radius:4,
     speech:[{who:'老师',text:'两把沙鹰，两把刀，两份五十发。血包也带上——它们占格子，你自己算。',tone:'npc'},
      {who:'老师',text:'知行楼那边还困着一个。拿上装备去楼顶救她，圆形礼堂的顶。',tone:'npc'}],
     reward:{ammo:[{id:'deagle',n:100}]}},

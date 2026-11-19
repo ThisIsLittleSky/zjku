@@ -4,6 +4,7 @@ import {buildMingde,buildMottoWall,buildDining,buildSouthGate,buildWhiteAcademic
 import {buildSunkenPlaza,buildMingdeWestBays,buildPlazaSouth} from './sunken-plaza.ts';
 import {buildVegetation} from './vegetation.ts';
 import {buildCampusDetails} from './details.ts';
+import {buildArmory,buildArmorySign} from './armory.ts';
 import {buildZhizhen,buildWencui,buildQinmian} from './academic.ts';
 import {buildZhixing} from './zhixing.ts';
 import {buildSportsVenue} from './sports.ts';
@@ -220,6 +221,8 @@ export class Campus { scene:THREE.Scene; physics:RAPIER.World; solids:THREE.Obje
   // Zhixing auditorium: low circular hall inside the courtyard.
   this.track();buildAxisLandscape(this);buildVegetation(this);this.furniture();buildLamps(this);buildCampusDetails(this);this.mountains();
   buildSouthGate(this);
+  // 行政楼南侧的秘密武器库（战役第一章要进的那间）
+  buildArmory(this);buildArmorySign(this);
   buildMottoWall(this);
   buildSunkenPlaza(this);
   buildMingdeWestBays(this);

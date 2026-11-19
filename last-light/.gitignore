@@ -1,4 +1,14 @@
-node_modules/
+﻿node_modules/
 dist/
 test-results/
 .local/
+
+# 调试截图与一次性补丁脚本不进货
+/armory.png
+/boss5.png
+/bossleap.png
+/qte.png
+/roof*.png
+/stair*.png
+/shot*.png
+/tools/patch-*.cjs

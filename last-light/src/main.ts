@@ -68,6 +68,7 @@ class Game {
  cls:ClassId='assault';armor=0;loadout:WeaponId[]=['ak','deagle','knife','letter'];
  starting=false;campaign!:Campaign;dialogue=new Dialogue();journal=new Journal();bag=new Inventory();
  coins=0;playerName='新生';crouch=false;pickups:{mesh:THREE.Group;item:ItemId}[]=[];previousWeapon?:WeaponId;
+ startCount=0;
  static readonly CAMPAIGN_STAGE=-1;
  vehicle!:THREE.Group;vehicleBody!:RAPIER.RigidBody;vehicleCollider!:RAPIER.Collider;vehicleSeat=new THREE.Vector3(31,0,183.5);vehicleHood!:THREE.Mesh;driving=false;vehicleSpeed=0;vehicleYaw=0;
  heli?:THREE.Group;heliStage=0;holdTime=0;waveTimer=0;waveCount=0;
@@ -92,7 +93,9 @@ class Game {
    remainingEnemies:()=>this.campaignRemaining(),
    giveReward:(reward)=>this.giveReward(reward),
    journalNote:(chapter,note)=>{this.journal.addNote(chapter,note);},
-   chapterCard:chapter=>{this.clearNpcs();this.bossState=undefined;showBoss(false);playChapterCard(chapter.kicker,chapter.title,chapter.place,chapter.intro);},
+   chapterCard:chapter=>{this.clearNpcs();
+   // Boss 步所在章节换场时不要把刚生成的 Boss 抹掉（跳章测试踩过这个坑）
+   if(!chapter.steps.some(step=>step.boss)){this.bossState=undefined;this.bossAI=undefined;showBoss(false);}playChapterCard(chapter.kicker,chapter.title,chapter.place,chapter.intro);},
    objective:(title,hint,extra)=>{setObjective(title,hint,extra);$('quest-count').textContent=`FIELD OBJECTIVE / ${String(this.campaign.stepNumber).padStart(2,'0')}`;},
    startQte:(id,step,done)=>this.openQte(id,step,done),
    installProgress:fraction=>{$('quest-text').textContent=`安装中 · ${Math.round(fraction*100)}%`;},
@@ -492,6 +495,7 @@ class Game {
      drone.power=24;
      drone.cooldown=1.6;
      this.bossState={name:step.boss.name,max:step.boss.hp,index:this.drones.indexOf(drone),phase:0};
+     this.bossAI={mode:'idle',t:1.4,from:drone.mesh.position.clone(),to:drone.mesh.position.clone(),phase:1};
     }else{
      drone.mesh.scale.setScalar(1);
     }
@@ -499,6 +503,10 @@ class Game {
   }
  }
  bossState?:{name:string;max:number;index:number;phase:number};
+ /** Boss 招式状态机：逼近 → 蓄力 → 扑击 → 落空硬直 / 砸地。 */
+ /** Boss 招式切换记录，QA 用 tick 快进时读它。 */
+ bossTrace:string[]=[];
+ bossAI?:{mode:'idle'|'telegraph'|'leap'|'stagger'|'slam';t:number;from:THREE.Vector3;to:THREE.Vector3;phase:number};
  /** 小地图声纹：只记「哪儿响了一枪」，不记人。 */
  ripples:{x:number;z:number;t:number;d:number}[]=[];
   /** 通关滚屏 → 成绩单。点「跳过」直接进成绩单。 */
@@ -557,12 +565,13 @@ class Game {
   updateBossBar(){
    if(!this.bossState){showBoss(false);return;}
    const drone=this.drones[this.bossState.index];
-   if(!drone||drone.health<=0||!drone.mesh.visible){this.bossState=undefined;showBoss(false);return;}
+   if(!drone||drone.health<=0||!drone.mesh.visible){this.bossTrace.push('clear:'+(!drone?'missing':drone.health<=0?'dead':'hidden'));this.bossState=undefined;this.bossAI=undefined;showBoss(false);return;}
    const fraction=Math.max(0,drone.health/this.bossState.max);
    const phase=fraction>.5?1:fraction>.25?2:3;
-   const moves=['咆哮 · 逼近','扑击 · 落空硬直','碎裂 · 只能砸地'];
+   const ai=this.bossAI;const moves=['咆哮 · 逼近','扑击 · 落空硬直','碎裂 · 只能砸地'];
+   const moveName=!ai?moves[0]:ai.mode==='telegraph'?'蓄力 · 马上要跳':ai.mode==='leap'?'扑击':ai.mode==='stagger'?'落空硬直 · 打背':ai.mode==='slam'?'砸地':moves[Math.min(1,phase-1)];
    showBoss(true,this.bossState.name,phase);
-   updateBoss(fraction,phase,fraction>.25?moves[Math.min(1,phase-1)]:moves[2]);
+   updateBoss(fraction,phase,moveName);
   }
  private campaignPool=0;
  /** 站桩 NPC：老师、女生、学长、宿管。只做「站在那儿说话」这件事，不绑骨不走路。 */
@@ -662,7 +671,7 @@ class Game {
   if(this.starting)return;this.starting=true;
   try{await this.startInner(load);}finally{this.starting=false;}
  }
- async startInner(load:boolean){
+ async startInner(load:boolean){this.startCount++;
   if(!this.ready||this.characterLoading)return;let data:SaveData|undefined;
   if(load){try{const v=JSON.parse(localStorage.getItem(SAVE_KEY)||'null');if(!isSave(v))throw Error();data=v;}catch{this.toast('存档不可用，请重新开始。');return;}}
   if(data?.character&&!await this.chooseCharacter(data.character))return;
@@ -814,7 +823,7 @@ class Game {
   if(w.capacity)this.pitch=THREE.MathUtils.clamp(this.pitch+(this.weapon==='deagle'?.018:this.weapon==='ak'?.007:.003),-1.48,1.48);
  }
  castShot(origin:THREE.Vector3,direction:THREE.Vector3,range:number,damage:number){this.ray.set(origin,direction);this.ray.far=range;const targets=[...this.campus.solids,...this.drones.filter(d=>d.health>0&&d.mesh.visible).map(d=>d.mesh)];const hit=this.ray.intersectObjects(targets,true)[0];const end=hit?.point??origin.clone().addScaledVector(direction,Math.min(range,80));if(range>10)this.tracer(origin.clone().add(new THREE.Vector3(0,-.12,0)),end,'#f3d39a',.045);
-  if(!hit)return false;this.feedback.emit(hit);this.sound.impact(surfaceOf(hit.object,hit.face?.materialIndex));const index=hit.object.userData.drone;if(index!==undefined){const d=this.drones[index];if(d.ally)return true;d.health-=damage;d.hit=.25;this.hitTime=.13;this.sound.tone(500,.035,.08);if(d.health<=0){this.kills++;d.health=0;d.dead=.001;this.toast(`敌方单位已击败 · ${this.kills}`);this.sound.noise(.4,.4,800);for(let i=0;i<7;i++)this.debris(hit.point);if(this.mode==='campaign'){this.coins+=35;setCoins(this.coins);}if(this.kills%2===0){this.reserve.ak+=15;this.reserve.deagle+=7;this.toast('战地补给：步枪弹药 +15，手枪弹药 +7');}}}
+  if(!hit)return false;this.feedback.emit(hit);this.sound.impact(surfaceOf(hit.object,hit.face?.materialIndex));const index=hit.object.userData.drone;if(index!==undefined){const d=this.drones[index];if(d.ally)return true;d.health-=damage*((this.bossAI&&this.bossAI.mode==='stagger'&&this.bossState&&this.bossState.index===index)?2.5:1);d.hit=.25;this.hitTime=.13;this.sound.tone(500,.035,.08);if(d.health<=0){this.kills++;d.health=0;d.dead=.001;this.toast(`敌方单位已击败 · ${this.kills}`);this.sound.noise(.4,.4,800);for(let i=0;i<7;i++)this.debris(hit.point);if(this.mode==='campaign'){this.coins+=35;setCoins(this.coins);}if(this.kills%2===0){this.reserve.ak+=15;this.reserve.deagle+=7;this.toast('战地补给：步枪弹药 +15，手枪弹药 +7');}}}
   const body=hit.object.userData.body as RAPIER.RigidBody|undefined;if(body)body.applyImpulseAtPoint({x:direction.x*45,y:Math.max(8,direction.y*45),z:direction.z*45},{x:hit.point.x,y:hit.point.y,z:hit.point.z},true);return true;
  }
  tracer(a:THREE.Vector3,b:THREE.Vector3,color:string,life=.08){const line=new THREE.Line(new THREE.BufferGeometry().setFromPoints([a,b]),new THREE.LineBasicMaterial({color,transparent:true,opacity:.8}));this.scene.add(line);this.effects.push({mesh:line,life});}
@@ -961,6 +970,88 @@ class Game {
   const go=Math.min(step,bestRoom);
   pos.x+=bestDir.x*go;pos.z+=bestDir.z*go;
  }
+ /**
+  * 石虎 / 恶龙的招式。设计稿 §4 Ch.5：
+  * 逼近 1.4 s → 咆哮蓄力 0.6 s → 抛物线扑击（落点 4 m 内 40 伤害 + 击退）→ 落空硬直 2.5 s 挨双倍。
+  * 半血后取消凝滞、蓄力缩到 0.55 s；四分之一血以后跳不动了，只能原地砸地。
+  */
+ updateBossAI(d:Drone,dt:number){
+  const ai=this.bossAI!;
+  if(this.bossTrace[this.bossTrace.length-1]!==ai.mode){this.bossTrace.push(ai.mode);if(this.bossTrace.length>60)this.bossTrace.shift();}
+  const max=this.bossState?.max??1;
+  const fraction=Math.max(0,d.health)/max;
+  const phase=fraction>.5?1:fraction>.25?2:3;
+  ai.phase=phase;
+  const p=this.player.translation();
+  const flat=new THREE.Vector3(p.x,0,p.z);
+  d.hit=Math.max(0,d.hit-dt);
+  ai.t-=dt;
+  switch(ai.mode){
+   case 'idle':{
+    const delta=flat.clone().sub(d.mesh.position).setY(0);
+    if(delta.length()>3.2)this.advanceDrone(d,delta.normalize(),dt*(phase===1?.55:.8));
+    d.speed=THREE.MathUtils.damp(d.speed,phase===1?1.8:2.6,5,dt);
+    d.mesh.lookAt(flat.x,0,flat.z);d.mesh.rotateY(Math.PI);
+    if(ai.t<=0){
+     ai.from.copy(d.mesh.position);
+     ai.to.copy(flat);
+     ai.mode=phase===3?'slam':'telegraph';
+     ai.t=phase===3?.7:(phase===2?.55:.8);
+     this.sound.tone(phase===3?62:70,.5,.32,phase===3?38:44,'sawtooth');
+    }
+    break;
+   }
+   case 'telegraph':{
+    d.speed=THREE.MathUtils.damp(d.speed,0,8,dt);
+    // 蓄力时整体抖一下，给玩家一个"它要跳了"的读秒
+    const shake=Math.sin(this.simTime*34)*.05;
+    d.mesh.position.y=Math.max(0,d.mesh.position.y+shake);
+    if(ai.t<=0){ai.mode='leap';ai.t=1.1;this.sound.noise(.3,.4,320,'lowpass');}
+    break;
+   }
+   case 'leap':{
+    const u=1-Math.max(0,ai.t)/1.1;
+    const pos=ai.from.clone().lerp(ai.to,u);
+    pos.y=Math.sin(Math.PI*u)*6.2;
+    d.mesh.position.copy(pos);
+    d.mesh.lookAt(ai.to.x,0,ai.to.z);d.mesh.rotateY(Math.PI);
+    d.speed=4;
+    if(ai.t<=0){
+     d.mesh.position.copy(ai.to);
+     const landing=Math.hypot(p.x-ai.to.x,p.z-ai.to.z);
+     for(let i=0;i<10;i++)this.debris(ai.to.clone().setY(1));
+     this.sound.noise(.5,.55,260,'lowpass');this.sound.tone(48,.4,.4,30);
+     if(landing<4.2){
+      this.damage(40);
+      const push=new THREE.Vector3(p.x-ai.to.x,0,p.z-ai.to.z).normalize().multiplyScalar(6);
+      this.player.setTranslation({x:p.x+push.x,y:p.y,z:p.z+push.z},true);
+      this.toast('被石虎撞了个正着。');
+     }else{
+      this.toast('它扑空了 —— 现在打背。');
+     }
+     ai.mode='stagger';ai.t=2.5;
+    }
+    break;
+   }
+   case 'stagger':{
+    d.speed=THREE.MathUtils.damp(d.speed,0,10,dt);
+    if(ai.t<=0){ai.mode='idle';ai.t=phase===1?1.4:.8;}
+    break;
+   }
+   case 'slam':{
+    d.speed=0;
+    if(ai.t<=0){
+     const dist=Math.hypot(p.x-ai.from.x,p.z-ai.from.z);
+     for(let i=0;i<14;i++)this.debris(ai.from.clone().setY(.4));
+     this.sound.noise(.6,.6,200,'lowpass');this.sound.tone(42,.5,.45,26);
+     if(dist<8)this.damage(18);
+     ai.mode='idle';ai.t=4.5;
+    }
+    break;
+   }
+  }
+  animateActor(d.rig,dt,{speed:d.speed,aim:false,crouch:false,firing:0,hit:d.hit,dead:0,t:this.simTime*.4,obstruction:0});
+ }
  updateDrones(dt:number){
   // 敌人脚步：16 m 内按距离衰减，近战比持枪的踩得更重
   for(const e of this.drones){
@@ -973,7 +1064,8 @@ class Game {
   if((this as unknown as {frozen?:boolean}).frozen)return;
   if(this.mode==='explore')return;for(const d of this.drones){if(d.dead<=0)continue;d.dead+=dt;animateActor(d.rig,dt,{speed:0,aim:false,crouch:false,firing:0,hit:0,dead:Math.min(1,d.dead/1.1),t:this.simTime+d.phase});if(d.dead>2.6){d.mesh.visible=false;d.dead=0;}}
   const live=this.drones.filter(d=>d.mesh.visible&&d.health>0),goal=OBJECTIVES[this.stage];
-  for(const d of live){d.hit=Math.max(0,d.hit-dt);d.cooldown-=dt;const origin=d.mesh.position.clone().add(new THREE.Vector3(0,1.4,0));let target:Drone|undefined;let targetPosition=this.camera.position;let distance=d.ally?Infinity:origin.distanceTo(targetPosition);
+  for(const d of live){d.hit=Math.max(0,d.hit-dt);d.cooldown-=dt;
+   if(this.bossAI&&this.bossState&&d===this.drones[this.bossState.index]){this.updateBossAI(d,dt);continue;}const origin=d.mesh.position.clone().add(new THREE.Vector3(0,1.4,0));let target:Drone|undefined;let targetPosition=this.camera.position;let distance=d.ally?Infinity:origin.distanceTo(targetPosition);
    for(const other of live){if(other.ally===d.ally)continue;const dist=d.mesh.position.distanceTo(other.mesh.position);if(dist<distance){distance=dist;target=other;targetPosition=other.mesh.position.clone().add(new THREE.Vector3(0,1.3,0));}}
    let sees=false;if(distance<65){this.ray.set(origin,targetPosition.clone().sub(origin).normalize());this.ray.far=distance;sees=this.ray.intersectObjects(this.campus.solids,false).length===0;}
    let destination:THREE.Vector3;if(sees)destination=targetPosition.clone();else if(d.ally)destination=new THREE.Vector3(this.camera.position.x+(d.phase%4-2)*2,0,this.camera.position.z-7);else destination=d.home.clone().add(new THREE.Vector3(Math.sin(this.simTime*.35+d.phase)*5,0,Math.cos(this.simTime*.3+d.phase)*3));
@@ -1159,7 +1251,7 @@ class Game {
   if(this.stars.visible)this.stars.rotation.y+=dt*.004;
   if(this.toastTimer>0){this.toastTimer-=dt;if(this.toastTimer<=0)$('toast').classList.add('hidden');}this.frames++;this.fpsTime+=frameDelta;if(this.fpsTime>=.75){this.fps=Math.round(this.frames/this.fpsTime);$('fps').textContent=`${this.fps} FPS · ${this.renderer.info.render.calls} DRAWS`;this.frames=0;this.fpsTime=0;}this.renderer.info.reset();this.cinematic.render();
  }
- installQA(){(window as unknown as {__game:unknown}).__game={scene:this.scene,sound:this.sound,assetStatus,collection:()=>({character:this.character,thirdPerson:this.thirdPerson,avatarVisible:this.avatar?.root.visible,animation:this.avatar?.root.userData.animation,loadout:this.loadout,rockets:{fired:this.rockets.fired,exploded:this.rockets.exploded,active:this.rockets.active}}),character:(id:CharacterId)=>this.chooseCharacter(id),thirdPerson:(v:boolean)=>{this.thirdPerson=v;},rocketTarget:()=>{const p=this.firstPersonEye.clone().add(new THREE.Vector3(0,0,-5));this.explode(p);},feedback:()=>({surface:this.surface,impact:this.feedback.lastSurface,landing:this.landing.offset,obstruction:this.equipment.obstruction}),freeze:(v:boolean)=>{(this as unknown as {frozen?:boolean}).frozen=v;},portrait:(i:number,dist=2.6)=>{const d=this.drones[i];const p=d.mesh.position;this.player.setTranslation({x:p.x,y:.55,z:p.z-dist},true);this.player.setNextKinematicTranslation({x:p.x,y:.55,z:p.z-dist});this.yaw=Math.PI;this.pitch=Math.atan2(1.0-1.27,dist);},THREE,campaignInfo:()=>({chapter:this.campaign.chapter,step:this.campaign.stepIndex,id:this.campaign.stepDef.id,title:this.campaign.stepDef.title,kind:this.campaign.stepDef.kind,x:this.campaign.stepDef.x,z:this.campaign.stepDef.z,radius:this.campaign.stepDef.radius??5,done:this.campaign.done,progress:this.campaign.progress(),bag:this.bag.items,coins:this.coins,remaining:this.campaignRemaining(),stepNumber:this.campaign.stepNumber,journal:this.journal.stage}),campaignTo:(c:number)=>{this.campaign.enterChapter(c);},campaignStep:(s:number)=>{this.campaign.restore({chapter:this.campaign.chapter,step:s});},ready:()=>({ready:this.ready,paused:this.paused,active:this.active,mode:this.mode,weapon:this.weapon,drones:this.drones.filter(d=>d.health>0&&d.mesh.visible).length}),press:(code:string)=>{this.paused=false;this.keys.clear();const ev={code,preventDefault(){},stopPropagation(){}} as unknown as KeyboardEvent;this.keyDown(ev);},killAll:()=>{for(const d of this.drones){if(d.stage===Game.CAMPAIGN_STAGE&&!d.ally&&d.health>0){d.health=0;d.dead=.01;}}},pickups:()=>this.pickups.map(p=>[p.item,+p.mesh.position.x.toFixed(1),+p.mesh.position.z.toFixed(1)]),boss:()=>this.bossState?{...this.bossState,hp:this.drones[this.bossState.index]?.health}:null,qte:(id:string)=>this.openQte(id as QteId,{id:"qa",title:"QA",hint:"QA",kind:"qte",x:0,z:0},()=>this.toast("qte ok")),qteKey:(code:string,down=true)=>{this.activeQte?.onKey(code,down);},npcs:()=>this.npcs.map(n=>[n.id,+n.group.position.x.toFixed(1),+n.group.position.y.toFixed(2),+n.group.position.z.toFixed(1)]),playerPos:()=>{const p=this.player.translation();return [+p.x.toFixed(1),+p.y.toFixed(1),+p.z.toFixed(1)];},nearestPickup:()=>{const p=this.player.translation();return this.pickups.map(x=>[x.item,+Math.hypot(x.mesh.position.x-p.x,x.mesh.position.z-p.z).toFixed(2)]);},unpause:()=>{this.paused=false;this.keys.clear();},hold:()=>{this.qaHold=true;this.paused=false;const pz=document.getElementById('pause');pz?.classList.add('hidden');},drones:()=>this.drones.map(d=>({p:[d.mesh.position.x,d.mesh.position.y,d.mesh.position.z],vis:d.mesh.visible,kids:d.rig.root.children.length,alive:d.health>0,ally:d.ally,stage:d.stage,stuck:d.stuck,buried:this.buried(d.mesh.position)})),avatarInfo:()=>{const a=this.avatar;if(!a)return null;const b=new THREE.Box3().setFromObject(a.root);return {pos:a.root.position.toArray().map((n:number)=>+n.toFixed(2)),scale:a.root.scale.toArray(),vis:a.root.visible,min:b.min.toArray().map((n:number)=>+n.toFixed(2)),max:b.max.toArray().map((n:number)=>+n.toFixed(2)),children:a.root.children.length};},viewMode:()=>({mode:this.mode,view:this.frontView?'second':this.thirdPerson?'third':'first',flying:this.flying,ping:this.ping?[this.ping.x,this.ping.z]:null}),ping:(x:number,z:number)=>this.togglePing(x,z),teleportTo:(x:number,z:number)=>this.teleportTo(x,z),view:()=>({pos:this.equipment.root.position.toArray(),rot:[this.equipment.root.rotation.x,this.equipment.root.rotation.y,this.equipment.root.rotation.z],scale:this.equipment.model.scale.x,fov:this.camera.fov,aim:this.aim,weapon:this.weapon,cam:[this.camera.position.x,this.camera.position.y,this.camera.position.z],ids:this.equipment.model.children.map(c=>c.type+':'+c.children.length)}),weapon:(id:WeaponId)=>this.switchWeapon(id),aim:(v:boolean)=>{this.aim=v;},fire:()=>{this.shoot();},interact:()=>this.interact(),resume:()=>this.resume(),jump:(n:number)=>{this.stage=Math.max(0,Math.min(OBJECTIVES.length-1,n));this.holdTime=0;this.waveCount=0;this.waveTimer=0;for(const d of this.drones){d.dead=0;d.health=100;d.fire=0;d.aimBlend=0;d.speed=0;d.rig.root.rotation.x=0;d.mesh.position.copy(d.home);d.mesh.visible=d.ally||d.stage===this.stage;}if(OBJECTIVES[this.stage].kind==='extract')this.spawnHeli();},clear:()=>{for(const d of this.drones)if(!d.ally&&d.stage===this.stage){d.health=0;d.mesh.visible=false;}},state:()=>( {viewYaw:this.camera.rotation.y,requestedYaw:this.yaw,active:this.active,paused:this.paused,mode:this.mode,cls:this.cls,armor:this.armor,driving:this.driving,holdTime:this.holdTime,vehicleVisible:this.vehicle.visible,heli:!!this.heli,elapsed:this.elapsed,health:this.health,weather:this.weather,stage:this.stage,remaining:this.remaining(),weaponVisible:this.equipment.root.visible,visibleUnits:this.drones.filter(d=>d.mesh.visible).length,visibleLoot:this.loot.filter(l=>l.mesh.visible).length,collected:[...this.collected],ammo:{...this.ammo},weapon:this.weapon,kills:this.kills,position:{...this.player.translation()},draws:this.renderer.info.render.calls,triangles:this.renderer.info.render.triangles,fps:this.fps,finished:this.finished}),teleport:(x:number,z:number,y=1)=>{this.previousPosition.set(x,y,z);this.accumulator=0;this.player.setTranslation({x,y,z},true);this.player.setNextKinematicTranslation({x,y,z});this.camera.position.set(x,y+.72,z);this.speed.set(0,0,0);this.vy=0;},look:(yaw:number,pitch=0)=>{this.yaw=yaw;this.pitch=pitch;this.camera.rotation.set(pitch,yaw,0);},setTime:(seconds:number)=>{this.elapsed=seconds;},damage:(amount:number)=>{this.health-=amount;},aimAtDrone:(i=0)=>{const d=this.drones[i];const p=d.mesh.position.clone().add(new THREE.Vector3(0,1.57,8));this.previousPosition.set(p.x,.85,p.z);this.player.setTranslation({x:p.x,y:.85,z:p.z},true);this.player.setNextKinematicTranslation({x:p.x,y:.85,z:p.z});this.camera.position.copy(p);this.yaw=0;this.pitch=0;this.camera.rotation.set(0,0,0);},impulseTarget:()=>{const t=this.campus.bodies[0];const p=t.body.translation();this.player.setTranslation({x:p.x,y:.9,z:p.z+5},true);this.camera.position.set(p.x,1.62,p.z+5);this.yaw=0;this.pitch=-.16;this.camera.rotation.set(this.pitch,0,0);return {...p};},cratePosition:()=>({...this.campus.bodies[0].body.translation()}),menuCamera:()=>({x:+this.camera.position.x.toFixed(3),y:+this.camera.position.y.toFixed(3),z:+this.camera.position.z.toFixed(3),roll:+this.camera.rotation.z.toFixed(4),fov:+this.camera.fov.toFixed(1)}),clearDrones:()=>this.drones.filter(d=>!d.ally&&d.stage===this.stage).forEach(d=>{d.health=0;d.mesh.visible=false;}),probeBuried:(x:number,z:number)=>this.buried(new THREE.Vector3(x,0,z)),dropTest:(x:number,z:number)=>{const ray=new RAPIER.Ray({x,y:40,z},{x:0,y:-1,z:0});const hit=this.physics.castRay(ray,80,true);return hit?+(40-hit.timeOfImpact).toFixed(2):null;},probeSpot:(x:number,z:number)=>this.freeSpot(x,z).toArray().map(n=>+n.toFixed(2)),render:()=>this.renderer.render(this.scene,this.camera),
+ installQA(){(window as unknown as {__game:unknown}).__game={scene:this.scene,sound:this.sound,assetStatus,collection:()=>({character:this.character,thirdPerson:this.thirdPerson,avatarVisible:this.avatar?.root.visible,animation:this.avatar?.root.userData.animation,loadout:this.loadout,rockets:{fired:this.rockets.fired,exploded:this.rockets.exploded,active:this.rockets.active}}),character:(id:CharacterId)=>this.chooseCharacter(id),thirdPerson:(v:boolean)=>{this.thirdPerson=v;},rocketTarget:()=>{const p=this.firstPersonEye.clone().add(new THREE.Vector3(0,0,-5));this.explode(p);},feedback:()=>({surface:this.surface,impact:this.feedback.lastSurface,landing:this.landing.offset,obstruction:this.equipment.obstruction}),freeze:(v:boolean)=>{(this as unknown as {frozen?:boolean}).frozen=v;},portrait:(i:number,dist=2.6)=>{const d=this.drones[i];const p=d.mesh.position;this.player.setTranslation({x:p.x,y:.55,z:p.z-dist},true);this.player.setNextKinematicTranslation({x:p.x,y:.55,z:p.z-dist});this.yaw=Math.PI;this.pitch=Math.atan2(1.0-1.27,dist);},THREE,campaignInfo:()=>({chapter:this.campaign.chapter,step:this.campaign.stepIndex,id:this.campaign.stepDef.id,title:this.campaign.stepDef.title,kind:this.campaign.stepDef.kind,x:this.campaign.stepDef.x,z:this.campaign.stepDef.z,radius:this.campaign.stepDef.radius??5,done:this.campaign.done,progress:this.campaign.progress(),bag:this.bag.items,coins:this.coins,remaining:this.campaignRemaining(),stepNumber:this.campaign.stepNumber,journal:this.journal.stage}),campaignTo:(c:number)=>{this.campaign.enterChapter(c);},campaignStep:(s:number)=>{this.campaign.restore({chapter:this.campaign.chapter,step:s});},ready:()=>({ready:this.ready,paused:this.paused,active:this.active,mode:this.mode,weapon:this.weapon,drones:this.drones.filter(d=>d.health>0&&d.mesh.visible).length}),press:(code:string)=>{this.paused=false;this.keys.clear();const ev={code,preventDefault(){},stopPropagation(){}} as unknown as KeyboardEvent;this.keyDown(ev);},killAll:()=>{for(const d of this.drones){if(d.stage===Game.CAMPAIGN_STAGE&&!d.ally&&d.health>0){d.health=0;d.dead=.01;}}},pickups:()=>this.pickups.map(p=>[p.item,+p.mesh.position.x.toFixed(1),+p.mesh.position.z.toFixed(1)]),boss:()=>this.bossState?{...this.bossState,hp:this.drones[this.bossState.index]?.health,ai:this.bossAI?.mode,aiPhase:this.bossAI?.phase}:null,bossTrace:()=>this.bossTrace.slice(),starts:()=>this.startCount,campaignTrace:()=>this.campaign.trace.slice(),bossHp:(v:number)=>{if(this.bossState){const d=this.drones[this.bossState.index];if(d)d.health=v;}},stats:()=>({health:this.health,armor:this.armor,kills:this.kills,coins:this.coins,finished:this.finished,elapsed:+this.elapsed.toFixed(1)}),tick:(n=60)=>{for(let i=0;i<n;i++){this.paused=false;this.update(1/60);}},qte:(id:string)=>this.openQte(id as QteId,{id:"qa",title:"QA",hint:"QA",kind:"qte",x:0,z:0},()=>this.toast("qte ok")),qteKey:(code:string,down=true)=>{this.activeQte?.onKey(code,down);},npcs:()=>this.npcs.map(n=>[n.id,+n.group.position.x.toFixed(1),+n.group.position.y.toFixed(2),+n.group.position.z.toFixed(1)]),playerPos:()=>{const p=this.player.translation();return [+p.x.toFixed(1),+p.y.toFixed(1),+p.z.toFixed(1)];},nearestPickup:()=>{const p=this.player.translation();return this.pickups.map(x=>[x.item,+Math.hypot(x.mesh.position.x-p.x,x.mesh.position.z-p.z).toFixed(2)]);},unpause:()=>{this.paused=false;this.keys.clear();},hold:()=>{this.qaHold=true;this.paused=false;const pz=document.getElementById('pause');pz?.classList.add('hidden');},drones:()=>this.drones.map(d=>({p:[d.mesh.position.x,d.mesh.position.y,d.mesh.position.z],vis:d.mesh.visible,kids:d.rig.root.children.length,alive:d.health>0,ally:d.ally,stage:d.stage,stuck:d.stuck,buried:this.buried(d.mesh.position)})),avatarInfo:()=>{const a=this.avatar;if(!a)return null;const b=new THREE.Box3().setFromObject(a.root);return {pos:a.root.position.toArray().map((n:number)=>+n.toFixed(2)),scale:a.root.scale.toArray(),vis:a.root.visible,min:b.min.toArray().map((n:number)=>+n.toFixed(2)),max:b.max.toArray().map((n:number)=>+n.toFixed(2)),children:a.root.children.length};},viewMode:()=>({mode:this.mode,view:this.frontView?'second':this.thirdPerson?'third':'first',flying:this.flying,ping:this.ping?[this.ping.x,this.ping.z]:null}),ping:(x:number,z:number)=>this.togglePing(x,z),teleportTo:(x:number,z:number)=>this.teleportTo(x,z),view:()=>({pos:this.equipment.root.position.toArray(),rot:[this.equipment.root.rotation.x,this.equipment.root.rotation.y,this.equipment.root.rotation.z],scale:this.equipment.model.scale.x,fov:this.camera.fov,aim:this.aim,weapon:this.weapon,cam:[this.camera.position.x,this.camera.position.y,this.camera.position.z],ids:this.equipment.model.children.map(c=>c.type+':'+c.children.length)}),weapon:(id:WeaponId)=>this.switchWeapon(id),aim:(v:boolean)=>{this.aim=v;},fire:()=>{this.shoot();},interact:()=>this.interact(),resume:()=>this.resume(),jump:(n:number)=>{this.stage=Math.max(0,Math.min(OBJECTIVES.length-1,n));this.holdTime=0;this.waveCount=0;this.waveTimer=0;for(const d of this.drones){d.dead=0;d.health=100;d.fire=0;d.aimBlend=0;d.speed=0;d.rig.root.rotation.x=0;d.mesh.position.copy(d.home);d.mesh.visible=d.ally||d.stage===this.stage;}if(OBJECTIVES[this.stage].kind==='extract')this.spawnHeli();},clear:()=>{for(const d of this.drones)if(!d.ally&&d.stage===this.stage){d.health=0;d.mesh.visible=false;}},state:()=>( {viewYaw:this.camera.rotation.y,requestedYaw:this.yaw,active:this.active,paused:this.paused,mode:this.mode,cls:this.cls,armor:this.armor,driving:this.driving,holdTime:this.holdTime,vehicleVisible:this.vehicle.visible,heli:!!this.heli,elapsed:this.elapsed,health:this.health,weather:this.weather,stage:this.stage,remaining:this.remaining(),weaponVisible:this.equipment.root.visible,visibleUnits:this.drones.filter(d=>d.mesh.visible).length,visibleLoot:this.loot.filter(l=>l.mesh.visible).length,collected:[...this.collected],ammo:{...this.ammo},weapon:this.weapon,kills:this.kills,position:{...this.player.translation()},draws:this.renderer.info.render.calls,triangles:this.renderer.info.render.triangles,fps:this.fps,finished:this.finished}),teleport:(x:number,z:number,y=1)=>{this.previousPosition.set(x,y,z);this.accumulator=0;this.player.setTranslation({x,y,z},true);this.player.setNextKinematicTranslation({x,y,z});this.camera.position.set(x,y+.72,z);this.speed.set(0,0,0);this.vy=0;},look:(yaw:number,pitch=0)=>{this.yaw=yaw;this.pitch=pitch;this.camera.rotation.set(pitch,yaw,0);},setTime:(seconds:number)=>{this.elapsed=seconds;},damage:(amount:number)=>{this.health-=amount;},aimAtDrone:(i=0)=>{const d=this.drones[i];const p=d.mesh.position.clone().add(new THREE.Vector3(0,1.57,8));this.previousPosition.set(p.x,.85,p.z);this.player.setTranslation({x:p.x,y:.85,z:p.z},true);this.player.setNextKinematicTranslation({x:p.x,y:.85,z:p.z});this.camera.position.copy(p);this.yaw=0;this.pitch=0;this.camera.rotation.set(0,0,0);},impulseTarget:()=>{const t=this.campus.bodies[0];const p=t.body.translation();this.player.setTranslation({x:p.x,y:.9,z:p.z+5},true);this.camera.position.set(p.x,1.62,p.z+5);this.yaw=0;this.pitch=-.16;this.camera.rotation.set(this.pitch,0,0);return {...p};},cratePosition:()=>({...this.campus.bodies[0].body.translation()}),menuCamera:()=>({x:+this.camera.position.x.toFixed(3),y:+this.camera.position.y.toFixed(3),z:+this.camera.position.z.toFixed(3),roll:+this.camera.rotation.z.toFixed(4),fov:+this.camera.fov.toFixed(1)}),clearDrones:()=>this.drones.filter(d=>!d.ally&&d.stage===this.stage).forEach(d=>{d.health=0;d.mesh.visible=false;}),probeBuried:(x:number,z:number)=>this.buried(new THREE.Vector3(x,0,z)),dropTest:(x:number,z:number)=>{const ray=new RAPIER.Ray({x,y:40,z},{x:0,y:-1,z:0});const hit=this.physics.castRay(ray,80,true);return hit?+(40-hit.timeOfImpact).toFixed(2):null;},probeSpot:(x:number,z:number)=>this.freeSpot(x,z).toArray().map(n=>+n.toFixed(2)),render:()=>this.renderer.render(this.scene,this.camera),
 handling:()=>({gait:this.motion.gait,speed:this.speed.length(),stepWeight:this.motion.stepWeight,grounded:this.grounded,vy:this.vy,lean:this.lean,ads:this.equipment.adsBlend,aimActive:this.aimActive,scopeZoom:this.scopeZoom,obstruction:this.equipment.obstruction,muzzle:this.equipment.muzzleWorld.toArray()}),equipment:this.equipment,
 probe:(z0:number,z1:number,x0=-400,x1=400)=>{const box=new THREE.Box3();const out:{name:string;min:number[];max:number[]}[]=[];this.scene.traverse((o:unknown)=>{const m=o as THREE.Object3D&{isMesh?:boolean};if(!m.isMesh)return;box.setFromObject(m);if(box.isEmpty()||box.max.y<1)return;if(box.min.z>z1||box.max.z<z0||box.min.x<x0||box.max.x>x1)return;out.push({name:m.name||m.type,min:box.min.toArray().map(v=>+v.toFixed(1)),max:box.max.toArray().map(v=>+v.toFixed(1))});});return out.slice(0,50);}};}
 }
