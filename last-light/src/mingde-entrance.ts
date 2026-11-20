@@ -66,10 +66,32 @@ export function buildMingdeSouth(c:Campus){
  for(let x=-HALF_WIDTH;x<=HALF_WIDTH;x+=1.62)s.batch(x,6.95,.9,.012,2.9,.012,c.mat('#69737a'));
  s.batch(0,6.95,.9,HALF_WIDTH*2,.012,.012,c.mat('#69737a'));
  for(let x=-HALF_WIDTH;x<=HALF_WIDTH;x+=8.1)s.batch(x,6.95,.905,.05,2.95,.02,c.mat('#4e5b5f'));
- // Brass lettering sits on the east end of the band, not over the doors.
- const nameX=14;
- metalLettering(c,'明 德 楼',nameX,7.62,-129.02,13.2,1.1,'mingde-south-gold-name');
- metalLettering(c,'MING   DE   BUILDING',nameX,6.72,-129.04,12.4,.5,'mingde-south-english-name');
+ // Brass lettering: west of the entrance, on the wall right under the roof eave.
+ // 坐标都是量出来的，不是估的：
+ // 房檐 = curtain() 的顶部压顶（architecture.ts:109 `s.batch(0,height-.28,.27,width,.65,.8,white)`；
+ //   明德楼 A 楼体 h=25.4、南幕墙 site 在 z=-130）→ 高 y 24.795–25.445，南面挑出到世界 z=-129.33，
+ //   比幕墙基准面 z=-130 挑出 0.67 m，比竖鳍外表面 -129.27 还多 0.06 m。
+ // 檐下那面墙 = 竖鳍幕墙（architecture.ts:107：竖鳍 local z .07–.73 → 世界 -129.93..-129.27，
+ //   宽 0.12、间距 0.95、深 0.66）。字面取 z=-128.85，即鳍外表面以南 0.42 m：
+ //   字面落在鳍面以南，几何上不会被竖鳍挡住（探针实测：同位置同尺寸纯色板渲染无遮挡）；
+ //   从广场远看之所以碎成竖条，是贴图 mipmap 把细横笔画平均到 alphaTest 阈值以下被裁掉，下方统一修正。
+ // 汉字：y 中心 23.72（h 1.55，字顶 24.495，离檐口底 24.795 留 0.30），x 中心由 14 西移到 6.2（西移 7.8 m；
+ //   w 17 → -2.3..14.7，落在 x=-3 与 x=22 两条 25 m 间距竖白带之间那段面板里，不跨带、不出墙面）。
+ // 英文行跟着落到 y 22.42（h .58，顶 22.71，离汉字底 22.945 留 0.235）。
+ const nameX=6.2,nameY=23.72,nameZ=-128.85;
+ metalLettering(c,'明 德 楼',nameX,nameY,nameZ,17,1.55,'mingde-south-gold-name');
+ metalLettering(c,'MING   DE   BUILDING',nameX,22.42,nameZ+.02,15.6,.58,'mingde-south-english-name');
+ // 字牌贴图是 1024x256、字高 190 px；从广场看（30-100 m）整块字牌只有几十像素高，mipmap 会把
+ // 「德」「楼」的细横笔画平均到 50% 透明度以下，alphaTest=.5 再把它裁掉，远看就碎成一排竖条。
+ // 这里对这两块金字牌关掉 mipmap、alphaTest 放到 .12，三个字在广场视距下保持完整连续。
+ for(const letteringName of ['mingde-south-gold-name','mingde-south-english-name']){
+  const lettering=c.scene.getObjectByName(letteringName) as THREE.Mesh<THREE.BufferGeometry,THREE.MeshStandardMaterial>|undefined;
+  const map=lettering?.material?.map;
+  if(map){
+   map.generateMipmaps=false;map.minFilter=THREE.LinearFilter;map.anisotropy=8;map.needsUpdate=true;
+  }
+  if(lettering?.material){lettering.material.alphaTest=.12;lettering.material.needsUpdate=true;}
+ }
  // Stainless handrails: four bars on both cheek walls of the flights.
  const bar=(x1:number,z1:number,x2:number,z2:number,y1:number,y2:number)=>{
   const n=Math.max(2,Math.round(Math.hypot(x2-x1,z2-z1)/1.5));

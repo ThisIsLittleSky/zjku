@@ -1,0 +1,12 @@
+{
+  "name": "wooden_crate_02",
+  "author": "Poly Haven",
+  "url": "https://raw.githubusercontent.com/cktang88/3d-fps/main/public/assets/models/props/wooden_crate_02/wooden_crate_02.glb",
+  "license": {
+    "label": "CC0 1.0",
+    "fullName": "Creative Commons Zero v1.0 Universal",
+    "uri": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "requirements": "No conditions."
+  },
+  "description": "木箱（物资摆放）。经 3d-fps / poly.pizza 分发；几何未修改，运行时归一尺寸。"
+}

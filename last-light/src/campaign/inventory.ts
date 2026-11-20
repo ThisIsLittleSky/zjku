@@ -28,14 +28,23 @@ export const ITEMS:Record<ItemId, ItemDef>={
  'ammo-rocket':{id:'ammo-rocket',name:'火箭弹 1 发',kind:'ammo',slot:false,droppable:false,ammo:{id:'m72',n:1}},
 };
 
-export interface InventorySave {slots:(ItemId|null)[];}
+export interface InventorySave {slots:(ItemId|null)[];counts?:number[];}
+
+/** 能叠的：急救包与所有回血食物。其它东西一格一个。 */
+export function stackable(id:ItemId){
+ const kind=ITEMS[id].kind;
+ return kind==='heal'||kind==='food';
+}
 
 /** 纯逻辑：不碰 DOM、不碰 Three.js，方便单测。 */
 export class Inventory {
  private slots:(ItemId|null)[]=Array(SLOTS).fill(null);
+ private counts:number[]=Array(SLOTS).fill(0);
 
  get items(){return this.slots.slice();}
  at(index:number){return this.slots[index]??null;}
+ /** 这一格叠了几个（空格返回 0）。 */
+ countAt(index:number){return this.slots[index]?this.counts[index]:0;}
  filled(){return this.slots.filter(Boolean).length;}
  free(){return this.slots.findIndex(s=>s===null);}
  isFull(){return this.free()===-1;}
@@ -46,10 +55,16 @@ export class Inventory {
  /** 返回落到的格子号，满则 -1；弹药类不占格，返回 -2 由调用方直接进备弹。 */
  add(id:ItemId):number{
   if(ITEMS[id].kind==='ammo')return -2;
-  if(this.has(id)&&id!=='medkit'&&ITEMS[id].kind!=='food')return this.indexOf(id);
+  const existing=this.indexOf(id);
+  if(existing>=0&&stackable(id)){
+   this.counts[existing]++;
+   return existing;
+  }
+  if(existing>=0)return existing;
   const free=this.free();
   if(free<0)return -1;
   this.slots[free]=id;
+  this.counts[free]=1;
   return free;
  }
  removeAt(index:number){
@@ -58,28 +73,35 @@ export class Inventory {
   if(!id)return null;
   if(!ITEMS[id].droppable)return null;
   this.slots[index]=null;
+  this.counts[index]=0;
   return id;
  }
+ /** 用掉一格里的一个：叠着的只减数量，用完才清格。 */
  consume(index:number){
   if(index<0||index>=SLOTS)return null;
   const id=this.slots[index];
   if(!id)return null;
   const def=ITEMS[id];
   if(def.kind!=='heal'&&def.kind!=='food')return null;
-  this.slots[index]=null;
+  this.counts[index]=Math.max(0,this.counts[index]-1);
+  if(this.counts[index]===0)this.slots[index]=null;
   return id;
  }
- clear(){this.slots=Array(SLOTS).fill(null);}
- toJSON():InventorySave{return {slots:this.slots.slice()};}
+ clear(){this.slots=Array(SLOTS).fill(null);this.counts=Array(SLOTS).fill(0);}
+ toJSON():InventorySave{return {slots:this.slots.slice(),counts:this.counts.slice()};}
  load(data:InventorySave|undefined){
   this.clear();
   const list=data?.slots;
   if(!Array.isArray(list))return;
   for(let i=0;i<SLOTS;i++){
    const id=list[i];
-   if(typeof id==='string'&&Object.hasOwn(ITEMS,id))this.slots[i]=id as ItemId;
+   if(typeof id==='string'&&Object.hasOwn(ITEMS,id)){
+    this.slots[i]=id as ItemId;
+    const n=data?.counts?.[i];
+    this.counts[i]=typeof n==='number'&&n>0?Math.round(n):1;
+   }
   }
  }
  /** 开局：只有录取通知书。 */
- reset(){this.clear();this.slots[SLOTS-1]='letter';}
+ reset(){this.clear();this.slots[SLOTS-1]='letter';this.counts[SLOTS-1]=1;}
 }

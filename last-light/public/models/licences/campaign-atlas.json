@@ -1,0 +1,200 @@
+{
+  "name": "Campaign prop / NPC / arms atlas",
+  "note": "逐件许可见同目录 c_*.json；本文件只是汇总索引。",
+  "assets": [
+    {
+      "file": "c_coin.glb",
+      "author": "Quaternius",
+      "license": "CC0 1.0",
+      "source": "https://static.poly.pizza/c4492ad6-e885-486d-b595-22d66dbe95ee.glb"
+    },
+    {
+      "file": "c_medkit.glb",
+      "author": "Poly by Google",
+      "license": "CC0 1.0",
+      "source": "https://static.poly.pizza/ac2e0be3-3279-48be-ac2b-d50077b44eab.glb"
+    },
+    {
+      "file": "c_burger.glb",
+      "author": "jeremy",
+      "license": "CC BY 4.0",
+      "source": "https://static.poly.pizza/2596c72b-2136-4463-989e-dec5f08267fe.glb"
+    },
+    {
+      "file": "c_fries.glb",
+      "author": "Poly by Google",
+      "license": "CC BY 4.0",
+      "source": "https://static.poly.pizza/564d4f99-b5c7-4862-8cf0-39a32d5bdb88.glb"
+    },
+    {
+      "file": "c_chicken.glb",
+      "author": "hat_my_guy",
+      "license": "CC0 1.0",
+      "source": "https://static.poly.pizza/d4aab5cf-b102-4cf8-8f69-931a5e3819da.glb"
+    },
+    {
+      "file": "c_car_key.glb",
+      "author": "iPoly3D",
+      "license": "CC0 1.0",
+      "source": "https://static.poly.pizza/e310256c-8f3b-4443-a94a-129662bf3285.glb"
+    },
+    {
+      "file": "c_ammo_can.glb",
+      "author": "Poly by Google",
+      "license": "CC0 1.0",
+      "source": "https://static.poly.pizza/d7ce4f77-ddad-4056-bb3e-5712dfcecc8f.glb"
+    },
+    {
+      "file": "c_bandage.glb",
+      "author": "Poly by Google",
+      "license": "CC BY 4.0",
+      "source": "https://static.poly.pizza/25f579a9-050b-4817-803b-28b021275e01.glb"
+    },
+    {
+      "file": "c_rope.glb",
+      "author": "Poly by Google",
+      "license": "CC BY 4.0",
+      "source": "https://static.poly.pizza/79c58249-2b9e-41ca-89f5-b7ff4e7a58c5.glb"
+    },
+    {
+      "file": "c_ammo_box.glb",
+      "author": "Poly Haven",
+      "license": "CC0 1.0",
+      "source": "https://raw.githubusercontent.com/cktang88/3d-fps/main/public/assets/models/props/ammo_box/ammo_box.glb"
+    },
+    {
+      "file": "c_crate_military.glb",
+      "author": "Poly Haven",
+      "license": "CC0 1.0",
+      "source": "https://raw.githubusercontent.com/cktang88/3d-fps/main/public/assets/models/props/old_military_crate/old_military_crate.glb"
+    },
+    {
+      "file": "c_crate_wood.glb",
+      "author": "Poly Haven",
+      "license": "CC0 1.0",
+      "source": "https://raw.githubusercontent.com/cktang88/3d-fps/main/public/assets/models/props/wooden_crate_02/wooden_crate_02.glb"
+    },
+    {
+      "file": "c_npc_teacher_male.glb",
+      "author": "Quaternius",
+      "license": "CC0 1.0",
+      "source": "https://quaternius.com/packs/animatedmen.html"
+    },
+    {
+      "file": "c_npc_student_male.glb",
+      "author": "Quaternius",
+      "license": "CC0 1.0",
+      "source": "https://quaternius.com/packs/animatedmen.html"
+    },
+    {
+      "file": "c_npc_teacher_female.glb",
+      "author": "Quaternius",
+      "license": "CC0 1.0",
+      "source": "https://static.poly.pizza/cf08b740-dd48-443e-9fde-6d3d54abf119.glb"
+    },
+    {
+      "file": "c_npc_student_female.glb",
+      "author": "Quaternius",
+      "license": "CC0 1.0",
+      "source": "https://static.poly.pizza/51d5abdd-bb87-4b8d-9967-21738ffb8437.glb"
+    },
+    {
+      "file": "c_npc_teacher_female_hi.glb",
+      "author": "renderpeople",
+      "license": "CC BY 4.0",
+      "source": "https://sketchfab.com/3d-models/sophia-animated-003-animated-3d-woman-dc448c3be0e74f96a55fb475a13433cf"
+    },
+    {
+      "file": "c_npc_student_male_hi.glb",
+      "author": "renderpeople",
+      "license": "CC BY 4.0",
+      "source": "https://sketchfab.com/3d-models/nathan-animated-003-walking-3d-man-143a2b1ea5eb4385ae90a73657aca3bc"
+    },
+    {
+      "file": "c_arms_rifle.glb",
+      "author": "DJMaesen",
+      "license": "CC BY 4.0",
+      "source": "https://raw.githubusercontent.com/cktang88/3d-fps/main/public/assets/models/weapons/smg45_rifle_arms.glb"
+    },
+    {
+      "file": "c_arms_pistol.glb",
+      "author": "DJMaesen",
+      "license": "CC BY 4.0",
+      "source": "https://raw.githubusercontent.com/cktang88/3d-fps/main/public/assets/models/weapons/smg45_pistol_service_arms.glb"
+    },
+    {
+      "file": "c_arms_reload.glb",
+      "author": "DJMaesen（手臂）/ 骨架动画来源待核",
+      "license": "CC BY 4.0",
+      "source": "https://raw.githubusercontent.com/cktang88/3d-fps/main/public/assets/models/weapons/animated_reload_arms.glb"
+    },
+    {
+      "file": "c_fp_fists.glb",
+      "author": "见来源页",
+      "license": "CC BY 4.0",
+      "source": "https://sketchfab.com/3d-models/none-c7e8f959c4094be991b02213d4e66c20"
+    },
+    {
+      "file": "c_knife_rigged.glb",
+      "author": "见来源页",
+      "license": "CC BY 4.0",
+      "source": "https://sketchfab.com/3d-models/none-9614510a2fdf4a89946e720616004985"
+    }
+  ],
+  "textures": [
+    {
+      "file": "tiles139/color.webp",
+      "author": "ambientCG",
+      "license": "CC0 1.0",
+      "source": "https://ambientcg.com/view?id=Tiles139"
+    },
+    {
+      "file": "tiles139/normal.webp",
+      "author": "ambientCG",
+      "license": "CC0 1.0",
+      "source": "https://ambientcg.com/view?id=Tiles139"
+    },
+    {
+      "file": "tiles139/rough.webp",
+      "author": "ambientCG",
+      "license": "CC0 1.0",
+      "source": "https://ambientcg.com/view?id=Tiles139"
+    },
+    {
+      "file": "tiles141/color.webp",
+      "author": "ambientCG",
+      "license": "CC0 1.0",
+      "source": "https://ambientcg.com/view?id=Tiles141"
+    },
+    {
+      "file": "tiles141/normal.webp",
+      "author": "ambientCG",
+      "license": "CC0 1.0",
+      "source": "https://ambientcg.com/view?id=Tiles141"
+    },
+    {
+      "file": "tiles141/rough.webp",
+      "author": "ambientCG",
+      "license": "CC0 1.0",
+      "source": "https://ambientcg.com/view?id=Tiles141"
+    },
+    {
+      "file": "paving138/color.webp",
+      "author": "ambientCG",
+      "license": "CC0 1.0",
+      "source": "https://ambientcg.com/view?id=PavingStones138"
+    },
+    {
+      "file": "paving138/normal.webp",
+      "author": "ambientCG",
+      "license": "CC0 1.0",
+      "source": "https://ambientcg.com/view?id=PavingStones138"
+    },
+    {
+      "file": "paving138/rough.webp",
+      "author": "ambientCG",
+      "license": "CC0 1.0",
+      "source": "https://ambientcg.com/view?id=PavingStones138"
+    }
+  ]
+}

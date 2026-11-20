@@ -1,0 +1,12 @@
+{
+  "name": "Bandage",
+  "author": "Poly by Google",
+  "url": "https://static.poly.pizza/25f579a9-050b-4817-803b-28b021275e01.glb",
+  "license": {
+    "label": "CC Attribution",
+    "fullName": "Creative Commons Attribution 4.0",
+    "uri": "https://creativecommons.org/licenses/by/4.0/",
+    "requirements": "Author must be credited. Commercial use allowed."
+  },
+  "description": "绷带。经 3d-fps / poly.pizza 分发；几何未修改，运行时归一尺寸。"
+}

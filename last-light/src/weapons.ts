@@ -5,6 +5,7 @@ import {surface} from './surface.ts';
 import {importedWeapon} from './asset-weapons';
 import {collectionWeapon} from './collection-weapons';
 import {letterTexture,paperEnvTexture,glareTexture} from './letter.ts';
+import {attachHand} from './fp-hand.ts';
 
 /**
  * Procedural weapon approximations in metres, with articulated moving parts,
@@ -30,6 +31,8 @@ export interface WeaponModel {
   hands: THREE.Group[];
   firstPersonParts?: THREE.Object3D[];
   animate?: (reload: number, drop: number, cycle: number) => void;
+  /** 每帧推进的额外动画（外部模型自带动画片段时用） */
+  tick?: (dt: number) => void;
 }
 
 const cache = new Map<string, THREE.Material>();
@@ -81,33 +84,52 @@ function tube(parent: THREE.Object3D, r: number, len: number, m: THREE.Material,
   return mesh;
 }
 
-function hand(parent: THREE.Object3D, side: number, grip: THREE.Vector3, wrap: number, reach: THREE.Vector3) {
-  const assembly = new THREE.Group();
-  assembly.name = side < 0 ? 'hand-right' : 'hand-left';
-  parent.add(assembly);
-  parent = assembly;
-  // Palm + four curled fingers + thumb: enough to read as a hand at 30 cm.
-  const glove = GUN_GLOVE();
-  const palm = part(parent, .075, .095, .10, glove, grip.x, grip.y, grip.z, .028);
-  palm.rotation.set(-.25, 0, side * .12);
-  for (let i = 0; i < 4; i++) {
-    const finger = part(parent, .085, .026, .036, glove, grip.x - side * .002, grip.y + .028 - i * .028, grip.z - .045, .012);
-    finger.rotation.set(.55 + wrap * .5, 0, 0);
-  }
-  const thumb = part(parent, .028, .07, .034, glove, grip.x + side * .042, grip.y + .012, grip.z - .01, .012);
-  thumb.rotation.set(.9, 0, side * .35);
-  const forearm = part(parent, .085, .09, reach.z, GUN_SLEEVE(), grip.x + side * .012, grip.y - .075, grip.z + reach.z / 2 + .04, .03);
-  forearm.rotation.set(reach.x, 0, side * .05);
-  return assembly;
+/** 手可能挂在武器的根上，也可能挂在姿态组里，统一递归找一遍。 */
+function collectHands(root: THREE.Object3D): THREE.Group[] {
+  const out: THREE.Group[] = [];
+  root.traverse(o => { if (o.name === 'hand-right' || o.name === 'hand-left') out.push(o as THREE.Group); });
+  return out;
 }
 
+function hand(parent: THREE.Object3D, side: number, grip: THREE.Vector3, wrap: number, reach: THREE.Vector3, gripRadius = 0.016, bare = false, orient?: {yaw?: number; roll?: number}) {
+  return attachHand(parent, {
+    side,
+    curl: 0.52 + wrap * 0.36,
+    gripRadius,
+    bare,
+    yaw: orient?.yaw,
+    roll: orient?.roll,
+  }, grip, reach);
+}
+
+/** 握在竖直握把上（手枪握把、刀柄竖起的分支）：本地 X 转成 +Y。 */
+const GRIP_VERTICAL = {yaw: 0, roll: -Math.PI / 2};
+/** 握在沿枪管方向的握把上（刀柄、枪托、拖把杆）：本地 X 转成 ±Z，拇指压向前。 */
+const GRIP_ALONG = {yaw: -Math.PI / 2, roll: 0.26};
+/** 双手握长物的护木/前托：镜像的沿轴握把。 */
+const GRIP_ALONG_LEFT = {yaw: Math.PI / 2, roll: -0.26};
+/** 左手包住同一根竖直握把（手枪双持）：本地 X 转成 +Y。 */
+const GRIP_VERTICAL_LEFT = {yaw: 0, roll: Math.PI / 2};
+
 export function buildWeapon(id: WeaponId): WeaponModel {
+  if (id === 'fists') {
+    // 空手：第一人称摆出双拳护头，拳心相对。
+    const empty = new THREE.Group();
+    const rear = new THREE.Group(); empty.add(rear);
+    hand(empty, -1, new THREE.Vector3(.085, -.055, -.30), 1.15, new THREE.Vector3(-.30, -.34, .30), .028, true);
+    hand(empty, 1, new THREE.Vector3(-.075, -.080, -.26), 1.15, new THREE.Vector3(.30, -.34, .30), .028, true);
+    empty.traverse(o => { o.frustumCulled = false; });
+    return {root:empty,muzzle:new THREE.Object3D(),rear,mag:null,bolt:null,slide:null,ejection:new THREE.Object3D(),sightY:.05,sightZ:-.2,reach:.3,shell:new THREE.Vector3(),hands:collectHands(empty)};
+  }
   const selected=collectionWeapon(id);
   if(selected){
     const grips=selected.root.userData.grips;
-    hand(selected.root,-1,new THREE.Vector3().fromArray(grips.R),1,new THREE.Vector3(-.22,0,.40));
-    if(id==='thompson'||id==='m72'||id==='katana')hand(selected.root,1,new THREE.Vector3().fromArray(grips.L),.8,new THREE.Vector3(-.27,0,.45));
-    selected.hands=selected.root.children.filter(o=>o.name.startsWith('hand-')) as THREE.Group[];
+    const bare=id==='katana'||id==='butterfly';
+    const hold=bare?GRIP_ALONG:GRIP_VERTICAL;
+    hand(selected.root,-1,new THREE.Vector3().fromArray(grips.R),1,new THREE.Vector3(-.22,0,.40),.015,bare,hold);
+    if(id==='thompson'||id==='m72')hand(selected.root,1,new THREE.Vector3().fromArray(grips.L),.8,new THREE.Vector3(-.27,0,.45),.015,bare,GRIP_VERTICAL_LEFT);
+    else if(id==='katana')hand(selected.root,1,new THREE.Vector3().fromArray(grips.L),.8,new THREE.Vector3(-.27,0,.45),.015,bare,GRIP_ALONG_LEFT);
+    selected.hands=collectHands(selected.root);
     return selected;
   }
   if(['butterfly','katana','thompson','m72'].includes(id))throw new Error(`Weapon asset not loaded: ${id}`);
@@ -125,6 +147,7 @@ export function buildWeapon(id: WeaponId): WeaponModel {
   let sightY = .05;
   let sightZ = -.2;
   let reach = .4;
+  let tick: ((dt: number) => void) | undefined;
 
   if (id === 'ak') {
     // ---- AKM: stamped receiver, wooden furniture, 30-round curved mag.
@@ -177,8 +200,8 @@ export function buildWeapon(id: WeaponId): WeaponModel {
     magMesh.rotation.y = Math.PI / 2;
     part(mag, .042, .014, .042, GUN_METAL(), 0, -.19, 0, .006);
     root.add(mag);
-    hand(root, -1, new THREE.Vector3(0, -.105, .03), 1, new THREE.Vector3(-.18, 0, .42));
-    hand(root, 1, new THREE.Vector3(.028, .012, -.30), .4, new THREE.Vector3(-.34, 0, .40));
+    hand(root, -1, new THREE.Vector3(0, -.105, .03), 1, new THREE.Vector3(-.18, 0, .42), .014, false, GRIP_VERTICAL);
+    hand(root, 1, new THREE.Vector3(.028, .012, -.30), .4, new THREE.Vector3(-.34, 0, .40), .018, false, GRIP_ALONG_LEFT);
     muzzle.position.set(0, .012, -.675);
     ejection.position.set(.034, .03, -.10);
     sightY = .084;
@@ -224,8 +247,8 @@ export function buildWeapon(id: WeaponId): WeaponModel {
       const leg = part(root, .008, .12, .008, GUN_METAL(), s * .022, -.045, -.36, .003);
       leg.rotation.z = s * .42;
     }
-    hand(root, -1, new THREE.Vector3(0, -.10, .01), 1, new THREE.Vector3(-.16, 0, .44));
-    hand(root, 1, new THREE.Vector3(.022, -.02, -.24), .5, new THREE.Vector3(-.30, 0, .40));
+    hand(root, -1, new THREE.Vector3(0, -.10, .01), 1, new THREE.Vector3(-.16, 0, .44), .014, false, GRIP_VERTICAL);
+    hand(root, 1, new THREE.Vector3(.022, -.02, -.24), .5, new THREE.Vector3(-.30, 0, .40), .018, false, GRIP_ALONG_LEFT);
     muzzle.position.set(0, .012, -.77);
     ejection.position.set(.03, .04, .02);
     sightY = .092;
@@ -251,32 +274,73 @@ export function buildWeapon(id: WeaponId): WeaponModel {
     mag = new THREE.Group();
     part(mag, .034, .09, .048, GUN_DARK(), 0, -.085, .035, .01);
     root.add(mag);
-    hand(root, -1, new THREE.Vector3(0, -.10, .05), 1, new THREE.Vector3(-.22, 0, .40));
-    hand(root, 1, new THREE.Vector3(-.03, -.09, .05), .8, new THREE.Vector3(-.20, 0, .40));
+    hand(root, -1, new THREE.Vector3(0, -.10, .05), 1, new THREE.Vector3(-.22, 0, .40), .015, false, GRIP_VERTICAL);
+    hand(root, 1, new THREE.Vector3(-.03, -.09, .05), .8, new THREE.Vector3(-.20, 0, .40), .015, false, GRIP_VERTICAL_LEFT);
     muzzle.position.set(0, .012, -.27);
     ejection.position.set(.028, .03, -.02);
     sightY = .058;
     sightZ = -.18;
     reach = .40;
   } else if (id === 'knife') {
-    part(root, .026, .042, .12, GUN_DARK(), 0, 0, .03, .01); // grip
-    for (let i = 0; i < 4; i++) part(root, .028, .044, .008, GUN_METAL(), 0, 0, -.01 + i * .026, .003);
-    part(root, .05, .012, .018, GUN_STEEL(), 0, .006, -.055, .004); // guard
+    // 战术直刀：柄壳 + 四道指槽 + 护手 + 血槽 + 刀背齿 + 带削刃斜面的刀身。
+    // 刀身沿 -Z 展开（刃口在下、刀背在上），全长 0.30 m，和第一人称手部比例对得上。
+    const holder = new THREE.Group();
+    holder.name = 'knife-body';
+    root.add(holder);
+    const gripMat = mat('#26221f', .22, .66);
+    // 柄壳：椭圆截面拉出来的握把，比方块更像缠了胶的刀柄
+    const gripGeo = new THREE.CylinderGeometry(.017, .015, .118, 14, 1, false);
+    gripGeo.rotateX(Math.PI / 2);
+    gripGeo.scale(1, .92, 1);
+    const grip = new THREE.Mesh(gripGeo, gripMat);
+    grip.position.set(0, -.001, .036);
+    holder.add(grip);
+    // 四道指槽：绕柄一圈的细环，握上去有指节落点
+    for (let i = 0; i < 4; i++) {
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(.0155, .0022, 6, 16), GUN_DARK());
+      ring.rotation.y = Math.PI / 2;
+      ring.position.set(0, -.001, -.012 + i * .026);
+      ring.scale.set(1, .92, 1);
+      holder.add(ring);
+    }
+    // 柄尾压块 + 挂绳孔
+    part(holder, .026, .028, .012, GUN_DARK(), 0, -.001, .096, .005);
+    part(holder, .008, .008, .014, GUN_STEEL(), 0, .004, .104, .003);
+    // 护手 / 刀枕
+    part(holder, .040, .016, .012, GUN_DARK(), 0, .002, -.032, .004);
+    part(holder, .030, .024, .014, gripMat, 0, 0, -.044, .009);
+    // 刀身侧轮廓（x = 从刀根到刀尖，y = 刀背/刃口高度），挤出成厚度后再转成沿 -Z
     const blade = new THREE.Shape();
-    blade.moveTo(0, 0);
-    blade.lineTo(.11, .008);
-    blade.quadraticCurveTo(.14, .012, .15, .026);
-    blade.lineTo(.152, .006);
-    blade.lineTo(.11, -.012);
-    blade.lineTo(0, -.014);
+    blade.moveTo(0, .017);
+    blade.lineTo(.088, .017);
+    blade.quadraticCurveTo(.140, .015, .166, .002);
+    blade.lineTo(.168, -.004);
+    blade.quadraticCurveTo(.120, -.017, .072, -.020);
+    blade.lineTo(.020, -.019);
+    blade.quadraticCurveTo(0, -.018, 0, -.014);
     blade.closePath();
-    const bladeGeo = new THREE.ExtrudeGeometry(blade, {depth: .006, bevelEnabled: true, bevelSize: .0018, bevelThickness: .0016, bevelSegments: 1, steps: 1});
-    bladeGeo.rotateY(-Math.PI / 2);
-    bladeGeo.rotateZ(Math.PI / 2);
-    bladeGeo.translate(0, .008, -.065);
-    root.add(new THREE.Mesh(bladeGeo, GUN_STEEL()));
-    hand(root, -1, new THREE.Vector3(0, -.005, .04), 1, new THREE.Vector3(-.25, 0, .40));
-    muzzle.position.set(0, 0, -.22);
+    const bladeGeo = new THREE.ExtrudeGeometry(blade, {depth: .0052, bevelEnabled: true, bevelSize: .0018, bevelThickness: .0012, bevelSegments: 2, steps: 1});
+    bladeGeo.translate(0, 0, -.0026);
+    bladeGeo.rotateY(Math.PI / 2);   // 形状 +X → 世界 -Z：刀尖朝前
+    bladeGeo.translate(0, 0, -.046); // 刀根贴住护手
+    const bladeMesh = new THREE.Mesh(bladeGeo, GUN_STEEL());
+    bladeMesh.name = 'knife-blade';
+    holder.add(bladeMesh);
+    // 血槽：刀身中段压出来的一条深色浅槽
+    part(holder, .0034, .0075, .092, mat('#4a5254', .85, .3), 0, .006, -.104, .0015);
+    // 削刃：刃口一侧拉一条更亮的窄面，侧光下有反光
+    part(holder, .0036, .0022, .150, mat('#c9d2d4', .95, .18), 0, -.0185, -.120, .0008);
+    // 刀背齿
+    for (let i = 0; i < 8; i++) part(holder, .0042, .0038, .005, GUN_STEEL(), 0, .0175, -.058 - i * .008, .001);
+    // 静止姿态：整把刀（含手）在画面右下角斜置，刀尖指向前上方，露出刀身而不是被拳头挡住
+    const pose = new THREE.Group();
+    pose.name = 'melee-swing';
+    pose.position.set(.026, -.036, -.028);
+    pose.rotation.set(.20, .34, .16);
+    pose.add(holder);
+    root.add(pose);
+    hand(pose, -1, new THREE.Vector3(0, -.002, .030), 1, new THREE.Vector3(.17, -.38, .26), .018, true, GRIP_ALONG);
+    muzzle.position.set(0, 0, -.24);
     ejection.position.set(0, 0, 0);
     sightY = .02;
     sightZ = -.1;
@@ -286,7 +350,7 @@ export function buildWeapon(id: WeaponId): WeaponModel {
     part(root, .05, .05, .09, GUN_DARK(), 0, 0, .30, .01);
     part(root, .34, .05, .14, GUN_WOOD(), 0, -.02, -.95, .02);
     for (let i = 0; i < 14; i++) part(root, .024, .16, .07, mat('#c8ccb8', 0, 1), (i - 6.5) * .024, -.09, -.96, .008).rotation.x = -.32;
-    hand(root, -1, new THREE.Vector3(0, -.01, -.05), 1, new THREE.Vector3(-.2, 0, .40));
+    hand(root, -1, new THREE.Vector3(0, -.01, -.05), 1, new THREE.Vector3(-.24, -.08, .42), .028, true, GRIP_ALONG);
     muzzle.position.set(0, 0, -1.0);
     ejection.position.set(0, 0, 0);
     sightY = .02;
@@ -298,7 +362,7 @@ export function buildWeapon(id: WeaponId): WeaponModel {
     const string = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, -.48, -.12), new THREE.Vector3(0, 0, .04), new THREE.Vector3(0, .48, -.12)]), new THREE.LineBasicMaterial({color: '#dcd8c4'}));
     root.add(string);
     part(root, .03, .09, .14, GUN_DARK(), 0, 0, -.02, .01);
-    hand(root, -1, new THREE.Vector3(0, -.02, .02), 1, new THREE.Vector3(-.2, 0, .40));
+    hand(root, -1, new THREE.Vector3(0, -.02, .02), 1, new THREE.Vector3(-.22, -.08, .42), .020, true, GRIP_VERTICAL);
     muzzle.position.set(0, 0, -.42);
     ejection.position.set(0, 0, 0);
     sightY = .02;
@@ -310,7 +374,7 @@ export function buildWeapon(id: WeaponId): WeaponModel {
     board.rotation.z = -.35;
     part(root, .22, .07, .16, GUN_DARK(), -.04, .04, -.06, .012);
     part(root, .22, .07, .16, GUN_DARK(), -.04, .04, -.46, .012);
-    hand(root, -1, new THREE.Vector3(-.04, .06, -.20), 1, new THREE.Vector3(-.2, 0, .40));
+    hand(root, -1, new THREE.Vector3(-.04, .06, -.20), 1, new THREE.Vector3(-.22, -.06, .42), .030, true, GRIP_ALONG);
     muzzle.position.set(0, 0, -.8);
     ejection.position.set(0, 0, 0);
     sightY = .05;
@@ -343,7 +407,7 @@ export function buildWeapon(id: WeaponId): WeaponModel {
       o.receiveShadow = false;
     }
   });
-  return {root, muzzle, mag, rear, bolt, slide, ejection, sightY, sightZ, reach, shell: ejection.position.clone(), hands: root.children.filter(o => o.name.startsWith('hand-')) as THREE.Group[]};
+  return {root, muzzle, mag, rear, bolt, slide, ejection, sightY, sightZ, reach, shell: ejection.position.clone(), hands: collectHands(root), tick};
 }
 
 /**
@@ -354,17 +418,17 @@ function buildLetterModel(): WeaponModel {
  const root=new THREE.Group();
  const rear=new THREE.Group();root.add(rear);
  const W=.340,H=.238;
- // 纸板本体：卡纸偏暖白，略带厚度
+  // 卡纸本体：卡纸偏暖白，略带厚度
  const paper=new THREE.Mesh(new THREE.BoxGeometry(W,H,.007),
   new THREE.MeshPhysicalMaterial({color:'#f3f2ec',roughness:.62,metalness:0,clearcoat:.25,clearcoatRoughness:.5}));
  root.add(paper);
  const face=letterTexture();
- // 正面：覆膜印刷 —— 清漆层带高光，太阳一照就有一道反光
+  // 正面：覆膜印刷 —— 清漆层带高光，太阳一照就有一道反光
  const front=new THREE.Mesh(new THREE.PlaneGeometry(W,H),
   new THREE.MeshPhysicalMaterial({map:face,roughness:.30,metalness:.04,clearcoat:1,clearcoatRoughness:.14,envMap:paperEnvTexture(),envMapIntensity:.9,specularIntensity:1,specularColor:new THREE.Color('#ffffff'),emissive:new THREE.Color('#ffffff'),emissiveMap:face,emissiveIntensity:.10}));
  front.position.z=.0041;
  root.add(front);
- // 覆膜高光：加色叠加的一条柔光带，随拍摄角度固定在纸面上
+  // 硬胶高光：加浅色叠加的一条柔光带，随拍摄角度固定在纸面上
  const glare=new THREE.Mesh(new THREE.PlaneGeometry(W,H),
   new THREE.MeshBasicMaterial({map:glareTexture(),transparent:true,opacity:.40,blending:THREE.AdditiveBlending,depthWrite:false}));
  glare.position.z=.0052;
@@ -373,13 +437,13 @@ function buildLetterModel(): WeaponModel {
   new THREE.MeshStandardMaterial({color:'#eceadf',roughness:.88,metalness:0}));
  back.position.z=-.0041;back.rotation.y=Math.PI;
  root.add(back);
- // 右手单手持纸：拇指压在下缘偏右，四指在后面
+  // 右手单手持纸：拇指压在下缘偏右，四指在后面
  hand(root,1,new THREE.Vector3(.188,-.158,.012),.2,new THREE.Vector3(.03,.02,.17));
  for(const o of root.children)if(o.name.startsWith('hand-')){
   o.rotation.x=-.42;o.rotation.z=-.18;o.scale.setScalar(.78);
  }
  const muzzle=new THREE.Object3D();muzzle.position.set(0,0,-.2);root.add(muzzle);
- return {root,muzzle,mag:null,rear,bolt:null,slide:null,ejection:new THREE.Object3D(),sightY:.05,sightZ:-.2,reach:.34,shell:new THREE.Vector3(),hands:root.children.filter(o=>o.name.startsWith('hand-')) as THREE.Group[]};
+ return {root,muzzle,mag:null,rear,bolt:null,slide:null,ejection:new THREE.Object3D(),sightY:.05,sightZ:-.2,reach:.34,shell:new THREE.Vector3(),hands:collectHands(root)};
 }
 
 /** Shared silhouettes and materials in first and third person. */

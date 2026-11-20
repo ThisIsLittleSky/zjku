@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import RAPIER from '@dimforge/rapier3d-compat';
 import type {Campus} from './world.ts';
 import {buildGrassTufts} from './grass.ts';
 import {buildTrees, type TreeSpot} from './trees.ts';
@@ -123,13 +124,15 @@ export function buildGardenPark(c:Campus,cx:number,cz:number,w:number,d:number){
  c.lawns.push(gardenLawn);
  buildGrassTufts(c,[gardenLawn],.4,.23);
  // Two crossing walks 5m wide plus a ring around the plaza.
- c.box(cx,.19,cz,5.2,.1,d-10,pave,false,false).name='west-garden-walk-ns';
- c.box(cx,.19,cz,w-10,.1,5.2,pave,false,false).name='west-garden-walk-ew';
+ // 步道顶面抬到 .26（草坪顶面 .24），错开 2cm 消除共面闪烁。
+ c.box(cx,.21,cz,5.2,.1,d-10,pave,false,false).name='west-garden-walk-ns';
+ c.box(cx,.21,cz,w-10,.1,5.2,pave,false,false).name='west-garden-walk-ew';
  for(const [dx,dz,ww,dd] of [[0,0,w-10,5.6],[0,0,5.6,d-10]])c.batch(cx+dx,.245,cz+dz,ww,.06,dd,curb);
  const plaza=new THREE.Mesh(new THREE.CylinderGeometry(9.1,9.1,.22,48),pave);
  plaza.position.set(cx,.24,cz);plaza.receiveShadow=true;c.scene.add(plaza);plaza.name='west-garden-plaza';
+ // 石缘顶面 .33，比圆盘顶面（.35）低 2cm：两者原来都停在 .35 上，整块圆盘都在抖（z-fighting）。
  const ring=new THREE.Mesh(new THREE.CylinderGeometry(9.7,9.7,.3,48),c.mat('#b3b0a2'));
- ring.position.set(cx,.2,cz);ring.receiveShadow=true;c.scene.add(ring);
+ ring.position.set(cx,.18,cz);ring.receiveShadow=true;c.scene.add(ring);ring.name='west-garden-plaza-kerb';
  // Low clipped hedges clip the four lawn quadrants into rooms.
  const hedge=c.mat('#4f6b3f');
  for(const sx of [-1,1])for(const sz of [-1,1]){
@@ -296,6 +299,9 @@ export function buildTestField(c:Campus,cx:number,cz:number,w:number,d:number){
  }
  // Wire fence: posts every 3.4m, two strands, plus a gate gap on the south side.
  const post=c.mat('#6a6252'),wire=c.mat('#8d8878');
+ // 围挡的静态碰撞：整条直线只建一个薄长方体（沿栏杆走向、厚 0.18m、地面以上 1.45m
+ // 与柱顶齐平，再往下埋 0.2m 免得从底部钻过）；有门的一侧按门洞切成两段，全场共 5 个 collider。
+ const FENCE_TOP=1.45,FENCE_SINK=.2,FENCE_THICK=.18;
  const fenceLine=(x1:number,z1:number,x2:number,z2:number,skip:boolean)=>{
   const len=Math.hypot(x2-x1,z2-z1),n=Math.max(1,Math.round(len/3.4));
   for(let i=0;i<=n;i++){
@@ -303,6 +309,23 @@ export function buildTestField(c:Campus,cx:number,cz:number,w:number,d:number){
    c.box(x1+(x2-x1)*t,.72,z1+(z2-z1)*t,.13,1.45,.13,post,false,false);
   }
   for(const y of [.62,1.18])c.box((x1+x2)/2,y,(z1+z2)/2,Math.abs(x2-x1)||.06,.06,Math.abs(z2-z1)||.06,wire,false,false);
+  // 碰撞体与柱位用同一条 t 序列取连续段，门洞处自然断开。
+  const posts=[...Array(n+1).keys()].map(i=>i/n).filter(t=>!(skip&&Math.abs(t-.5)<.14));
+  if(!posts.length)return;
+  const fenceYaw=Math.atan2(-(z2-z1),x2-x1);
+  const solid=(t0:number,t1:number)=>{
+   if(t1<=t0)return;
+   const ax=x1+(x2-x1)*t0,az=z1+(z2-z1)*t0,bx=x1+(x2-x1)*t1,bz=z1+(z2-z1)*t1;
+   const span=Math.hypot(bx-ax,bz-az);if(span<.4)return;
+   c.physics.createCollider(RAPIER.ColliderDesc.cuboid(span/2,(FENCE_TOP+FENCE_SINK)/2,FENCE_THICK/2)
+    .setTranslation((ax+bx)/2,(FENCE_TOP-FENCE_SINK)/2,(az+bz)/2)
+    .setRotation({x:0,y:Math.sin(fenceYaw/2),z:0,w:Math.cos(fenceYaw/2)}));
+  };
+  let start=posts[0];
+  for(let i=1;i<posts.length;i++){
+   if(posts[i]-posts[i-1]>1.5/n){solid(start,posts[i-1]);start=posts[i];}
+  }
+  solid(start,posts[posts.length-1]);
  };
  fenceLine(cx-w/2+2,cz-d/2+2,cx+w/2-2,cz-d/2+2,false);
  fenceLine(cx-w/2+2,cz+d/2-2,cx+w/2-2,cz+d/2-2,true);

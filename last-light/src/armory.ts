@@ -2,11 +2,12 @@ import * as THREE from 'three';
 import type {Campus} from './world.ts';
 
 /**
- * 行政楼南侧的秘密武器库。设计稿里那间「6 × 5 × 3.2 m 的小房间」：
- * 门朝南，北墙挂枪，角落堆奖杯和奖状——老师说是他的秘密仓库。
- * 位置贴着行政办公楼南墙（楼的 z 到 128.5），门口留 1.6 m 的门洞。
+ * 行政楼一层中庭里的秘密武器库。设计稿里那间「6 × 5 × 3.2 m 的小房间」：
+ * 门朝南正对楼门厅，北墙挂枪，角落堆奖杯和奖状——老师说是他的秘密仓库。
+ * 房间落在行政楼中庭的东北角（中庭 x 32.5..77.5 / z 89.5..116.5，北 = −z、东 = +x），
+ * 门仍朝南开向中庭，玩家从中庭往里看一眼就能找到。
  */
-export const ARMORY = {x: 55, z: 132.2, w: 6, d: 5, h: 3.2};
+export const ARMORY = {x: 74, z: 93, w: 6, d: 5, h: 3.2};
 
 export function buildArmory(c: Campus) {
  const {x, z, w, d, h} = ARMORY;
@@ -17,7 +18,9 @@ export function buildArmory(c: Campus) {
  const brass = c.mat('#b08b4a', .5);
 
  // 地面与天花板
- c.box(x, .06, z, w, .12, d, floor, true, false);
+ // 地面顶面抬到 0.281 m：中庭改成瓷砖后地砖面在 0.27 m，库内地板比它高 1 cm，
+ // 既不跟瓷砖共面闪烁，也不会再被地面层盖住（原来被草坪压到 0.12 m 看不见）。
+ c.box(x, .221, z, w, .12, d, floor, true, false);
  c.box(x, h - .1, z, w, .2, d, trim, true, false);
 
  const t = .26;

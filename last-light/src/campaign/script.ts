@@ -1,4 +1,4 @@
-﻿import type {ChapterDef, ItemId} from './types.ts';
+import type {ChapterDef, ItemId} from './types.ts';
 
 /**
  * 明湖战役 · 全章节剧本。
@@ -10,29 +10,29 @@ export const CHAPTERS:ChapterDef[]=[
   intro:'你按录取通知书上的地址找过来，把行李放在地上，然后校门在你背后合上了。',
   note:'欢迎来到张家口学院。别急着进楼。',
   steps:[
-   {id:'arrive',title:'在门口核对姓名',hint:'南门内侧 · 与接应小队汇合',kind:'reach',x:22,z:150,radius:6,
-    speech:[{who:'教官',text:'最后一个。名字对上了，跟我们走。',tone:'npc'},
+   {id:'arrive',title:'在门口核对姓名',hint:'南门内侧 · 独自进入校园',kind:'reach',x:22,z:150,radius:6,
+    speech:[{who:'教官',text:'最后一个。名字对上了，自己进来。',tone:'npc'},
      {who:'教官',text:'WASD 走，Shift 跑，鼠标看。F 交互，R 换弹。',tone:'npc'},
      {who:'教官',text:'C 拾取，G 丢弃，你身上只有五个格子。Z 蹲下，Ctrl 匍匐，Alt 静步。',tone:'npc'},
      {who:'教官',text:'还有——按下 X 看看你的录取通知书。它会跟着你走完这一趟。',tone:'npc'},
      {who:'你',text:'……这里不是学校吗？怎么天是紫色的。',tone:'self'},
      {who:'教官',text:'是学校。只是现在归它们管。走，先到行政楼。',tone:'npc'}]},
-   {id:'follow',title:'跟队友前往行政楼',hint:'行政楼 · 南侧广场',kind:'reach',x:55,z:118,radius:9,
+   {id:'follow',title:'前往行政楼',hint:'行政楼 · 南侧台阶',kind:'reach',x:55,z:142,radius:10,
     speech:[{who:'教官',text:'前面有人被围住了。听着——你手里什么都没有，先捡起地上的东西。',tone:'npc'}]},
   ]},
  {index:1,id:'admin',title:'行政楼 · 刀战',place:'行政办公楼',kicker:'CHAPTER 01 / STEEL',
-  intro:'行政楼前，一名老师被不拿枪的守卫围在台阶上。地上躺着一把教学用的开刃刀。',
+  intro:'行政楼一层门厅里，一名老师被不拿枪的守卫围住。地上躺着一把教学用的开刃刀。',
   note:'它们不会开枪。它们只会慢慢靠近。',
   steps:[
-   {id:'knife',title:'捡起台阶前的小刀',hint:'行政楼南侧 · 地面',kind:'pickup',x:58,z:112,radius:4,item:'knife',
-    drops:[{item:'knife',x:58,z:112}],
+   {id:'knife',title:'捡起门厅里的小刀',hint:'行政楼一层 · 门厅地面',kind:'pickup',x:55,z:114,radius:4,item:'knife',
+    drops:[{item:'knife',x:55,z:114}],
     speech:[{who:'老师',text:'别过来！它们……它们不听人话！',tone:'npc'}]},
-   {id:'cut',title:'清掉围攻老师的守卫',hint:'行政楼前广场 · 六个',kind:'clear',x:55,z:110,radius:22,
-    enemies:[{kind:'melee',x:55,z:106,count:6,spread:11}]},
-   {id:'teacher',title:'和老师说话',hint:'行政楼台阶',kind:'talk',x:55,z:105,radius:5,npc:'teacher',
+   {id:'cut',title:'清掉围攻老师的守卫',hint:'行政楼一层中庭 · 六个',kind:'clear',x:55,z:100,radius:14,
+    enemies:[{kind:'melee',x:55,z:100,count:6,spread:6}]},
+   {id:'teacher',title:'和老师说话',hint:'行政楼一层中庭',kind:'talk',x:53,z:100,radius:5,npc:'teacher',
     speech:[{who:'老师',text:'你是新生？……行吧，先别管为什么。跟我进来。',tone:'npc'},
      {who:'老师',text:'一楼这间屋子是我的秘密。别问一个教体育的为什么有这些。',tone:'npc'}]},
-   {id:'armory',title:'进入一楼武器库',hint:'行政楼一层 · 小房间',kind:'reach',x:55,z:132,y:1.2,radius:4,
+   {id:'armory',title:'进入一楼武器库',hint:'行政楼一层 · 中庭小房间',kind:'reach',x:74,z:93,y:1.2,radius:4,
     speech:[{who:'老师',text:'两把沙鹰，两把刀，两份五十发。血包也带上——它们占格子，你自己算。',tone:'npc'},
      {who:'老师',text:'知行楼那边还困着一个。拿上装备去楼顶救她，圆形礼堂的顶。',tone:'npc'}],
     reward:{ammo:[{id:'deagle',n:100}]}},
@@ -42,11 +42,11 @@ export const CHAPTERS:ChapterDef[]=[
   note:'她一直站在最高处。她说那里风小。',
   steps:[
    {id:'approach',title:'前往知行楼',hint:'知行楼南侧',kind:'reach',x:-50,z:134,radius:8},
-   {id:'fight',title:'清掉礼堂周围持枪守卫',hint:'知行楼中庭',kind:'clear',x:-50,z:120,radius:30,
-    enemies:[{kind:'rifle',x:-62,z:112,count:4,spread:10},{kind:'pistol',x:-38,z:112,count:4,spread:9}]},
-   {id:'climb',title:'沿环形钢梯上到圆顶',hint:'礼堂西侧 · 钢梯入口',kind:'reach',x:-50,z:104,y:8.9,radius:6,
+   {id:'fight',title:'清掉礼堂周围持枪守卫',hint:'圆形礼堂四周',kind:'clear',x:-50,z:104,radius:34,
+    enemies:[{kind:'rifle',x:-50,z:117,count:4,spread:7},{kind:'rifle',x:-58,z:106,count:3,spread:6},{kind:'pistol',x:-40,z:100,count:3,spread:7},{kind:'pistol',x:-50,z:90,count:3,spread:6}]},
+   {id:'climb',title:'沿环形钢梯上到圆顶',hint:'圆顶东侧 · 楼顶前沿',kind:'reach',x:-41.4,z:104,y:8.9,radius:5,
     speech:[{who:'老师',text:'上来。别往下看。',tone:'npc'}]},
-   {id:'rescue',title:'和圆顶上的老师说话',hint:'圆顶 · 最高处',kind:'talk',x:-50,z:104,y:8.9,radius:6,npc:'teacher2',
+   {id:'rescue',title:'和圆顶上的老师说话',hint:'圆顶东侧 · 楼顶前沿',kind:'talk',x:-41.4,z:104,y:8.9,radius:5,npc:'teacher2',
     speech:[{who:'老师',text:'谢谢。我在这上面数了一天，它们一直在往东走。',tone:'npc'},
      {who:'老师',text:'我车停在公园，西南角。钥匙给你——只有拿着它的人才打得着火。',tone:'npc'},
      {who:'老师',text:'还有这个，路上吃。别省，命比汉堡贵。',tone:'npc'}],
@@ -83,7 +83,7 @@ export const CHAPTERS:ChapterDef[]=[
   steps:[
    {id:'drive',title:'开车前往一号公寓',hint:'校园东侧 · 一号公寓 A',kind:'reach',x:193,z:52,radius:10,
     speech:[{who:'教官',text:'门口那尊石像……刚才是不是动了？',tone:'radio'}]},
-   {id:'boss',title:'击败虎先锋',hint:'石虎 · 跳跃扑击 · 落空会硬直 2.5 秒',kind:'clear',x:193,z:56,radius:26,boss:{name:'虎先锋 · 石虎',hp:1600},enemies:[{kind:'melee',x:193,z:56,count:1,spread:0}]},
+   {id:'boss',title:'击败虎先锋',hint:'石虎 · 跳跃扑击 · 落空会硬直 2.5 秒',kind:'clear',x:193,z:56,radius:26,boss:{name:'虎先锋 · 持斧虎将',hp:1600},enemies:[{kind:'melee',x:193,z:56,count:1,spread:0}]},
    {id:'girls',title:'与宿舍里出来的女生说话',hint:'一号公寓门前',kind:'talk',x:193,z:50,radius:6,npc:'girl1',
     speech:[{who:'女生',text:'你们把那东西打碎了？它在这儿蹲了二十年，谁也没想到会动。',tone:'npc'},
      {who:'女生',text:'我们这儿没补给。要吃的去一食堂，食苑，那边还有汉堡炸鸡。',tone:'npc'},
@@ -195,12 +195,13 @@ export function stepTotal(){return CHAPTERS.reduce((n,c)=>n+c.steps.length,0);}
  * 五处储物点：章节切换时把缺的补回来，玩家可以回来补弹补血。
  * 弹药类（ammo-*）不占格，捡起来直接进备弹。
  */
-export interface Stash {label:string; x:number; z:number; items:ItemId[];}
+/** from：第几章走完之后这批物资才出现（关卡奖励不该提前躺在广场上）。 */
+export interface Stash {label:string; x:number; z:number; items:ItemId[]; from?:number;}
 export const STASHES:Stash[]=[
- {label:'行政楼一层 · 武器库',x:55,z:120,
+ {label:'行政楼一层 · 武器库（东北角）',x:74,z:93,from:1,
   items:['deagle','deagle','katana','katana','medkit','medkit','ammo-pistol','ammo-pistol']},
- {label:'西区花园 · 长椅',x:-158,z:118,items:['medkit','food-burger','ammo-pistol']},
- {label:'试验田 · 田埂',x:161,z:105,items:['medkit','ammo-rifle','food-fries']},
- {label:'勤勉楼 · 柱廊商店',x:-168,z:-101,items:['ammo-rifle','ammo-sniper','medkit','food-chicken']},
- {label:'二号公寓 · 门厅',x:-150,z:47,items:['ammo-rocket','medkit','food-burger']},
+ {label:'西区花园 · 长椅',x:-158,z:118,from:3,items:['medkit','food-burger','ammo-pistol']},
+ {label:'试验田 · 田埂',x:161,z:105,from:4,items:['medkit','ammo-rifle','food-fries']},
+ {label:'勤勉楼 · 柱廊商店',x:-168,z:-101,from:11,items:['ammo-rifle','ammo-sniper','medkit','food-chicken']},
+ {label:'二号公寓 · 门厅',x:-150,z:47,from:10,items:['ammo-rocket','medkit','food-burger']},
 ];

@@ -96,6 +96,24 @@ npm.cmd test
 
 截图和报告在 `artifacts`。调试接口只在 Vite 开发模式且 URL 带 `?qa=1` 时启用。
 
+### 浏览器测试的收尾
+
+凡是脚本或自动化开起来的浏览器，都必须在这一次测试结束时关掉：Playwright 无头 Chromium、`scripts/*.mjs` 里的截图 / 测速 / QA 脚本，连同为它临时启动的 dev server。不要留到下一轮，也不要留给用户手动清理。
+
+这样要求的实际原因：残留的无头实例会占住显存和 `chrome.exe` 进程，下一次 FPS、绘制数、帧间隔测量会被上一次的负载污染；同时临时 dev server 会抢端口，出现「测的是旧服务器」这类误判。
+
+收尾步骤：
+
+1. 脚本里用 `try/finally` 包住 `chromium.launch()`，在 `finally` 中 `await browser.close()`，异常和超时路径也要关。
+2. 临时启动的 `npm.cmd run dev` / `vite preview` 测完立刻结束对应后台任务；开发服务器端口以 5173 为准，不要另开端口跑第二份。
+3. 结束后自查，下面两条都应返回空结果或只有你自己的浏览器：
+   ```powershell
+   Get-CimInstance Win32_Process -Filter "Name='chrome.exe'" |
+     Where-Object { $_.CommandLine -match 'ms-playwright|playwright_chromiumdev_profile' }
+   Get-NetTCPConnection -LocalPort 5173,5174 -State Listen
+   ```
+4. 同批清掉一次性探针脚本和中间产物（`scripts/` 下的临时 `probe-*.mjs`、`artifacts/` 里的过程报告），只留下需要长期保留的正式脚本。
+
 当前仍为程序化建模原型，未达到照片级或 3A 成品画质。参考没有实测尺寸，间距、比例和未见立面均含估算；校徽原始截取分辨率约 42×51。性能随硬件、分辨率、天气、场景和战斗负载变化，60 FPS 是目标，不是所有情况下的保证。
 
 ## 代码结构

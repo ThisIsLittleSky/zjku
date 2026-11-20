@@ -1,4 +1,4 @@
-﻿import * as THREE from 'three';
+import * as THREE from 'three';
 import {SolidIndex} from './solid-index.ts';
 import RAPIER from '@dimforge/rapier3d-compat';
 import {buildMingde,buildMottoWall,buildDining,buildSouthGate,buildWhiteAcademic} from './architecture.ts';
@@ -6,6 +6,7 @@ import {buildSunkenPlaza,buildMingdeWestBays,buildPlazaSouth} from './sunken-pla
 import {buildVegetation} from './vegetation.ts';
 import {buildCampusDetails} from './details.ts';
 import {buildArmory,buildArmorySign} from './armory.ts';
+import {buildAdministrationFloor} from './admin-floor.ts';
 import {buildCampaignProps} from './campaign-props.ts';
 import {buildDormLobbies} from './dorm.ts';
 import {buildZhizhen,buildWencui,buildQinmian} from './academic.ts';
@@ -209,7 +210,23 @@ export class Campus { scene:THREE.Scene; physics:RAPIER.World; solids:THREE.Obje
   // Courtyard buildings retain their open courtyard rather than a single solid box.
   const ring=b.name==='文萃楼'||b.name.startsWith('国际')||b.name==='行政办公楼'||b.name==='知行楼';
   const pieces=ring?[{x:x-w/2+6,z,w:12,d},{x:x+w/2-6,z,w:12,d},{x,z:z-d/2+6,w:w-24,d:12},{x,z:z+d/2-6,w:w-24,d:12}]:[{x,z,w,d}];
-  for(const p of pieces){this.box(p.x,h/2,p.z,p.w,h,p.d,wall,true);this.box(p.x,h+.22,p.z,p.w+.6,.45,p.d+.6,trim);this.box(p.x,h+.48,p.z,p.w-1,.12,p.d-1,roof);}
+  for(const p of pieces){
+   const southDoor=b.name==='行政办公楼'&&p.z===z+d/2-6;
+   if(southDoor){
+    // 行政楼一层门洞：南墙留 6 m 宽的入口，玩家从南侧大台阶穿过门厅进中庭，
+    // 武器库和第一章的刀战都在楼内进行。门洞内侧接五级下行台阶，落到中庭地坪。
+    const gw=6,seg=(p.w-gw)/2;
+    this.box(p.x-(gw/2+seg/2),h/2,p.z,seg,h,p.d,wall,true);
+    this.box(p.x+(gw/2+seg/2),h/2,p.z,seg,h,p.d,wall,true);
+    this.box(p.x,(3.9+h)/2,p.z,gw,h-3.9,p.d,wall,true);
+    // 门洞内侧接四级下行台阶：每级 0.3 m，最高一级比平台低 0.3 m，
+    // 这样从平台走下去不会被台阶侧面卡住，从下面也能自动迈上来。
+    for(let i=0;i<4;i++){const top=1.2-i*.3;this.box(p.x,top/2,128.2-i*.6,gw-1.2,top,.6,this.mat('#b7b9ae'),true);}
+    this.box(p.x,h+.22,p.z,p.w+.6,.45,p.d+.6,trim);
+    this.box(p.x,h+.48,p.z,p.w-1,.12,p.d-1,roof);
+    continue;
+   }
+   this.box(p.x,h/2,p.z,p.w,h,p.d,wall,true);this.box(p.x,h+.22,p.z,p.w+.6,.45,p.d+.6,trim);this.box(p.x,h+.48,p.z,p.w-1,.12,p.d-1,roof);}
   this.box(x,.35,z+d/2+2,w+4,.7,4,this.mat('#b3b3a7'),true);
   if(b.name==='知行楼'||b.name==='行政办公楼'){buildWhiteAcademic(this,b);return;}
   const glass=this.mat(kind==='dorm'?'#4e6466':'#38545e',.22);const dark=this.mat('#818c89');
@@ -293,7 +310,9 @@ export class Campus { scene:THREE.Scene; physics:RAPIER.World; solids:THREE.Obje
   this.road(0,-246,17,67);
   for(const z of [154,73,-57])for(let i=-4;i<=4;i++)this.batch(i*1.6,.034,z,1,0.02,4,this.mat('#d4d6cc'));
   // Long landscaped axis and lawns between the buildings.
-  const LAWNS:readonly (readonly [number,number,number,number])[]=[[0,105,18,58],[0,20,18,58],[-24,-170,80,24],[47,-54,80,12],[155,2,41,22],[-150,0,45,23],[-46,104,43,22],[55,104,40,23],[-60,2,45,36],[175,-190,64,28],[72,-246,90,36],[-60,-251,87,28]];
+  // 行政楼一层中庭不再是草坪：那条 [55,104,40,23] 由 admin-floor.ts 铺成瓷砖
+  // （中庭 45×27 m + 门厅 6×9.65 m，面层同为 0.27 m）。
+  const LAWNS:readonly (readonly [number,number,number,number])[]=[[0,105,18,58],[0,20,18,58],[-24,-170,80,24],[47,-54,80,12],[155,2,41,22],[-150,0,45,23],[-46,104,43,22],[-60,2,45,36],[175,-190,64,28],[72,-246,90,36],[-60,-251,87,28]];
   const lawnList:Lawn[]=this.lawns;
   for(const [x,z,w,d] of LAWNS){
    // Per-lawn texture scale keeps the mottling readable instead of one huge smear.
@@ -335,6 +354,8 @@ export class Campus { scene:THREE.Scene; physics:RAPIER.World; solids:THREE.Obje
   for(const x of [-235,235])this.physics.createCollider(RAPIER.ColliderDesc.cuboid(.5,20,44).setTranslation(x,10,226));
   this.flush();
   this.prepareDiffuseMaterials();
+  // 中庭/门厅的瓷砖地面（贴图异步载入，所以放在合批之后单独建网格）。
+  if(typeof location==='undefined'||!new URLSearchParams(location.search).has('notiles'))await buildAdministrationFloor(this);
   for(const solid of this.solids){
    if(solid.userData.body)this.solidIndex.addDynamic(solid);
    else this.solidIndex.addStatic(solid);

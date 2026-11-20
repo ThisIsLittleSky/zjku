@@ -1,4 +1,4 @@
-﻿import type {WeaponId} from './state.ts';
+import type {WeaponId} from './state.ts';
 import {isMelee} from './state.ts';
 import type {SurfaceKind} from './feedback';
 
@@ -273,6 +273,14 @@ export class Sound {
       this.burst(.10, .22, 1400, 'bandpass', 3);
       this.tone(320, .16, .1, 180, 'triangle');
     }
+  }
+
+  /** 自己被命中：低频冲击 + 布料闷响；血量低于 35 时再叠一层耳鸣。 */
+  hurt(amount: number, health: number) {
+    const gain = Math.min(.55, .10 + amount * .010);
+    this.burst(.20, gain, 240 + Math.min(220, amount * 4), 'lowpass', .55);
+    this.tone(58, .26, gain * .8, 34, 'sine');
+    if (health <= 35) this.tone(1750 + Math.random() * 320, .5, .035, 1450, 'triangle');
   }
 
   /** magazine out / mag in / bolt — a short mechanical sequence */

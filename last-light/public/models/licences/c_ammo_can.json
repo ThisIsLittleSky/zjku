@@ -1,0 +1,12 @@
+{
+  "name": "Ammo Can",
+  "author": "Poly by Google",
+  "url": "https://static.poly.pizza/d7ce4f77-ddad-4056-bb3e-5712dfcecc8f.glb",
+  "license": {
+    "label": "CC0 1.0",
+    "fullName": "Creative Commons Zero v1.0 Universal",
+    "uri": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "requirements": "No conditions."
+  },
+  "description": "弹药盒。经 3d-fps / poly.pizza 分发；几何未修改，运行时归一尺寸。"
+}

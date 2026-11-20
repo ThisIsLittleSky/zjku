@@ -15,10 +15,12 @@ docs/
 │   └── implementation-plan-history.md  已完成的历史施工计划
 ├── design/
 │   ├── character-realism.md         人物与装备写实化设计记录
+│   ├── bugfix-plan.md               2026-11-20 的 26 条缺陷修复施工计划（现行台账）
 │   └── selected-models-history.md   候选模型导入前的历史清单
 ├── reference/
 │   └── reference-audit.md            校园参考图片核查与建模依据
 ├── assets/
+│   ├── campaign-models.md            战役素材抓取/验货/落地与许可（现行）
 │   └── sources-and-licenses.md       资源来源、授权与项目生成素材说明
 └── history/
     ├── campaign-commit-summary.txt  战役重制提交摘要（历史记录）
@@ -32,6 +34,8 @@ docs/
 - **查看战役旧方案与施工记录**：看 [`设计历史`](campaign/design-history.md) 和 [`历史施工计划`](campaign/implementation-plan-history.md)，不要将其待办/状态当作现行规则。
 - **理解模型风格与素材**：看 [`人物与装备设计`](design/character-realism.md)、[`素材与许可`](assets/sources-and-licenses.md)；候选模型旧清单见 [`历史候选清单`](design/selected-models-history.md)。
 - **查校园照片依据**：看 [`参考图核查`](reference/reference-audit.md)。
+- **按清单改 bug**：看 [`缺陷修复施工计划`](design/bugfix-plan.md)（26 条台账 + 分批 + 本轮修复记录 + 验收命令）。
+- **加/换素材**：看 [`战役素材与许可`](assets/campaign-models.md)（抓取脚本、实测面数、命名与署名要求）。
 - **追溯历史模型调整**：看 [`模型修订记录`](history/model-revision.md)。
 - **查看战役重制提交摘要**：看 [`历史提交摘要`](history/campaign-commit-summary.txt)。
 

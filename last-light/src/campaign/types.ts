@@ -1,4 +1,4 @@
-﻿import type {WeaponId} from '../state.ts';
+import type {WeaponId} from '../state.ts';
 
 /** 战役剧本的数据契约。所有章节都只是数据，运行器不认识具体地点。 */
 
@@ -104,7 +104,7 @@ export interface Host {
   journalNote(chapter:number, note:string):void;
   chapterCard(chapter:ChapterDef):void;
   objective(title:string, hint:string, extra?:string):void;
-  startQte(id:QteId, step:StepDef, done:()=>void):void;
+  startQte(id:QteId, step:StepDef, done:(ok:boolean)=>void):void;
   installProgress(fraction:number):void;
   chapterDone(chapter:ChapterDef):void;
   allDone():void;

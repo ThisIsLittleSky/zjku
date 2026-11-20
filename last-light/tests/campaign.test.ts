@@ -21,7 +21,7 @@ function fakeHost(){
   journalNote:(chapter,note)=>log.push({kind:'note',text:`${chapter}:${note}`}),
   chapterCard:chapter=>log.push({kind:'chapter',text:chapter.title}),
   objective:title=>log.push({kind:'objective',text:title}),
-  startQte:(id,step,done)=>{log.push({kind:'qte',text:id});done();},
+  startQte:(id,step,done)=>{log.push({kind:'qte',text:id});done(true);},
   installProgress:()=>{},
   chapterDone:chapter=>log.push({kind:'done',text:chapter.title}),
   allDone:()=>log.push({kind:'allDone',text:'ending'}),
@@ -87,16 +87,26 @@ test('a missed optional window skips instead of stalling',()=>{
  assert.notEqual(campaign.stepDef,target,'窗口过期后应当跳过支线');
 });
 
-test('inventory holds five items, keeps the letter and refuses overflow',()=>{
+test('inventory stacks heals and food, keeps the letter and refuses overflow',()=>{
  const bag=new Inventory();
  bag.reset();
  assert.equal(SLOTS,5);
  assert.ok(bag.has('letter'));
- for(let i=0;i<SLOTS-1;i++)assert.ok(bag.add('medkit')>=0,'第 '+(i+1)+' 件应当放得进去');
- assert.equal(bag.add('medkit'),-1,'第六件应当放不进去');
- const dropped=bag.removeAt(0);
- assert.equal(dropped,'medkit');
+ const kit=bag.add('medkit');
+ assert.ok(kit>=0,'急救包应当放得进去');
+ for(let i=0;i<3;i++)assert.equal(bag.add('medkit'),kit,'急救包应当叠在同一格');
+ assert.equal(bag.countAt(kit),4,'叠了四个');
+ const burger=bag.add('food-burger');
+ assert.ok(burger>=0&&burger!==kit,'食物另占一格');
  assert.ok(bag.add('food-burger')>=0);
+ assert.equal(bag.countAt(burger),2,'汉堡能叠');
+ bag.add('flare');bag.add('lighter');
+ assert.equal(bag.add('c4'),-1,'五格满了应当放不进去');
+ assert.equal(bag.consume(kit),'medkit');
+ assert.equal(bag.countAt(kit),3,'用掉一个只减数量');
+ assert.equal(bag.removeAt(burger),'food-burger','丢东西丢掉整叠');
+ assert.equal(bag.at(burger),null);
+ assert.ok(bag.add('c4')>=0,'腾出来的格子要能用');
 });
 
 test('weapons carry their own slot and food restores health',()=>{
@@ -140,10 +150,11 @@ test('a rooftop step cannot be cleared from street level',()=>{
   campaign.update(.1);
  }
  assert.equal(campaign.stepDef.id,'climb');
- rig.moveTo(-50,104,0);               // 站在楼底
+ const climb=campaign.stepDef;
+ rig.moveTo(climb.x,climb.z,0);               // 站在楼底
  campaign.update(.1);
  assert.equal(campaign.stepDef.id,'climb','在楼下不该算到位');
- rig.moveTo(-50,104,9);               // 站到圆顶
+ rig.moveTo(climb.x,climb.z,9);               // 站到圆顶
  campaign.update(.1);
  assert.notEqual(campaign.stepDef.id,'climb','上了圆顶应该过关');
 });

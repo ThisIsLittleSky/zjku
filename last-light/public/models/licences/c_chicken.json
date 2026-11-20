@@ -1,0 +1,12 @@
+{
+  "name": "KFC chicken",
+  "author": "hat_my_guy",
+  "url": "https://static.poly.pizza/d4aab5cf-b102-4cf8-8f69-931a5e3819da.glb",
+  "license": {
+    "label": "CC0 1.0",
+    "fullName": "Creative Commons Zero v1.0 Universal",
+    "uri": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "requirements": "No conditions."
+  },
+  "description": "炸鸡。经 3d-fps / poly.pizza 分发；几何未修改，运行时归一尺寸。"
+}

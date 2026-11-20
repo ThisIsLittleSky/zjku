@@ -1,4 +1,4 @@
-﻿import {CHAPTERS} from './script.ts';
+import {CHAPTERS} from './script.ts';
 import type {ChapterDef, Host, StepDef} from './types.ts';
 
 /**
@@ -76,7 +76,11 @@ export class Campaign {
   const step=this.stepDef;
   if(!step.qte||this.qteBusy)return;
   this.qteBusy=true;
-  this.host.startQte(step.qte,step,()=>{this.qteDone=true;this.qteBusy=false;this.complete();});
+  this.host.startQte(step.qte,step,ok=>{
+   this.qteBusy=false;
+   if(ok){this.qteDone=true;this.complete();}
+   else this.host.toast('没过，按 F 再来一次。');
+  });
  }
  /** HUD 用的进度文本。 */
  progress(){

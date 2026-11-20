@@ -1,0 +1,12 @@
+{
+  "name": "smg45_rifle_arms",
+  "author": "DJMaesen",
+  "url": "https://raw.githubusercontent.com/cktang88/3d-fps/main/public/assets/models/weapons/smg45_rifle_arms.glb",
+  "license": {
+    "label": "CC Attribution",
+    "fullName": "Creative Commons Attribution 4.0",
+    "uri": "https://creativecommons.org/licenses/by/4.0/",
+    "requirements": "Author must be credited. Commercial use allowed."
+  },
+  "description": "第一人称持枪双手（步枪）。经 3d-fps / poly.pizza 分发；几何未修改，运行时归一尺寸。"
+}

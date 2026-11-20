@@ -127,7 +127,11 @@ export function buildWhiteAcademic(c:Campus,b:Landmark){
  // south side gains a broad stair and a switchback stair up to the terrace.
  const raised=b.name==='行政办公楼',lift=raised?1.5:0;
  for(const side of [-1,1]){
-  curtain(new LocalSite(c,b.x,b.z+side*(b.d/2+.08),side>0?0:Math.PI,lift),b.w,b.h-lift,{bands:true});
+  if(raised&&side>0){
+   // 南立面中间留出 6 m 宽的一层门洞，幕墙拆成东西两段。
+   const seg=(b.w-6)/2,off=3+seg/2;
+   for(const sx of [-off,off])curtain(new LocalSite(c,b.x+sx,b.z+b.d/2+.08,0,lift),seg,b.h-lift,{bands:true});
+  }else curtain(new LocalSite(c,b.x,b.z+side*(b.d/2+.08),side>0?0:Math.PI,lift),b.w,b.h-lift,{bands:true});
   if(b.name!=='知行楼'||side!==1)curtain(new LocalSite(c,b.x+side*(b.w/2+.08),b.z,side*Math.PI/2,lift),b.d,b.h-lift,{bands:true});
  }
  const s=new LocalSite(c,b.x,b.z+b.d/2,0,lift),stone=c.mat('#c3c5b9');

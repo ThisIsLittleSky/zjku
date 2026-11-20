@@ -1,0 +1,12 @@
+{
+  "name": "animated_reload_arms",
+  "author": "DJMaesen（手臂）/ 骨架动画来源待核",
+  "url": "https://raw.githubusercontent.com/cktang88/3d-fps/main/public/assets/models/weapons/animated_reload_arms.glb",
+  "license": {
+    "label": "CC Attribution",
+    "fullName": "Creative Commons Attribution 4.0",
+    "uri": "https://creativecommons.org/licenses/by/4.0/",
+    "requirements": "Author must be credited. Commercial use allowed."
+  },
+  "description": "第一人称换弹手臂（49 关节 / 24 段）。经 3d-fps / poly.pizza 分发；几何未修改，运行时归一尺寸。"
+}

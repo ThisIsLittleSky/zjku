@@ -1,0 +1,12 @@
+{
+  "name": "Key With Tag",
+  "author": "iPoly3D",
+  "url": "https://static.poly.pizza/e310256c-8f3b-4443-a94a-129662bf3285.glb",
+  "license": {
+    "label": "CC0 1.0",
+    "fullName": "Creative Commons Zero v1.0 Universal",
+    "uri": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "requirements": "No conditions."
+  },
+  "description": "皮卡钥匙。经 3d-fps / poly.pizza 分发；几何未修改，运行时归一尺寸。"
+}

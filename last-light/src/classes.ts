@@ -35,7 +35,7 @@ export const KITS:Record<ClassId, Kit> = {
  },
  driver:{
   id:'driver',name:'汽车兵',en:'DRIVER',role:'机动穿插',
-  blurb:'唯一会开车的人：沙漠之鹰 + 一辆皮卡，能绕开火线、把队友和补给一次拉到位。',
+  blurb:'唯一会开车的人：沙漠之鹰 + 一辆皮卡，能绕开火线、把补给一次拉到位。',
   loadout:'沙漠之鹰 · 匕首 · 皮卡（F 上下车）',
   sidearm:'deagle',melee:'knife',armor:45,helmet:false,vehicle:true,
   reserve:{primary:0,sidearm:140},accent:'#d8c3a0',

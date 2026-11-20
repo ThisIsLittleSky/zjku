@@ -2,8 +2,14 @@ import * as THREE from 'three';
 import {buildWeapon, type WeaponModel} from './weapons.ts';
 import type {WeaponId} from './state.ts';
 import {isMelee} from './state.ts';
+import {meleeCurve, captureRest, poseMelee} from './melee-swing.ts';
 
 export {Sound} from './sound.ts';
+
+/**
+ * 近战挥砍曲线见 melee-swing.ts：蓄力(wind) → 鞭击(slash) → 惯性 → 收刀。
+ * 曲线作用在武器模型的 'melee-swing' 姿态组上；视图模型只跟着晃一点点。
+ */
 
 /** Small camera-space brass casing that gets thrown out of the ejection port. */
 interface Casing {
@@ -42,6 +48,12 @@ export class Equipment {
   private aimBlend = 0;
   private sprintBlend = 0;
   private melee = 0;
+  /** 近战挥砍从出手到收刀的总时长（秒），按武器分档 */
+  private meleeDur = .46;
+  private meleeAge = 99;
+  /** 武器模型里的近战姿态组（刀绕握把转的那一层） */
+  private meleePose: THREE.Object3D | null = null;
+  private meleeRest: {pos: THREE.Vector3; rot: THREE.Euler} | null = null;
   obstruction = 0;
   landing = 0;
   quiet = false;
@@ -80,6 +92,7 @@ export class Equipment {
     this.casings.length = 0;
     this.recoil = this.recoilVel = this.magOffset = this.boltCycle = 0;
     this.reloadShown = this.reloadTotal = this.melee = 0;
+    this.meleeAge = 99;
     this.flashTime = this.smokeTime = 0;
     this.shotAge = 10; this.boltEjected = true;
     this.flash.visible = this.flashCore.visible = this.smoke.visible = false;
@@ -89,6 +102,9 @@ export class Equipment {
     this.model.add(this.gun.root);
     this.magRest.copy(this.gun.mag?.position ?? new THREE.Vector3());
     this.boltRest.copy(this.gun.bolt?.position ?? new THREE.Vector3());
+    // 近战武器自带一个 'melee-swing' 姿态组：记下静止姿态，挥砍时在它上面叠加
+    this.meleePose = this.gun.root.getObjectByName('melee-swing') ?? null;
+    this.meleeRest = this.meleePose ? captureRest(this.meleePose) : null;
     // Attach effects to the same scaled space as the gun barrel.
     this.gun.root.add(this.flash, this.flashCore, this.smoke, this.light);
     this.root.traverse(o => {
@@ -131,6 +147,8 @@ export class Equipment {
       if (this.id !== 'awp' && this.id !== 'm72') this.ejectCasing();
     } else {
       this.melee = 1;
+      this.meleeAge = 0;
+      this.meleeDur = this.id === 'katana' ? .58 : this.id === 'mop' ? .54 : this.id === 'fists' ? .34 : this.id === 'board' ? .50 : .44;
     }
   }
 
@@ -178,6 +196,7 @@ export class Equipment {
     this.recoil += this.recoilVel * dt * -1;
     this.recoil = Math.max(0, this.recoil - dt * 6.5);
     this.melee = Math.max(0, this.melee - dt * 4.2);
+    this.meleeAge += dt;
 
     // --- muzzle flash / smoke
     this.flashTime -= dt;
@@ -263,16 +282,29 @@ export class Equipment {
       this.boltCycle = THREE.MathUtils.damp(this.boltCycle, 0, 14, dt);
     }
 
-    // --- melee swing arc
-    const swing = meleeWeapon && !letter ? Math.sin(this.melee * Math.PI) : 0;
+    // --- melee swing arc：蓄力(wind) → 鞭击(slash) → 惯性 → 收刀
+    const meleeP = this.meleeAge / Math.max(.001, this.meleeDur);
+    const curve = meleeWeapon && !letter && meleeP < 1.4 ? meleeCurve(meleeP) : {wind: 0, slash: 0};
+    const swing = curve.slash;
+    const wind = curve.wind;
+    // 刀绕握把自己转（模型里的 melee-swing 组），视图模型只跟着晃一点点，
+    // 这样刀身全程留在画面里，不会甩出去。
+    const onArc = !!this.meleePose && !!this.meleeRest;
+    if (onArc) poseMelee(this.meleePose!, this.meleeRest!, meleeP);
+    const arcK = onArc ? .22 : 1;
 
     // --- apply
-    this.root.position.x = THREE.MathUtils.damp(this.root.position.x, target.x, 16, dt);
-    this.root.position.y = THREE.MathUtils.damp(this.root.position.y, target.y + reloadY, 16, dt);
-    this.root.position.z = THREE.MathUtils.damp(this.root.position.z, target.z, 20, dt);
-    this.root.rotation.x = THREE.MathUtils.damp(this.root.rotation.x, adsEuler.x*this.aimBlend-this.recoil * .12 + reloadPitch - swing * .85 + breath * 2 - this.obstruction * .65 + this.landing * .7+(this.airborne?THREE.MathUtils.clamp(this.verticalSpeed*.012,-.08,.08):0) + (letter?-.07:0), 18, dt);
-    this.root.rotation.y = THREE.MathUtils.damp(this.root.rotation.y, adsEuler.y*this.aimBlend+(this.sway.x*.8+(this.id==='board'?-.25:letter?0:.025))*(1-this.aimBlend)-swing*.5, 12, dt);
-    this.root.rotation.z = THREE.MathUtils.damp(this.root.rotation.z, adsEuler.z*this.aimBlend-this.sway.y*.6*(1-this.aimBlend) + reloadRoll + swing * .35 + (letter?.015:0), 12, dt);
+    // 近战把挥砍曲线叠到基础姿态上：右手先往后上方带，然后斜劈过身体中线，最后收回来。
+    const punch = this.id === 'fists' ? swing : 0;
+    const mx = (wind * .07 - swing * .14) * arcK;
+    const my = (wind * .055 - swing * .075) * arcK;
+    const mz = (wind * .10 - swing * .13 - punch * .24) * arcK;
+    this.root.position.x = THREE.MathUtils.damp(this.root.position.x, target.x + mx, 16, dt);
+    this.root.position.y = THREE.MathUtils.damp(this.root.position.y, target.y + reloadY + my, 16, dt);
+    this.root.position.z = THREE.MathUtils.damp(this.root.position.z, target.z + mz, 20, dt);
+    this.root.rotation.x = THREE.MathUtils.damp(this.root.rotation.x, adsEuler.x*this.aimBlend-this.recoil * .12 + reloadPitch - swing * .62 * arcK - punch * .10 + wind * .34 * arcK + breath * 2 - this.obstruction * .65 + this.landing * .7+(this.airborne?THREE.MathUtils.clamp(this.verticalSpeed*.012,-.08,.08):0) + (letter?-.07:0), 18, dt);
+    this.root.rotation.y = THREE.MathUtils.damp(this.root.rotation.y, adsEuler.y*this.aimBlend+(this.sway.x*.8+(this.id==='board'?-.25:letter?0:.025))*(1-this.aimBlend)-swing*1.02*arcK+wind*.40*arcK, 14, dt);
+    this.root.rotation.z = THREE.MathUtils.damp(this.root.rotation.z, adsEuler.z*this.aimBlend-this.sway.y*.6*(1-this.aimBlend) + reloadRoll + swing * .46 * arcK - wind * .26 * arcK + (letter?.015:0), 14, dt);
     this.model.visible=!(this.id==='awp'&&this.aimBlend>.96);
 
     // weapon parts
@@ -299,7 +331,18 @@ export class Equipment {
       left.rotation.z = -.18 * reach;
     }
     const right = gun.hands.find(h => h.name === 'hand-right');
-    if (right) { right.position.set(cycle * .025, cycle * .07, cycle * .06); }
+    if (right) {
+      right.position.set(cycle * .025, cycle * .07, cycle * .06);
+      // 挥砍时手腕先内旋再甩开，指尖跟着刀走，不再整只手一起僵着
+      if (curve.slash > 0.001 || curve.wind > 0.001) {
+        right.rotation.z = -swing * .58 + wind * .30;
+        right.rotation.x = swing * .26 - wind * .12;
+        right.rotation.y = -swing * .18;
+      } else {
+        right.rotation.set(0, 0, 0);
+      }
+    }
     gun.animate?.(reloadProgress, this.magOffset, cycle);
+    gun.tick?.(dt);
   }
 }

@@ -2,7 +2,7 @@ export type Mode = 'campaign' | 'explore';
 export type Weather = 'sun' | 'overcast' | 'snow' | 'sunset' | 'night' | 'rain';
 export type ClassId = 'assault' | 'sniper' | 'driver';
 import {isCharacterId, type CharacterId} from './collection.ts';
-export type WeaponId = 'deagle' | 'ak' | 'awp' | 'knife' | 'bow' | 'mop' | 'board' | 'butterfly' | 'katana' | 'thompson' | 'm72' | 'letter';
+export type WeaponId = 'deagle' | 'ak' | 'awp' | 'knife' | 'bow' | 'mop' | 'board' | 'butterfly' | 'katana' | 'thompson' | 'm72' | 'letter' | 'fists';
 export const WEAPONS: Record<WeaponId, {name:string; capacity:number; damage:number; interval:number; range:number; reload:number}> = {
  deagle:{name:'沙漠之鹰',capacity:7,damage:60,interval:.32,range:150,reload:1.5},
  ak:{name:'AK-47',capacity:30,damage:28,interval:.105,range:180,reload:2.1},
@@ -16,6 +16,7 @@ export const WEAPONS: Record<WeaponId, {name:string; capacity:number; damage:num
  thompson:{name:'汤普森冲锋枪',capacity:30,damage:24,interval:.085,range:120,reload:2.35},
  m72:{name:'M72 LAW 火箭筒',capacity:1,damage:180,interval:1.5,range:180,reload:2.8},
  letter:{name:'录取通知书',capacity:0,damage:0,interval:.6,range:0,reload:0},
+ fists:{name:'空手',capacity:0,damage:16,interval:.42,range:1.7,reload:0},
 };
 export function isFirearm(id: WeaponId){return ['ak','awp','deagle','thompson','m72'].includes(id);}
 export function isMelee(id: WeaponId){return WEAPONS[id].capacity===0;}
@@ -24,7 +25,7 @@ export function isMelee(id: WeaponId){return WEAPONS[id].capacity===0;}
  *  the ring for `seconds`, extract = board the helicopter. */
 export const OBJECTIVES = [
  {id:'gate',name:'南门进入',site:'南门内侧',x:22,z:150,kind:'reach' as const,seconds:0,count:0,
-  description:'从南门进入校园，与接应小队汇合。'},
+  description:'从南门进入校园，独自出发。'},
  {id:'broadcast',name:'占领校园广播站',site:'知行楼中庭',x:-56,z:104,kind:'clear' as const,seconds:0,count:6,
   description:'清除中庭守军，启动广播把巡逻队引向北区。'},
  {id:'papers',name:'取回撤离坐标',site:'文萃楼档案室',x:-59,z:1,kind:'clear' as const,seconds:0,count:8,
@@ -49,5 +50,5 @@ export function isSave(value:unknown):value is SaveData {
  const gear=!!s.ammo&&!!s.reserve&&AMMO_KEYS.every(id=>Number.isInteger(s.ammo[id])&&s.ammo[id]>=0&&s.ammo[id]<=WEAPONS[id].capacity&&Number.isInteger(s.reserve[id])&&s.reserve[id]>=0);
  if(s.character!==undefined&&!isCharacterId(s.character)||s.thirdPerson!==undefined&&typeof s.thirdPerson!=='boolean')return false;
  for(const id of ['thompson','m72'] as const){if((s.ammo?.[id]!==undefined||s.reserve?.[id]!==undefined||s.weapon===id)&&(!Number.isInteger(s.ammo?.[id])||s.ammo[id]<0||s.ammo[id]>WEAPONS[id].capacity||!Number.isInteger(s.reserve?.[id])||s.reserve[id]<0))return false;}
- return s.version===3&&['campaign','explore'].includes(s.mode)&&CLASSES.includes(s.cls)&&Number.isFinite(s.elapsed)&&s.elapsed>=0&&Number.isInteger(s.stage)&&s.stage>=0&&s.stage<OBJECTIVES.length&&Number.isFinite(s.health)&&s.health>0&&s.health<=100&&Number.isFinite(s.armor)&&s.armor>=0&&s.armor<=100&&Number.isInteger(s.kills)&&s.kills>=0&&Number.isInteger(s.medkits)&&s.medkits>=0&&Array.isArray(s.looted)&&s.looted.every(id=>/^supply\d+$/.test(id))&&Array.isArray(s.unitHealth)&&[23,38].includes(s.unitHealth.length)&&s.unitHealth.every(h=>Number.isFinite(h)&&h>=0&&h<=100)&&gear&&Object.hasOwn(WEAPONS,s.weapon)&&inBounds&&['sun','overcast','snow','sunset','night','rain'].includes(s.weather);
+ return s.version===3&&['campaign','explore'].includes(s.mode)&&CLASSES.includes(s.cls)&&Number.isFinite(s.elapsed)&&s.elapsed>=0&&Number.isInteger(s.stage)&&s.stage>=0&&s.stage<OBJECTIVES.length&&Number.isFinite(s.health)&&s.health>0&&s.health<=100&&Number.isFinite(s.armor)&&s.armor>=0&&s.armor<=100&&Number.isInteger(s.kills)&&s.kills>=0&&Number.isInteger(s.medkits)&&s.medkits>=0&&Array.isArray(s.looted)&&s.looted.every(id=>/^supply\d+$/.test(id))&&Array.isArray(s.unitHealth)&&[19,23,34,38].includes(s.unitHealth.length)&&s.unitHealth.every(h=>Number.isFinite(h)&&h>=0&&h<=100)&&gear&&Object.hasOwn(WEAPONS,s.weapon)&&inBounds&&['sun','overcast','snow','sunset','night','rain'].includes(s.weather);
 }

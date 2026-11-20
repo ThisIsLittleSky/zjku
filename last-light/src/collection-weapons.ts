@@ -26,7 +26,9 @@ function removeDisplayProps(root: THREE.Object3D, id: string) {
 }
 
 export function collectionWeapon(id: WeaponId): WeaponModel | null {
-  if(!['knife','butterfly','katana','thompson','m72'].includes(id))return null;
+  // 普通小刀改走 weapons.ts 里的程序化刀身 + fp-hand 手部模型：
+  // selected/knife.glb 自带的一体化手臂糊成一团，握把和手分不开，挥砍也没法绕握把转。
+  if(!['butterfly','katana','thompson','m72'].includes(id))return null;
   const asset=copyAsset(id);if(!asset)return null;
   const root=new THREE.Group(),visual=new THREE.Group(),rear=new THREE.Group();
   root.name=`imported-${id}`;root.add(visual,rear);visual.add(asset.root);
