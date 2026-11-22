@@ -11,6 +11,8 @@ export type StepKind =
  | 'install'     // 按住 F 安装/操作
  | 'qte'         // 小游戏
  | 'defend'      // 守点
+ | 'aed'         // AED：三步都要准星对准目标再按 F
+ | 'interact'    // 对场景道具按 F（比如宿舍前的石虎雕像）才推进
  | 'extract';    // 登机
 
 export type EnemyKind = 'rifle' | 'sniper' | 'pistol' | 'melee';
@@ -19,7 +21,7 @@ export type QteId = 'cpr' | 'aed' | 'tug' | 'skate' | 'fire' | 'minigun' | 'quiz
 export type ItemId =
  | 'letter' | 'knife' | 'deagle' | 'katana' | 'ak' | 'awp' | 'thompson' | 'm72' | 'butterfly'
  | 'medkit' | 'food-burger' | 'food-fries' | 'food-chicken'
- | 'key-car' | 'flare' | 'lighter' | 'c4' | 'strength-pill'
+ | 'key-car' | 'flare' | 'lighter' | 'c4' | 'strength-pill' | 'relic' | 'extinguisher'
  | 'ammo-pistol' | 'ammo-rifle' | 'ammo-sniper' | 'ammo-rocket';
 
 export interface DialogueLine {who:string; text:string; tone?:'npc'|'radio'|'self';}
@@ -27,7 +29,7 @@ export interface DialogueLine {who:string; text:string; tone?:'npc'|'radio'|'sel
 export interface ItemDef {
   id:ItemId;
   name:string;
-  kind:'weapon' | 'key' | 'heal' | 'food' | 'ammo';
+  kind:'weapon' | 'key' | 'heal' | 'food' | 'ammo' | 'tool';
   /** 占不占格：弹药类永远不占（自动并格），其余按 true 处理 */
   slot:boolean;
   /** 可直接按 G 丢弃 */
@@ -39,7 +41,7 @@ export interface ItemDef {
   note?:string;
 }
 
-export interface EnemyGroup {kind:EnemyKind; x:number; z:number; count:number; spread:number;}
+export interface EnemyGroup {kind:EnemyKind; x:number; z:number; count:number; spread:number; name?:string; hp?:number; drone?:boolean;}
 
 export interface Reward {
   coins?:number;
@@ -70,9 +72,12 @@ export interface StepDef {
   npc?:string;
   qte?:QteId;
   item?:ItemId;
+  pickupAtSite?:boolean;
   /** 完成后掉在地上的东西 */
-  drops?:{item:ItemId; x:number; z:number}[];
+  drops?:{item:ItemId; x:number; z:number; count?:number}[];
   speech?:DialogueLine[];
+  /** 台词时机：enter=到场就播（默认 reach/narrative/defend/clear/install），interact=按 F 或拾取时开口（默认 talk/interact/qte/pickup） */
+  speechWhen?:'enter' | 'interact';
   reward?:Reward;
   optional?:boolean;
   /** 支线窗口，超时作废（秒） */
@@ -95,6 +100,18 @@ export interface ChapterDef {
 
 export interface Host {
   toast(text:string):void;
+  /** 对话是否还在播（不播完不推进步骤，免得下一句把上一句顶掉） */
+  isTalking():boolean;
+  /** 在操场起降点点燃信号棒：成功返回 true（主循环里顺手把直升机叫来） */
+  flareSignal():boolean;
+  hasItem(item:ItemId):boolean;
+  consumeItem(item:ItemId):boolean;
+  hasLiveNpc(id:string):boolean;
+  npcInteractable(step:StepDef):boolean;
+  extractReady?(step:StepDef):boolean;
+  plantC4():void;
+  stepCompleted(step:StepDef):void;
+  cancelQte():void;
   playerPos():{x:number;y:number;z:number};
   say(lines:DialogueLine[], onDone?:()=>void):void;
   spawnEnemies(step:StepDef):void;

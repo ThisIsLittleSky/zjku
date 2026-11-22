@@ -34,6 +34,12 @@ const SPEC: Record<string, CivilianSpec> = {
   girl1: {file: 'c_npc_student_female.glb', idle: 'HumanArmature|Female_Idle', walk: 'HumanArmature|Female_Run', height: 1.63, facing: 0},
   girl2: {file: 'c_npc_student_female.glb', idle: 'HumanArmature|Female_Idle', walk: 'HumanArmature|Female_Run', height: 1.61, facing: 0, tint: '#8b6b78', tintStrength: .4},
   wounded: {file: 'c_npc_student_male.glb', idle: 'HumanArmature|Man_Idle', walk: 'HumanArmature|Man_Run', height: 1.72, facing: 0, tint: '#7a6a5c', tintStrength: .35},
+  // 三号公寓的宿管大爷：灭火任务的出题人，也是发奖励的人（奖励摆地上，他自己不过来塞）。
+  dormkeeper: {file: 'c_npc_teacher_male.glb', idle: 'HumanArmature|Man_Idle', walk: 'HumanArmature|Man_Run', height: 1.68, facing: 0, tint: '#4e5a63', tintStrength: .62},
+  // 致真楼 C 座的计算机学长：答题环节的 NPC，之前没有条目，一直被当成老师渲染。
+  senior: {file: 'c_npc_student_male.glb', idle: 'HumanArmature|Man_Idle', walk: 'HumanArmature|Man_Run', height: 1.76, facing: 0, tint: '#3f4a6b', tintStrength: .5},
+  // 拔河对面拉着绳子的五个学生：可以被枪打死，打死一个绳子就轻一分。
+  puller: {file: 'c_npc_student_male.glb', idle: 'HumanArmature|Man_Idle', walk: 'HumanArmature|Man_Run', height: 1.74, facing: 0, tint: '#5a5340', tintStrength: .45},
 };
 
 const loader = new GLTFLoader();

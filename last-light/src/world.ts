@@ -13,18 +13,19 @@ import {buildZhizhen,buildWencui,buildQinmian} from './academic.ts';
 import {buildZhixing} from './zhixing.ts';
 import {buildSportsVenue} from './sports.ts';
 import {buildAxisLandscape} from './landscape.ts';
-import {buildGardenPark,buildTestField} from './grounds.ts';
+import {buildGardenPark,buildTestField,buildRoadsideParking} from './grounds.ts';
 import {buildLamps} from './lamps.ts';
 import {buildGrassTufts,lawnTexture} from './grass.ts';
 import type {Lawn} from './grass.ts';
 
-export interface Landmark {name:string;x:number;z:number;w:number;d:number;h:number;kind:'white'|'brick'|'dorm'|'park'|'field';}
+export interface Landmark {name:string;x:number;z:number;w:number;d:number;h:number;kind:'white'|'brick'|'dorm'|'park'|'field'|'parking';}
 export const LANDMARKS:Landmark[]=[
  {name:'知行楼',x:-56,z:104,w:72,d:49,h:20,kind:'white'},
  {name:'行政办公楼',x:55,z:103,w:69,d:51,h:20,kind:'white'},
  // The two 国际学术交流中心 plots were never built: a garden park west, a test field east.
  {name:'西区花园',x:-158,z:105,w:64,d:61,h:0,kind:'park'},
- {name:'东区试验田',x:161,z:105,w:67,d:61,h:0,kind:'field'},
+ {name:'东区停车场',x:161,z:148.5,w:82,d:20,h:0,kind:'parking'},
+ {name:'东区实验田',x:161,z:105,w:67,d:61,h:0,kind:'field'},
  {name:'文萃楼',x:-59,z:1,w:74,d:64,h:23,kind:'brick'},
  {name:'致真楼 A 座 · 文法学院',x:77,z:15,w:33,d:38,h:24,kind:'brick'},
  {name:'致真楼 B 座 · 外语学院',x:37,z:15,w:33,d:38,h:24,kind:'brick'},
@@ -272,7 +273,7 @@ export class Campus { scene:THREE.Scene; physics:RAPIER.World; solids:THREE.Obje
    return [[x0,x1,z0,z1]];
   };
   // The venue and the two former building plots are grass/soil, not paving.
-  const holes:Rect[]=[[-218,-120,-304,-108],[-190,-126,74.5,135.5],[127.5,194.5,74.5,135.5],[-103.4,-78.6,-148.6,-131.4]];
+  const holes:Rect[]=[[-218,-120,-304,-108],[-190,-126,74.5,135.5],[127.5,194.5,74.5,159.5],[-103.4,-78.6,-148.6,-131.4]];
   const carved:Rect[]=[];
   for(const [x0,x1] of xs)for(const [z0,z1] of zs)for(const piece of spur([x0,x1,z0,z1])){
    let pieces:Rect[]=[piece];
@@ -323,7 +324,11 @@ export class Campus { scene:THREE.Scene; physics:RAPIER.World; solids:THREE.Obje
    const lawnMat=new THREE.MeshStandardMaterial({map:lawnMap,roughness:1});lawnMat.userData.surface='grass';
    this.snowMaterials.push(lawnMat);
    this.box(x,.13,z,w,.28,d,lawnMat);
-   lawnList.push({x,z,w,d,top:.27});
+   // 三号公寓中庭铺了地砖：把这块从草坪里挖掉，不然草会顺着砖缝长到广场上。
+   if(Math.abs(x-175)<.01&&Math.abs(z+190)<.01)lawnList.push({x,z,w,d,top:.27,holes:[[173.1,-190.5,51.2,40]]});
+   // 明德楼 B 的 C4 安装台要保持干净可读，不能被近景草簇盖住。
+   else if(Math.abs(x+24)<.01&&Math.abs(z+170)<.01)lawnList.push({x,z,w,d,top:.27,holes:[[-30,-172,4.8,4.8]]});
+   else lawnList.push({x,z,w,d,top:.27});
   }
   buildGrassTufts(this,lawnList,.42,.22);
   for(const b of LANDMARKS){
@@ -332,8 +337,28 @@ export class Campus { scene:THREE.Scene; physics:RAPIER.World; solids:THREE.Obje
    else if(b.name==='文萃楼')buildWencui(this,b);
    else if(b.name==='勤勉楼')buildQinmian(this,b);
    else if(b.kind==='park')buildGardenPark(this,b.x,b.z,b.w,b.d);
+   else if(b.kind==='parking')buildRoadsideParking(this,b.x,b.z,b.w,b.d);
    else if(b.kind==='field')buildTestField(this,b.x,b.z,b.w,b.d);
    else if(!b.name.startsWith('明德楼')&&!b.name.includes('食堂'))this.building(b);
+  }
+  // 三号公寓的 C 字补楼放在东侧，U 形开口朝西（原来的缺口朝东，与实景相反）。
+  {
+   const wall=this.mat('#d4d4c7'),roof=this.mat('#969c98'),trim=this.mat('#e5e3d6');
+   this.box(205.8,11,-190.5,13.4,22,90,wall,true);
+   this.box(205.8,22.22,-190.5,13.9,.45,90.5,trim);
+   this.box(205.8,22.48,-190.5,12.4,.12,89.6,roof);
+   // 东侧楼的正面朝西：窗户、阳台、雨棚全做在 x≈199.1 这一侧，门脸从西面承接。
+   const glass=this.mat('#8fa3ad',.35);
+   for(let f=0;f<5;f++)for(let i=-4;i<=4;i++){
+    const y=3.2+f*4.2,z=-190.5+i*9.2;
+    this.box(199.05,y,z,.12,1.5,2.4,glass,false,false);
+    this.box(199.0,y-1.1,z,.5,.16,3.0,trim,false,false);
+   }
+   for(let i=-4;i<=4;i++){
+    this.box(198.9,2.6,-190.5+i*9.2,.9,.16,2.0,trim,true,false);
+   }
+   const tile3=this.mat('#b0b2a8');
+   this.box(173.1,.155,-190.5,51.2,.25,40,tile3,true,false).name='dorm3-courtyard-paving';
   }
   buildMingde(this);
   buildDining(this,'shiyuan');
@@ -380,7 +405,7 @@ export class Campus { scene:THREE.Scene; physics:RAPIER.World; solids:THREE.Obje
   for(const x of [-20,20])for(let z=-50;z<150;z+=35){this.batch(x,.55,z,2.5,.15,.65,wood);this.batch(x,.95,z-.32,2.5,.7,.12,wood);for(const dx of [-.9,.9])this.batch(x+dx,.3,z,.12,.6,.5,iron);this.collider(x,.6,z,2.5,1.2,.7);}
   for(const b of LANDMARKS.filter(b=>b.kind!=='dorm')){const x=b.x+b.w/2+4,z=b.z+b.d/2;this.box(x,.65,z,.65,1.3,.65,this.mat('#485e55'),true);}
   for(const [x,z] of [[30,146],[-89,56],[129,-69],[-110,-82],[76,-90],[-43,146],[19,-54],[85,-260]])this.dynamicCrate(x,z);
-  for(let i=0;i<8;i++){const x=130+i*9,z=146;this.box(x,.7,z,2.9,1.2,5.8,this.mat(i%3===0?'#6e3d31':'#c5c7be'),true);this.box(x,1.55,z+.3,2.6,.7,2.8,this.mat('#4b5a5d'));}
+
  }
  dynamicCrate(x:number,z:number){const mesh=this.box(x,.8,z,1.5,1.5,1.5,this.mat('#a18c60'));const body=this.physics.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(x,.8,z).setLinearDamping(.35).setAngularDamping(.4));this.physics.createCollider(RAPIER.ColliderDesc.cuboid(.75,.75,.75).setMass(7).setFriction(.7).setRestitution(.15),body);mesh.userData.body=body;mesh.userData.surface='wood';this.bodies.push({mesh,body});this.solids.push(mesh);return mesh;}
  mountains(){

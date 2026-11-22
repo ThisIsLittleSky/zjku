@@ -31,7 +31,7 @@ export class Dialogue {
    return;
   }
   this.hold+=dt;
-  if(this.hold>6)this.advance();
+  // 不再自动翻页：一句一句按 F 看完，玩家自己控制节奏。
  }
 
  /** 返回 true 表示这次按键被对话吃掉了。 */
@@ -49,6 +49,12 @@ export class Dialogue {
   this.lines=[];this.index=0;this.shown=0;
   $('dialogue').classList.add('hidden');
   const done=this.onDone;this.onDone=undefined;done?.();
+ }
+
+ /** 直接丢弃当前台词，不触发回调：换章时用，避免旧台词的回调把新步骤推掉。 */
+ cancel(){
+  this.lines=[];this.index=0;this.shown=0;this.onDone=undefined;
+  $('dialogue').classList.add('hidden');
  }
 
  private render(){

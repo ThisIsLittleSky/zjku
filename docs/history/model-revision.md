@@ -260,7 +260,7 @@
   - `damage()`：护甲优先吸收（护甲 ≥60 吸收 70%，否则 45%），取代原来直接扣血。
   - `updateCampaign()`：clear 段按住 E 3 秒；hold 段在半径 16 m 内累计 `holdTime`（离开会缓慢回退），每 24 秒刷一波（最多 3 波，从守点外圈 26 m 生成）；extract 段 `spawnHeli()` 生成直升机并下降到跑道上方，按 E 结算。
   - QA：`__game` 增加 `jump(n)` / `clear()` / `interact()` / `resume()` 与 `cls` / `armor` / `driving` / `heli` 字段，供 `scripts/campaign-classes.mjs` 回归。
-- 玩法设计文档：`docs/gameplay-design.md`（职业表、7 段主线、每个建筑/地块的玩法钩子与跨系统点子）。
+- 当时的玩法设计稿现归档为 [`docs/campaign/design-history.md`](../campaign/design-history.md)，内容已被 [`当前玩法说明`](../campaign/current-gameplay.md) 与现行战役代码取代。
 - 验证：`scripts/campaign-classes.mjs` 跑通选人 → 突击手 → 狙击手 → 汽车兵上车行驶 → 守点计时 → 直升机进场，无控制台错误；tsc 0 错、test 11/11、build 成功。截图 `artifacts/campaign/*.png`。
 
 ## 2026-11-18 本轮产物与验证

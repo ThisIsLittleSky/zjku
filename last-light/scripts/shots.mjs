@@ -1,96 +1,48 @@
+// 截图核对：HUD、手持通知书、三号公寓三层火、一号公寓 C 字。
 import {chromium} from '@playwright/test';
 import fs from 'node:fs';
+const out='artifacts/shots';
+fs.mkdirSync(out,{recursive:true});
+const browser=await chromium.launch({headless:true,executablePath:'C:/Users/SKY/AppData/Local/ms-playwright/chromium-1234/chrome-win64/chrome.exe',args:['--enable-webgl','--ignore-gpu-blocklist']});
+const page=await browser.newPage({viewport:{width:1600,height:900}});
+await page.goto('http://127.0.0.1:5173/?qa=1');
+await page.waitForFunction(()=>window.__game,{timeout:90000});
+await page.click('#mode-campaign');await page.click('#start');
+await page.waitForTimeout(1500);
+const g=(fn,...args)=>page.evaluate(([fn,args])=>window.__game[fn](...args),[fn,args]);
 
-const configPath = process.argv[2] ?? 'scripts/shots.json';
-const config = JSON.parse(fs.readFileSync(configPath, 'utf8').replace(/^\uFEFF/, ''));
-const outDir = config.outDir ?? 'artifacts/shots';
-fs.mkdirSync(outDir, {recursive: true});
+// 1) 行政楼刀战 + HUD
+await g('campaignTo',1);await page.waitForTimeout(400);await g('campaignStep',1);
+await page.waitForTimeout(1500);
+await page.screenshot({path:`${out}/01-hud-enemies.png`});
 
-const browser = await chromium.launch({
-  headless: true,
-  executablePath: config.chrome ?? 'C:/Users/SKY/AppData/Local/ms-playwright/chromium-1234/chrome-win64/chrome.exe',
-  args: ['--enable-webgl', '--ignore-gpu-blocklist'],
-});
-const report = {errors: [], views: []};
-try {
-  const page = await browser.newPage({viewport: {width: 1600, height: 1000}, deviceScaleFactor: 1});
-  page.on('pageerror', e => report.errors.push(e.message));
-  page.on('console', m => { if (m.type() === 'error') report.errors.push(m.text()); });
-  page.on('response', r => { if (r.status() >= 400) report.errors.push(`${r.status()} ${r.url()}`); });
-  const query=new URLSearchParams();
-  if(!config.menuOnly)query.set('qa','1');
-  if(config.menuView)query.set('menu',config.menuView.join(','));
-  await page.goto('http://127.0.0.1:5173/' + (query.toString()?'?'+query:''));
-  await page.waitForFunction(() => document.getElementById('loading')?.classList.contains('hidden'), {timeout: 150000});
+// 2) 手持录取通知书（横幅关闭，只看手上的纸）
+await page.evaluate(()=>{const G=window.__game;G.weapon('letter');G.look(0.9,-0.1);});
+await page.waitForTimeout(1200);
+await page.screenshot({path:`${out}/02-letter-in-hand.png`});
 
-  if (config.weather) {
-    await page.click('#settings-open');
-    await page.selectOption('#weather', config.weather);
-    await page.click('[data-close="settings"]');
-    await page.waitForTimeout(800);
-  }
+// 3) 三号公寓三层火
+await g('campaignTo',6);await page.waitForTimeout(400);await g('campaignStep',2);
+await page.waitForTimeout(1200);
+await g('teleport',178,-190,1);
+await page.waitForTimeout(900);
+await page.evaluate(()=>window.__game.look(Math.PI/2,0.30));
+await page.waitForTimeout(700);
+await page.screenshot({path:`${out}/03-fire-dorm3.png`});
 
-  if (config.menuViews) {
-    for (let i = 0; i < config.menuViews.length; i++) {
-      const q = new URLSearchParams({menu: config.menuViews[i].join(',')});
-      await page.goto('http://127.0.0.1:5173/?' + q);
-      await page.waitForFunction(() => document.getElementById('loading')?.classList.contains('hidden'), {timeout: 150000});
-      await page.waitForTimeout(config.menuWait ?? 2200);
-      await page.screenshot({path: `${outDir}/menu-${i}.png`});
-      report.views.push({name: `menu-${i}`, view: config.menuViews[i], state: await page.evaluate(() => window.__game?.state?.() ?? null)});
-    }
-    console.log(JSON.stringify({errors: report.errors, views: report.views.map(v => v.name)}, null, 2));
-    fs.writeFileSync(`${outDir}/report.json`, JSON.stringify(report, null, 2));
-    process.exit(report.errors.length ? 1 : 0);
-  }
+// 4) 一号公寓 C 字俯瞰
+await g('teleport',172,120,14);
+await page.waitForTimeout(900);
+await page.evaluate(()=>window.__game.look(Math.PI,0.62));
+await page.waitForTimeout(600);
+await page.screenshot({path:`${out}/04-dorm1-cshape.png`});
 
-  if (config.menu !== false) {
-    await page.waitForTimeout(config.menuWait ?? 2200);
-    await page.screenshot({path: `${outDir}/menu.png`});
-    report.views.push({name: 'menu', state: await page.evaluate(() => window.__game?.state?.() ?? null)});
-    if (config.menuOnly) {
-      console.log(JSON.stringify({errors: report.errors, views: report.views.map(v => v.name)}, null, 2));
-      process.exit(report.errors.length ? 1 : 0);
-    }
-  }
+// 5) 实验田（护栏已删）
+await g('teleport',161,150,3);
+await page.waitForTimeout(900);
+await page.evaluate(()=>window.__game.look(Math.PI,.35));
+await page.waitForTimeout(600);
+await page.screenshot({path:`${out}/05-field-nofence.png`});
 
-  await page.click(config.mode === 'campaign' ? '#mode-campaign' : '#mode-explore');
-  await page.click('#start');
-  await page.waitForTimeout(400);
-  if (config.mode === 'campaign') {
-    const card = await page.$('#select:not(.hidden) [data-class]');
-    if (card) {
-      await page.click(`[data-class="${config.cls ?? 'assault'}"]`);
-      await page.waitForTimeout(700);
-    }
-  }
-  await page.waitForTimeout(700);
-  await page.keyboard.press('KeyP');
-
-  for (const view of config.views ?? []) {
-    await page.evaluate(v => {
-      const g = window.__game;
-      if (v.weapon) g.weapon(v.weapon);
-      if (v.stage !== undefined) g.jump(v.stage);
-      if (v.aim !== undefined) g.aim(v.aim);
-      g.teleport(v.x, v.z, v.y ?? 1);
-      const dx = v.tx - v.x, dz = v.tz - v.z;
-      const yaw = v.yaw ?? Math.atan2(-dx, -dz);
-      const dist = Math.hypot(dx, dz) || 1;
-      const pitch = v.pitch ?? Math.atan2((v.ty ?? 4) - ((v.y ?? 1) + 0.72), dist);
-      g.look(yaw, pitch);
-    }, view);
-    await page.waitForTimeout(view.wait ?? 900);
-    await page.screenshot({path: `${outDir}/${view.name}.png`});
-    report.views.push({name: view.name, state: await page.evaluate(() => window.__game.state())});
-  }
-  console.log(JSON.stringify({errors: report.errors, views: report.views.map(v => ({name: v.name, draws: v.state?.draws, tris: v.state?.triangles, fps: v.state?.fps}))}, null, 2));
-  if (report.errors.length) process.exitCode = 1;
-} catch (e) {
-  report.failure = e.stack;
-  console.error(e);
-  process.exitCode = 1;
-} finally {
-  fs.writeFileSync(`${outDir}/report.json`, JSON.stringify(report, null, 2));
-  await browser.close();
-}
+await browser.close();
+console.log('shots written to '+out);

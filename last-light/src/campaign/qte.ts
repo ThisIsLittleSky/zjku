@@ -9,18 +9,22 @@ export interface QteOptions{
  id:QteId;
  /** 吃了大力丸：拔河省力 */
  strong?:boolean;
+ /** 拔河对面还站着几个人（每死一个就少一分力） */
+ crew?:number;
+ /** 拔河时红线位置回调：0 在对面那头，1 在玩家这头 */
+ onTug?:(pull:number)=>void;
  onDone:(ok:boolean)=>void;
 }
 
 const TITLES:Record<string,string>={
- cpr:'心肺复苏 · 30 : 2',
+ cpr:'心肺复苏 · 跟随节拍完成 30 次按压',
  aed:'AED 除颤',
  tug:'拔河 · 把红线拽过来',
  skate:'滑板过障碍',
  fire:'灭火器 · 对准火根',
  minigun:'加特林 · 守住操场',
- 'quiz-teacher':'学长的五个问题',
- 'quiz-shop':'校园常识 · 答对一题 25 金币',
+ 'quiz-teacher':'学长的四道题',
+ 'quiz-shop':'明湖行动问答 · 答对一题 25 金币',
 };
 
 export class Qte{
@@ -32,11 +36,6 @@ export class Qte{
  private raf=0;
  private cleanups:(()=>void)[]=[];
 
- // cpr
- private pressWindow=0;
- private pressBeat=0;
- private hits=0;
- private misses=0;
  // aed
  private aedStep=0;
  // tug
@@ -47,6 +46,10 @@ export class Qte{
  // skate
  private skateIndex=0;
  private skateAir=0;
+ private skateClock=0;
+ private skateLane:'left'|'right'='left';
+ private tugHeld=false;
+ private tugPressedCycle=-1;
  // quiz
  private questions:Question[]=[];
  private quizIndex=0;
@@ -71,7 +74,7 @@ export class Qte{
    case 'fire':return this.buildFire();
    case 'skate':return this.buildSkate();
    case 'quiz-teacher':return this.buildQuiz(TEACHER_QUESTIONS,1);
-   case 'quiz-shop':return this.buildQuiz(SHOP_QUESTIONS,3);
+   case 'quiz-shop':return this.buildQuiz(SHOP_QUESTIONS,1);
    case 'minigun':return this.buildMinigun();
    default:return;
   }
@@ -85,29 +88,46 @@ export class Qte{
   if(n)n.style.width=`${Math.max(0,Math.min(1,fraction))*100}%`;
  }
 
- // ————— 心肺复苏：跟着节拍按空格，30 下 —————
+ // ————— 心肺复苏：跟着节拍器按 30 下，不进窗只是不算，不判失败 —————
  private buildCpr(){
-  this.bar('跟着节拍按压胸部 · 每一下都要落在亮点里');
-  this.hint('空格 按压 · 缺口太大就失败');
-  this.pressBeat=.9;
+  this.bar('跟随屏幕节拍按下空格或 F · 完成 30 次按压','0%');
+  this.body().innerHTML+=`<p class="qte-note">以亮起的节拍提示为准。按早或按晚不计数，可继续跟拍。</p><div class="qte-beat"><i id="qte-beat"></i></div>`;
+  this.hint('空格 / F 按压 · Esc 退出');
+  this.cprClock=0;this.cprHits=0;this.cprPressedBeat=-1;
  }
+ private cprClock=0;
+ private cprHits=0;
+ private cprPressedBeat=-1;
+ private readonly cprStart=20;   // 前 20 下算热身，可以先找节拍
+ private cprCycle=.82;
  private updateCpr(dt:number){
-  this.pressBeat-=dt;
-  if(this.pressBeat<=0){
-   // 没跟上
-   this.misses++;
-   this.pressBeat=.9;
-   if(this.misses>=4)return this.finish(false);
-   this.setFill(this.hits/30);
+  this.cprClock+=dt;
+  const beat=Math.floor(this.cprClock/this.cprCycle);
+  const phase=this.cprClock-beat*this.cprCycle;
+  const dot=this.el.querySelector('#qte-beat') as HTMLElement|null;
+  if(dot){
+   const near=phase<.34||phase>this.cprCycle-.12;
+   dot.style.transform=`scale(${near?1.55:.9})`;
+   dot.style.opacity=near?'1':'.35';
   }
-  this.pressWindow=.9-this.pressBeat;
-  if(this.pressWindow>.18&&this.pressWindow<.55){/* 命中窗 */}
-  this.meter(`${this.hits} / 30`);
+  this.setFill(this.cprHits/30);
+  this.meter(`${this.cprHits} / 30${this.cprHits<this.cprStart?' · 找节拍':''}`);
+  if(this.cprHits>=30)this.finish(true);
  }
  private pressCpr(){
-  if(this.pressWindow>=.16&&this.pressWindow<=.62){this.hits++;this.pressBeat=.9;this.setFill(this.hits/30);}
-  else {this.misses++;if(this.misses>=4)return this.finish(false);}
-  if(this.hits>=30)this.finish(true);
+  const beat=Math.floor(this.cprClock/this.cprCycle);
+  const phase=this.cprClock-beat*this.cprCycle;
+  // 允许在「嗒」前后一点点按：进窗才算一下，同一拍只算一次。
+  const inWindow=phase<.34||phase>this.cprCycle-.12;
+  if(inWindow&&this.cprPressedBeat!==beat){
+   this.cprPressedBeat=beat;
+   this.cprHits++;
+   this.setFill(this.cprHits/30);
+   this.meter(`${this.cprHits} / 30`);
+   return;
+  }
+  // 压偏/压早：只给反馈，不判失败。
+  this.meter(`${this.cprHits} / 30 · 跟上节拍`);
  }
 
  // ————— AED：贴电极 → 插插头 → 按绿键 —————
@@ -129,20 +149,40 @@ export class Qte{
   this.markAed();
  }
 
- // ————— 拔河：连打空格，红线要过界 —————
+ // ————— 拔河：对面人数决定回拉速度；绿灯按空格快速发力，长按是慢速替代 —————
  private buildTug(){
-  this.bar('连打空格把红线拽过来','4%');
-  this.hint('空格 用力 · 松手就退回去');
-  this.pull=this.options.strong?.16:.04;
+  this.tugCrew=Math.max(0,Math.min(5,this.options.crew??5));
+  this.bar(this.tugCrew>0?`对面 ${this.tugCrew} 个人在拉 · 看绿灯发力`:'对面没人了 · 看绿灯发力','32%');
+  this.body().innerHTML+='<div class="qte-steps"><div class="qte-step on" id="tug-cue">等待发力窗口</div></div><p class="qte-note">绿灯亮时按空格，拉力更强；按住空格也能慢慢拉回红线。</p>';
+  this.hint('绿灯时按空格 · 按住可持续发力 · Esc 退出');
+  this.pull=.32;
  }
+ private tugCrew=5;
  private updateTug(dt:number){
-  this.pull-=dt*(this.options.strong?.055:.085);
-  if(this.pull<0)this.pull=0;
+  // 绿灯节拍能快速推进；长按是较慢但可用的替代输入。对面人数越多，红线回退越快。
+  const decay=(.01+.015*this.tugCrew)*(this.options.strong?.7:1);
+  this.pull=Math.max(0,this.pull-dt*decay);
+  if(this.tugHeld)this.pull=Math.min(1,this.pull+dt*.11*(this.options.strong?1.15:1));
+  const ready=this.t%1.3<.38;
+  const cue=this.el.querySelector('#tug-cue') as HTMLElement|null;
+  if(cue){cue.textContent=ready?'发力！现在按空格':'等待发力窗口';cue.classList.toggle('on',ready);}
   this.setFill(this.pull);
-  this.meter(`${Math.round(this.pull*100)}%`);
+  this.meter(this.tugCrew>0?`红线 ${Math.round(this.pull*100)}% · 对面 ${this.tugCrew} 人`:`红线 ${Math.round(this.pull*100)}%`);
+  this.options.onTug?.(this.pull);
   if(this.pull>=1)this.finish(true);
  }
- private pressTug(){this.pull=Math.min(1,this.pull+(this.options.strong?.075:.05));this.setFill(this.pull);}
+ private pressTug(){
+  const cycle=Math.floor(this.t/1.3);
+  if(cycle===this.tugPressedCycle)return;
+  this.tugPressedCycle=cycle;
+  const ready=this.t%1.3<.38;
+  this.pull=Math.min(1,this.pull+(ready?.18:.035)*(this.options.strong?1.15:1));
+  this.setFill(this.pull);
+  this.options.onTug?.(this.pull);
+  // 拉满就当场结算：以前只在下一帧的衰减之后再判，顶到 100% 会立刻被拽回 99%，
+  // 于是永远差一点点过不了。
+  if(this.pull>=1)this.finish(true);
+ }
 
  // ————— 灭火：按住 F 退火，火势自己会涨 —————
  private buildFire(){
@@ -163,26 +203,39 @@ export class Qte{
 
  // ————— 滑板：空格起跳，越过三个障碍 —————
  private buildSkate(){
-  this.bar('空格起跳越过障碍','0%');
-  this.hint('看准障碍过来的时机按空格');
-  this.skateIndex=0;this.skateAir=0;
+  this.bar('A/D 选路线 · 障碍亮起时按空格起跳','0%');
+  this.body().innerHTML+=`<div class="qte-steps"><div class="qte-step on" id="skate-lane">路线：左</div><div class="qte-step" id="skate-cue">障碍正在接近</div></div><p class="qte-note">每次跳跃前选左或右。落点正确且在起跳窗口内才会通过；失误可重试当前障碍。</p>`;
+  this.hint('A / ← 左 · D / → 右 · 空格起跳');
+  this.skateIndex=0;this.skateAir=0;this.skateClock=0;this.skateLane='left';
  }
  private updateSkate(dt:number){
+  this.skateClock+=dt;
+  const phase=this.skateClock%2.2;
+  const cue=this.el.querySelector('#skate-cue') as HTMLElement|null;
+  const lane=this.el.querySelector('#skate-lane') as HTMLElement|null;
+  const ready=phase>=1.05&&phase<=1.55;
+  if(cue){cue.textContent=ready?'起跳！':phase<1.05?'障碍正在接近':'窗口已过 · 等下一次';cue.classList.toggle('on',ready);}
+  if(lane)lane.textContent=`路线：${this.skateLane==='left'?'左':'右'}`;
   if(this.skateAir>0)this.skateAir=Math.max(0,this.skateAir-dt);
   this.setFill(this.skateIndex/3);
-  this.meter(`${this.skateIndex} / 3`);
+  this.meter(`${this.skateIndex} / 3 · 第 ${this.skateIndex+1} 个障碍`);
  }
  private pressSkate(){
-  if(this.skateAir>0)return;           // 空中不能再跳
-  this.skateAir=.42;
-  this.skateIndex++;
+  const phase=this.skateClock%2.2;
+  if(this.skateAir>0)return;
+  if(phase<1.05||phase>1.55){this.meter(`${this.skateIndex} / 3 · 时机不对，再看起跳提示`);return;}
+  const expected=this.skateIndex%2===0?'left':'right';
+  if(this.skateLane!==expected){this.meter(`${this.skateIndex} / 3 · 路线错误，重试当前障碍`);return;}
+  this.skateAir=.42;this.skateClock=0;this.skateIndex++;
   if(this.skateIndex>=3)this.finish(true);
  }
 
- // ————— 答题：学长 1 题过，商店 3 题拿钱 —————
+ // ————— 答题：学长四题答对一题过；商店抽三题，答对一题得奖励 —————
  private buildQuiz(pool:Question[],need:number){
   const count=this.id==='quiz-teacher'?pool.length:Math.min(3,pool.length);
-  this.questions=pickQuestions(pool,count).map(shuffleOptions);
+  // 学长的题固定顺序（Java 之父 → git → 面向对象 → 1+1），选项也不打乱：
+  // 玩家抱怨「问题顺序不对」，所以这里不再洗牌。
+  this.questions=pickQuestions(pool,count,this.id==='quiz-shop').map(q=>this.id==='quiz-shop'?shuffleOptions(q):q);
   this.quizNeed=need;
   this.renderQuiz();
  }
@@ -237,12 +290,16 @@ export class Qte{
  onKey(code:string,down:boolean):boolean{
   if(this.finished)return false;
   if(this.id==='fire'&&code==='KeyF'){this.holdFire(down);return true;}
-  if(!down)return code==='Space'||code==='KeyF';
+  if(!down){if(this.id==='tug'&&code==='Space')this.tugHeld=false;return code==='Space'||code==='KeyF';}
   switch(this.id){
    case 'cpr':if(code==='Space'||code==='KeyF'){this.pressCpr();return true;}break;
    case 'aed':if(/^Digit[1-3]$/.test(code)){this.keyAed(Number(code.slice(5)));return true;}break;
-   case 'tug':if(code==='Space'){this.pressTug();return true;}break;
-   case 'skate':if(code==='Space'){this.pressSkate();return true;}break;
+   case 'tug':if(code==='Space'){if(this.tugHeld)return true;this.tugHeld=true;this.pressTug();return true;}break;
+   case 'skate':
+    if(code==='KeyA'||code==='ArrowLeft'){this.skateLane='left';return true;}
+    if(code==='KeyD'||code==='ArrowRight'){this.skateLane='right';return true;}
+    if(code==='Space'){this.pressSkate();return true;}
+    break;
    case 'quiz-teacher':case 'quiz-shop':
     if(/^Digit[1-4]$/.test(code)){this.answer(Number(code.slice(5))-1);return true;}
     break;

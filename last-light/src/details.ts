@@ -43,6 +43,7 @@ export function buildCampusDetails(c:Campus){
  for(const b of (c.scene.userData.landmarks??[]) as {x:number;z:number;w:number;d:number;h:number;kind:string;name:string}[]){
   // 知行楼 has a real open courtyard built by zhixing.ts — no invented ring glazing,
   // no full-footprint parapets floating over the gap between its two wings.
+  if(b.kind==='park'||b.kind==='field'||b.kind==='parking')continue;
   if(b.name.startsWith('明德楼')||b.name.includes('食堂')||b.name.startsWith('致真楼')||b.name==='文萃楼'||b.name==='勤勉楼'||b.name==='知行楼')continue;
   for(const side of [-1,1])for(let y=2.4;y<b.h;y+=3.5){c.batch(b.x,y,b.z+side*(b.d/2+.3),b.w,.22,.5,edge);}
   const ring=b.name==='文萃楼'||b.name==='知行楼'||b.name==='行政办公楼'||b.name.startsWith('国际');

@@ -1,4 +1,4 @@
-﻿import test from 'node:test';
+import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Campaign} from '../src/campaign/runner.ts';
 import {CHAPTERS,CHAPTER_COUNT,STASHES,stepTotal} from '../src/campaign/script.ts';
@@ -13,7 +13,17 @@ function fakeHost(){
  const host:Host={
   toast:text=>log.push({kind:'toast',text}),
   playerPos:()=>stance,
-  say:lines=>log.push({kind:'say',text:lines.map(l=>l.text).join('/')}),
+  say:(lines,done)=>{log.push({kind:'say',text:lines.map(l=>l.text).join('/')});done?.();},
+  // 测试里没有对话层：永远“不在说话”，信号棒永远点得着
+  isTalking:()=>false,
+  flareSignal:()=>true,
+  hasItem:()=>true,
+  consumeItem:()=>true,
+  hasLiveNpc:()=>true,
+  npcInteractable:()=>true,
+  plantC4:()=>{},
+  stepCompleted:()=>{},
+  cancelQte:()=>{},
   spawnEnemies:step=>{alive=(step.enemies??[]).reduce((n,g)=>n+g.count,0);},
   spawnDrops:step=>log.push({kind:'drops',text:String(step.drops?.length??0)}),
   remainingEnemies:()=>alive,
@@ -57,7 +67,9 @@ test('the campaign can be walked from the gate to the ending',()=>{
   // 需要按住 F 的步骤给足时间；其余靠 interact / 自动判定
   if(step.kind==='install'){for(let i=0;i<80&&!campaign.done;i++)campaign.hold(.1);}
   else if(step.kind==='defend'){for(let i=0;i<700&&!campaign.done;i++)campaign.update(.5);}
-  else if(step.kind==='pickup'&&step.item)campaign.completePickup(step.item);
+  else if(step.kind==='pickup')campaign.completePickup(step.item??step.drops![0].item);
+  // AED 的三段（贴片 → 插头 → 绿键）在真机里由主循环的准星判定驱动，这里直接收尾
+  else if(step.kind==='aed')campaign.finishAed();
   else campaign.interact();
   campaign.update(.1);
   if(campaign.stepDef===step&&step.kind==='reach')campaign.update(.1);
@@ -67,31 +79,43 @@ test('the campaign can be walked from the gate to the ending',()=>{
  assert.equal(campaign.chapter,CHAPTERS.length-1);
 });
 
-test('a missed optional window skips instead of stalling',()=>{
- const rig=fakeHost();
- const campaign=new Campaign(rig.host);
- const index=CHAPTERS.findIndex(c=>c.steps.some(s=>s.optional&&s.window));
- assert.ok(index>=0,'剧本里应当有带窗口的支线');
- campaign.start();
- campaign.enterChapter(index);
- // 跳到支线那一步
- let guard=0;
- while(!campaign.done&&!campaign.stepDef.optional&&guard++<40){
-  const step=campaign.stepDef;rig.moveTo(step.x,step.z,step.y??0);rig.killAll();
-  if(step.kind==='install'){for(let i=0;i<80;i++)campaign.hold(.1);}else campaign.interact();
-  campaign.update(.1);
- }
- const target=campaign.stepDef;
- assert.ok(target.optional,'没走到支线');
- for(let t=0;t<(target.window??0)+2;t+=.5)campaign.update(.5);
- assert.notEqual(campaign.stepDef,target,'窗口过期后应当跳过支线');
+test('supplies require a local pickup before the keeper, fire and senior',()=>{
+ const rig=fakeHost(),campaign=new Campaign(rig.host);
+ campaign.enterChapter(6);
+ assert.deepEqual(campaign.chapterDef.steps.map(s=>s.id),['food','keeper','fire','quiz']);
+ const food=campaign.stepDef;
+ campaign.skip();campaign.completePickup('medkit');
+ assert.equal(campaign.stepDef.id,'food');
+ rig.moveTo(food.x,food.z);campaign.interact();campaign.update(600);
+ assert.equal(campaign.stepDef.id,'food');
+ campaign.completePickup('food-chicken');
+ assert.equal(campaign.stepDef.id,'keeper');
+ const saved=campaign.snapshot();
+ campaign.restore({...saved,step:0});
+ assert.equal(campaign.stepDef.id,'keeper');
+ campaign.restore({...saved,stepId:'food',legacyFireCompleted:true});
+ campaign.completePickup('medkit');
+ assert.equal(campaign.stepDef.id,'quiz');
 });
 
-test('inventory stacks heals and food, keeps the letter and refuses overflow',()=>{
+test('optional challenges wait for the player to skip them',()=>{
+ const rig=fakeHost(),campaign=new Campaign(rig.host);
+ const chapter=CHAPTERS.find(c=>c.steps.some(s=>s.optional))!;
+ const index=chapter.steps.findIndex(s=>s.optional);
+ campaign.restore({chapter:chapter.index,step:index});
+ const step=campaign.stepDef;
+ campaign.update(600);assert.equal(campaign.stepDef,step);
+ campaign.skip();assert.notEqual(campaign.stepDef,step);
+});
+
+test('inventory stacks heals and food, keeps the letter out of the slots and refuses overflow',()=>{
  const bag=new Inventory();
  bag.reset();
- assert.equal(SLOTS,5);
- assert.ok(bag.has('letter'));
+ assert.equal(SLOTS,10);
+ // 录取通知书不再是格子里的物品：按 X 随时调出，所以背包里不放它
+ assert.equal(bag.has('letter'),false);
+ assert.equal(bag.add('letter'),-3,'通知书不占格子');
+ assert.equal(bag.items.filter(Boolean).length,0,'重置后十格是空的');
  const kit=bag.add('medkit');
  assert.ok(kit>=0,'急救包应当放得进去');
  for(let i=0;i<3;i++)assert.equal(bag.add('medkit'),kit,'急救包应当叠在同一格');
@@ -101,7 +125,11 @@ test('inventory stacks heals and food, keeps the letter and refuses overflow',()
  assert.ok(bag.add('food-burger')>=0);
  assert.equal(bag.countAt(burger),2,'汉堡能叠');
  bag.add('flare');bag.add('lighter');
- assert.equal(bag.add('c4'),-1,'五格满了应当放不进去');
+ // 十格背包：把剩下的格子逐个塞满，再放不下的东西才该被拒
+ // 用不重复、不叠的武器把剩下的格子占满
+ for(const w of ['knife','deagle','awp','ak','m72','thompson'])bag.add(w);
+ assert.equal(bag.items.filter(Boolean).length,SLOTS,'十格都占上了');
+ assert.equal(bag.add('key-car'),-1,'十格满了应当放不进去');
  assert.equal(bag.consume(kit),'medkit');
  assert.equal(bag.countAt(kit),3,'用掉一个只减数量');
  assert.equal(bag.removeAt(burger),'food-burger','丢东西丢掉整叠');

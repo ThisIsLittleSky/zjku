@@ -11,11 +11,14 @@ docs/
 │   └── overview.md                  项目介绍、运行方式、代码结构与性能说明
 ├── campaign/
 │   ├── current-gameplay.md          当前战役玩法与操作规则（以代码为准）
+│   ├── design-review-2026-11-22.md   2026-11-22 修复前单人战役评审快照
 │   ├── design-history.md            战役重制历史设计稿（仅作讨论记录）
 │   └── implementation-plan-history.md  已完成的历史施工计划
 ├── design/
 │   ├── character-realism.md         人物与装备写实化设计记录
-│   ├── bugfix-plan.md               2026-11-20 的 26 条缺陷修复施工计划（现行台账）
+│   ├── bugfix-plan.md               2026-11-20 历史缺陷台账与施工记录
+│   ├── bugfix-round4.md             2026-11-21 第四轮历史缺陷台账
+│   ├── bugfix-round5.md             2026-11-22 第五轮历史缺陷台账
 │   └── selected-models-history.md   候选模型导入前的历史清单
 ├── reference/
 │   └── reference-audit.md            校园参考图片核查与建模依据
@@ -31,10 +34,11 @@ docs/
 
 - **首次运行项目**：先看 [`项目概览`](project/overview.md)，再从 [`应用入口`](../last-light/README.md)启动开发服务器。
 - **了解或修改单人战役**：看 [`当前玩法`](campaign/current-gameplay.md)；改章节时以 `last-light/src/campaign/script.ts`、`runner.ts` 为准。
+- **评估战役质量与安排优化**：看 [`2026-11-22 全面设计评审`](campaign/design-review-2026-11-22.md)，区分运行复现、代码确认、设计建议与待实机项。
 - **查看战役旧方案与施工记录**：看 [`设计历史`](campaign/design-history.md) 和 [`历史施工计划`](campaign/implementation-plan-history.md)，不要将其待办/状态当作现行规则。
 - **理解模型风格与素材**：看 [`人物与装备设计`](design/character-realism.md)、[`素材与许可`](assets/sources-and-licenses.md)；候选模型旧清单见 [`历史候选清单`](design/selected-models-history.md)。
 - **查校园照片依据**：看 [`参考图核查`](reference/reference-audit.md)。
-- **按清单改 bug**：看 [`缺陷修复施工计划`](design/bugfix-plan.md)（26 条台账 + 分批 + 本轮修复记录 + 验收命令）。
+- **追溯已处理的 bug**：看 [`前三轮历史台账`](design/bugfix-plan.md)、[`第四轮历史台账`](design/bugfix-round4.md) 与 [`第五轮历史台账`](design/bugfix-round5.md)。这些是当时的修复快照；当前玩法以 [`当前战役说明`](campaign/current-gameplay.md) 与现行代码为准。
 - **加/换素材**：看 [`战役素材与许可`](assets/campaign-models.md)（抓取脚本、实测面数、命名与署名要求）。
 - **追溯历史模型调整**：看 [`模型修订记录`](history/model-revision.md)。
 - **查看战役重制提交摘要**：看 [`历史提交摘要`](history/campaign-commit-summary.txt)。

@@ -292,6 +292,14 @@ export function buildDining(c:Campus,which:'shiyuan'|'shifang'){
   for(let i=0;i<9;i++){const x=-3.6+i*2.1;s.batch(x,5.6,front+3.1,.38,11.2,.65,red);s.batch(x,11.25,front+2,.38,.18,2.8,red);}
   s.sign('食',-14,9.0,front+.1,2.4,1.45,'#eee7d3').name='shiyuan-west-sign';s.sign('苑',-14,7.2,front+.1,2.4,1.45,'#eee7d3');
   const entry=new LocalSite(c,s.point(3,front+3).x,s.point(3,front+3).z,s.angle);stairs(entry,26,3,4,.15,.45);
+  // 东侧（背面）再开一道门：从操场/东区走过来的人不用绕半圈去西门。
+  const back=-d/2-.04;
+  s.box(6,2.35,back,5.8,4.7,.16,dark);
+  s.box(6,2.2,back-.1,4.3,4.15,.06,blue);
+  s.box(6,4.95,back-1.15,7.4,.22,2.5,c.mat('#7b8076'));
+  for(const ox of [-2.75,2.75])s.batch(6+ox,2.3,back-1.25,.24,4.6,.24,c.mat('#9b9c91'));
+  s.batch(6,2.2,back-.16,.1,4.15,.08,c.mat('#7d9490'));
+  s.sign('食苑',6,6.05,back-.22,3.4,1.05,'#eee7d3').name='shiyuan-east-sign';
   // Roof solar hot-water collectors: rails, dark panels, tanks and supporting feet.
   for(let z=-d/2+5;z<d/2-3;z+=4.2)for(let x=-w/2+3;x<w/2-2;x+=4.1){s.batch(x,h+.8,z,3.7,.12,2.4,c.mat('#445a64',.25));s.batch(x,h+1.1,z-1.1,3.8,.35,.35,c.mat('#a9b4ae',.35));for(const side of [-1,1])s.batch(x+side*1.4,h+.4,z,.08,.8,2.1,c.mat('#677b77'));}
  }else{
@@ -354,8 +362,22 @@ export function buildSouthGate(c:Campus){
   for(const z of [-3.2,-.7,1.8])s.batch(x+side*2.78,2.1,z,.12,1.65,.09,c.mat('#9fb4ad'));
   // Grouped upright wall panels step down towards the long perimeter wall.
   for(let j=0;j<3;j++){const px=side*(34+j*2.6);s.box(px,1.6-j*.14,.5,2.2,3.2-j*.28,1.0,light,true);s.batch(px,3.24-j*.28,.5,2.3,.1,1.1,c.mat('#eef0e5'));}
-  const longX=side*137;s.box(longX,.85,-.5,190,1.7,.65,c.mat('#b5beb1'),true);s.batch(longX,1.75,-.5,190,.15,.85,light);
-  for(let u=46;u<230;u+=12)s.box(side*u,1,-.5,.7,2,.9,light,true);
+  if(side>0){
+   // 东侧：停车场这一段的白色围墙整段去掉（用户要求：站在场地里往南不能再看到白墙），
+   // 改成齐腰高的绿篱 + 行道树，围墙只留校门这一头和最东端一小段。
+   s.box(80,.85,-.5,76,1.7,.65,c.mat('#b5beb1'),true);s.batch(80,1.75,-.5,76,.15,.85,light);
+   s.box(216,.85,-.5,32,1.7,.65,c.mat('#b5beb1'),true);s.batch(216,1.75,-.5,32,.15,.85,light);
+   const hx=161,hw=86;
+   s.box(hx,.58,-.5,hw,1.16,1.0,c.mat('#4c6b4a'));
+   s.box(hx,1.18,-.5,hw*.99,.1,1.04,c.mat('#5d7d55'));
+   s.box(hx,.2,-1.15,hw,.4,.28,c.mat('#9aa294'));
+   for(let u=120;u<=202;u+=6)s.box(u,1.9,-1.9,.34,3.8,.34,c.mat('#5d5343'));
+   c.physics.createCollider(RAPIER.ColliderDesc.cuboid(hw/2,1,0).setTranslation(hx,1,177.5));
+  }else{
+   const longX=side*137;
+   s.box(longX,.85,-.5,190,1.7,.65,c.mat('#b5beb1'),true);s.batch(longX,1.75,-.5,190,.15,.85,light);
+  }
+  for(let u=46;u<230;u+=12){if(side>0&&u>118&&u<202)continue;s.box(side*u,1,-.5,.7,2,.9,light,true);}
   // Retractable crossed links stay folded beside the clear pedestrian passage.
   s.batch(side*22,.09,-.4,9,.06,.1,c.mat('#485f59'));
   const iron=c.mat('#435552',.3);

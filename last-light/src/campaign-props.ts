@@ -2,17 +2,30 @@ import * as THREE from 'three';
 import type {Campus} from './world.ts';
 
 /**
- * 拔河绳整套道具（两端立柱 + 绳身 + 中点红布 + 对面十人站位）的引用与开关。
+ * 拔河绳整套道具（玩家端立柱 + 绳身 + 中点红布 + 对面五人站位）的引用与开关。
  * 默认隐藏：任务没触发时广场上不该躺着一条绳子；战役推进到第八章
  * （campaign/script.ts 的 CH8「明德楼 A · 拔河」）时由主循环调 setTugVisible(true) 打开。
  */
 let tugGroup: THREE.Group | null = null;
+let tugCloth: THREE.Mesh | null = null;
+let c4Device: THREE.Group | null = null;
 let tugOn = false;
 
 /** 显示 / 隐藏整套拔河绳（立柱、绳、红布、站位标记一起）。建好之前调用也安全，只记状态。 */
 export function setTugVisible(on: boolean) {
  tugOn = on;
  if (tugGroup) tugGroup.visible = on;
+}
+
+/** 红线位置：0 = 对面一端，1 = 玩家一端。拔河 QTE 每帧调用，红布真的会动。 */
+export function setTugPull(pull: number) {
+ const p = Math.max(0, Math.min(1, pull));
+ if (tugCloth) tugCloth.position.x = CAMPAIGN_PROPS.rope.x + (.5 - p) * 11;
+}
+
+/** 安装前台面为空，安装后露出炸弹和闪烁警示灯。 */
+export function setC4Armed(on: boolean) {
+ if (c4Device) c4Device.visible = on;
 }
 
 /** 探针 / 调试用：拿拔河绳的 group，便于核对位置与可见性。 */
@@ -34,11 +47,11 @@ export const CAMPAIGN_PROPS = {
  // 铺装广场（forecourt apron）从 z=-117.8 铺到 -96（mingde-entrance.ts:107-112），
  // 地面高度取 pavedDeck 顶面 0.145（world.ts）。绳子整体沿世界 X 轴，
  // 与明德楼南立面（沿 X 从 -77 拉到 33）平行，中心落在门厅轴线 -22 上。
- rope: {x: -22, z: -114.5, y: .145},
+ rope: {x: -22, z: -120, y: .145},
  minigun: {x: -169, z: -206},
  c4: {x: -30, z: -172},
- shop: {x: -168, z: -101},
- roofDeck: {x: 57, z: 30, y: 24.2},
+ shop: {x: -168, z: -78},
+ roofDeck: {x: 57, z: 30, y: 24.55},
 };
 
 export function buildCampaignProps(c: Campus) {
@@ -60,16 +73,18 @@ export function buildCampaignProps(c: Campus) {
    g.add(mesh);
    return mesh;
   };
-  const HALF = 9; // 绳长 18 m，两端立柱落在绳头
-  for (const dx of [-HALF, HALF]) {
-   add(c.box(x + dx, y + 1.1, z, .3, 2.2, .3, post, false));
-   add(c.box(x + dx, y + 2.26, z, .5, .12, .5, steel, false));
-  }
-  add(c.box(x, y + 1.05, z, 18, .12, .12, rope, false)); // 绳身：沿 X 的 18 m 长条
-  add(c.box(x, y + .84, z, .5, .5, .06, cloth, false)); // 中点红布，垂在绳下
-  // 对面十个人的站位标记（脚下一圈白灰），玩家能直观看出「绳子那头有人」
-  for (let i = 0; i < 10; i++) {
-   add(c.box(x + HALF + 1.2 + Math.floor(i / 2) * 1.4, y + .03, z + (i % 2 ? .9 : -.9), .5, .06, .5, concrete, false));
+  const HALF = 5.5; // 绳长 11 m：沿世界 X 从玩家这头（x-5.5）拉到对面五个人那端（x+5.5）
+  // 绳子必须与明德楼南立面平行（东西向），不能竖着顶到楼门口。
+  // 玩家这端只留一根矮地桩当绳子起点；对面那端不再立桩，改由五个真人学生对拉。
+  add(c.box(x - HALF, y + .55, z, .22, 1.1, .22, post, false));
+  add(c.box(x - HALF, y + 1.12, z, .4, .1, .4, steel, false));
+  add(c.box(x, y + 1.05, z, HALF * 2, .12, .12, rope, false)); // 绳身：沿 X 的 11 m 长条
+  const clothMesh = add(c.box(x, y + .84, z, .06, .5, .5, cloth, false)); // 中点红布，跟着发力往两头滑
+  clothMesh.name = 'campaign-tug-cloth';
+  tugCloth = clothMesh;
+  // 对面五个人沿绳的受力方向排开（脚下一圈白灰），与红线胜利方向一致。
+  for (let i = 0; i < 5; i++) {
+   add(c.box(x + HALF + 1.0 + i * .72, y + .03, z, .55, .06, .55, concrete, false));
   }
   g.visible = tugOn;
   c.scene.add(g);
@@ -92,10 +107,22 @@ export function buildCampaignProps(c: Campus) {
  {
   const {x, z} = CAMPAIGN_PROPS.c4;
   const warn = c.mat('#c9a227', .8);
+  const blackYellow = c.mat('#292b27', .72);
   c.box(x, .12, z, 2.4, .24, 2.4, concrete, true);
   c.box(x, .26, z, 2.4, .04, .2, warn, false);
   c.box(x, .26, z - 1.1, 2.4, .04, .2, warn, false);
   c.box(x, .26, z + 1.1, 2.4, .04, .2, warn, false);
+  const device = new THREE.Group();
+  device.name = 'campaign-c4-armed-device';
+  const charge = new THREE.Mesh(new THREE.BoxGeometry(.72,.28,.5), blackYellow);
+  charge.position.set(x,.54,z);charge.castShadow=true;device.add(charge);
+  const display = new THREE.Mesh(new THREE.BoxGeometry(.36,.14,.04), c.mat('#501f1a',.3));
+  display.position.set(x,.62,z-.27);device.add(display);
+  const led = new THREE.Mesh(new THREE.SphereGeometry(.07,10,8), new THREE.MeshBasicMaterial({color:'#ff352c'}));
+  led.position.set(x+.22,.65,z-.3);device.add(led);
+  const wire = new THREE.Mesh(new THREE.CylinderGeometry(.025,.025,.85,6), c.mat('#9c3129'));
+  wire.rotation.z=Math.PI/2;wire.position.set(x-.72,.42,z);device.add(wire);
+  device.visible=false;c.scene.add(device);c4Device=device;
  }
 
  // ── 勤勉楼柱廊里的商店位：四根柱子 + 雨棚 + 三只货箱
@@ -108,30 +135,35 @@ export function buildCampaignProps(c: Campus) {
   c.box(x + 3.4, .4, z + .9, 1.2, .8, .8, dark, true);
  }
 
- // ── 至真楼 A/B 楼缝里那部爬梯 + 楼顶检修平台
+ // ── 至真楼 A/B 楼缝：来回折返的实心楼梯，一路能走到 24.9 m 的楼顶平台
+ // 以前这里是一根空心的爬梯（只有横挡没有碰撞），玩家爬不上去也别想交互 ——
+ // 现在换成五段折返楼梯，每一级都是实心碰撞盒。
  {
-  const {x, z, y} = CAMPAIGN_PROPS.roofDeck;
-  // 楼缝里的垂直爬梯
-  for (let i = 0; i < 34; i++) {
-   const ry = .6 + i * .72;
-   c.box(x, ry, z, .9, .08, .08, steel, false);
+  const {x, z} = CAMPAIGN_PROPS.roofDeck;
+  const riser = .142, steps = 33, zA = 22, zB = 30;
+  const tread = (zB - zA) / steps;
+  let y = .15;
+  for (let f = 0; f < 5; f++) {
+   const up = f % 2 === 0;
+   const lane = up ? x - 1.3 : x + 1.3;
+   for (let i = 0; i < steps; i++) {
+    const zz = up ? zA + (i + .5) * tread : zB - (i + .5) * tread;
+    c.box(lane, y + riser / 2, zz, 1.7, riser, tread + .02, concrete, true);
+    y += riser;
+   }
+   // 折返平台：横跨两条梯段，接下一段
+   const pz = up ? zB + .8 : zA - .8;
+   c.box(x, y + riser / 2, pz, 3.8, riser, 1.7, concrete, true);
+   y += riser;
   }
-  c.box(x - .42, 12.4, z, .1, 24.8, .1, steel, false);
-  c.box(x + .42, 12.4, z, .1, 24.8, .1, steel, false);
-  // 楼顶平台 3 × 3 m + 一圈栏杆
-  c.box(x, y, z, 3.2, .24, 3.2, concrete, true);
-  for (const [dx, dz, w, d] of [
-   [0, 1.6, 3.2, .1],
-   [0, -1.6, 3.2, .1],
-   [1.6, 0, .1, 3.2],
-   [-1.6, 0, .1, 3.2],
-  ]) {
-   c.box(x + dx, y + .62, z + dz, w, .06, d, steel, false);
-   c.box(x + dx, y + .3, z + dz, w + .02, .06, d + .02, steel, false);
-  }
+  // 顶层平台（与 roofDeck 同高），外沿一圈栏杆
+  c.box(x, y + .12, z + .4, 3.6, .24, 3.6, concrete, true);
+  c.box(x, y + .78, z + 2.2, 3.6, .06, .08, steel, false);
+  c.box(x + 1.8, y + .78, z + .4, .08, .06, 3.6, steel, false);
+  c.box(x - 1.8, y + .78, z + .4, .08, .06, 3.6, steel, false);
  }
 
- const light = new THREE.PointLight('#ffe6b8', 3, 8, 2);
+const light = new THREE.PointLight('#ffe6b8', 3, 8, 2);
  light.position.set(CAMPAIGN_PROPS.shop.x, 3.2, CAMPAIGN_PROPS.shop.z);
  c.scene.add(light);
 }

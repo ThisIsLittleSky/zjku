@@ -78,9 +78,15 @@ export function buildMingdeSouth(c:Campus){
  // 汉字：y 中心 23.72（h 1.55，字顶 24.495，离檐口底 24.795 留 0.30），x 中心由 14 西移到 6.2（西移 7.8 m；
  //   w 17 → -2.3..14.7，落在 x=-3 与 x=22 两条 25 m 间距竖白带之间那段面板里，不跨带、不出墙面）。
  // 英文行跟着落到 y 22.42（h .58，顶 22.71，离汉字底 22.945 留 0.235）。
- const nameX=6.2,nameY=23.72,nameZ=-128.85;
+ // 楼名从檐下挪到门檐西侧那条铁灰招牌带上（用户要求「低一些，正好落在黑色墙砖上」）：
+ // 招牌带 local (0,6.95,.58) 尺寸 110×3×0.62 → 竖 5.45..8.45、正面 z=.89（世界 -129.11）。
+ // 汉字 y 7.20（6.42..7.98 落在带内），英文 y 5.95（5.66..6.24），字面 z=.90 贴住招牌面。
+ // 楼牌挂在东侧（用户对照实景图指出要放到东边）：南立面 x -77..33，
+ // 两条竖白带在 x=-3 与 x=22，取 17 m 宽的字牌放 x=10.5（2..19），整块落在东半幅、
+ // 又正好卡在两条白带之间，不跨带也不出墙面。
+ const nameX=10.5,nameY=7.20,nameZ=-129.08;
  metalLettering(c,'明 德 楼',nameX,nameY,nameZ,17,1.55,'mingde-south-gold-name');
- metalLettering(c,'MING   DE   BUILDING',nameX,22.42,nameZ+.02,15.6,.58,'mingde-south-english-name');
+ metalLettering(c,'MING   DE   BUILDING',nameX,5.95,nameZ+.02,15.6,.58,'mingde-south-english-name');
  // 字牌贴图是 1024x256、字高 190 px；从广场看（30-100 m）整块字牌只有几十像素高，mipmap 会把
  // 「德」「楼」的细横笔画平均到 50% 透明度以下，alphaTest=.5 再把它裁掉，远看就碎成一排竖条。
  // 这里对这两块金字牌关掉 mipmap、alphaTest 放到 .12，三个字在广场视距下保持完整连续。

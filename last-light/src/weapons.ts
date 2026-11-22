@@ -418,29 +418,39 @@ function buildLetterModel(): WeaponModel {
  const root=new THREE.Group();
  const rear=new THREE.Group();root.add(rear);
  const W=.340,H=.238;
+  // 纸面单独一个组：整张纸挪到画面右下，只让右手捏住右下角，正文一个字都不挡
+ const paperGroup=new THREE.Group();
+ paperGroup.position.set(.112,-.048,-.098);
+ paperGroup.rotation.set(-.095,.200,-.060);
+ paperGroup.scale.setScalar(.78);
+ root.add(paperGroup);
   // 卡纸本体：卡纸偏暖白，略带厚度
  const paper=new THREE.Mesh(new THREE.BoxGeometry(W,H,.007),
   new THREE.MeshPhysicalMaterial({color:'#f3f2ec',roughness:.62,metalness:0,clearcoat:.25,clearcoatRoughness:.5}));
- root.add(paper);
+ paperGroup.add(paper);
  const face=letterTexture();
   // 正面：覆膜印刷 —— 清漆层带高光，太阳一照就有一道反光
  const front=new THREE.Mesh(new THREE.PlaneGeometry(W,H),
   new THREE.MeshPhysicalMaterial({map:face,roughness:.30,metalness:.04,clearcoat:1,clearcoatRoughness:.14,envMap:paperEnvTexture(),envMapIntensity:.9,specularIntensity:1,specularColor:new THREE.Color('#ffffff'),emissive:new THREE.Color('#ffffff'),emissiveMap:face,emissiveIntensity:.10}));
  front.position.z=.0041;
- root.add(front);
+ paperGroup.add(front);
   // 硬胶高光：加浅色叠加的一条柔光带，随拍摄角度固定在纸面上
  const glare=new THREE.Mesh(new THREE.PlaneGeometry(W,H),
   new THREE.MeshBasicMaterial({map:glareTexture(),transparent:true,opacity:.40,blending:THREE.AdditiveBlending,depthWrite:false}));
  glare.position.z=.0052;
- root.add(glare);
+ paperGroup.add(glare);
  const back=new THREE.Mesh(new THREE.PlaneGeometry(W,H),
   new THREE.MeshStandardMaterial({color:'#eceadf',roughness:.88,metalness:0}));
  back.position.z=-.0041;back.rotation.y=Math.PI;
- root.add(back);
-  // 右手单手持纸：拇指压在下缘偏右，四指在后面
- hand(root,1,new THREE.Vector3(.188,-.158,.012),.2,new THREE.Vector3(.03,.02,.17));
+ paperGroup.add(back);
+  // 右手单手持纸：只用拇指和食指掐住纸的右下角，掌心、袖口全退到纸角下方
+ const Ws=W*.78,Hs=H*.78;
+ const cornerX=.112+Ws/2, cornerY=-.048-Hs/2;
+ hand(root,1,new THREE.Vector3(cornerX-.020,cornerY-.026,-.132),.2,new THREE.Vector3(.20,-.40,.10));
  for(const o of root.children)if(o.name.startsWith('hand-')){
-  o.rotation.x=-.42;o.rotation.z=-.18;o.scale.setScalar(.78);
+  // 掌心、袖口整体压到纸面右下角之外，手指只搭在角上
+  o.rotation.x=-.60;o.rotation.z=-.05;
+  o.scale.setScalar(.58);
  }
  const muzzle=new THREE.Object3D();muzzle.position.set(0,0,-.2);root.add(muzzle);
  return {root,muzzle,mag:null,rear,bolt:null,slide:null,ejection:new THREE.Object3D(),sightY:.05,sightZ:-.2,reach:.34,shell:new THREE.Vector3(),hands:collectHands(root)};

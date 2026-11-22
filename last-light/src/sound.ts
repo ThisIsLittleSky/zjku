@@ -284,13 +284,15 @@ export class Sound {
   }
 
   /** magazine out / mag in / bolt — a short mechanical sequence */
-  /** 敌人的枪声：离得远的先闷再小，24 m 内才带一点低频推力。 */
+  /** 敌人的枪声：以前 gain 只有 .42/(1+d/7)，实测几乎听不见；现在离得近震耳朵、
+   *  远了也留一声闷响，并加一层近距离的爆音。 */
   farShot(distance: number, heavy = false) {
     const d = Math.max(0, distance);
-    const gain = Math.max(.015, (heavy ? .6 : .42) / (1 + d / 7));
-    const freq = d > 55 ? 620 : d > 26 ? 1100 : 2100;
-    this.burst(heavy ? .2 : .13, gain, freq, 'lowpass', .5);
-    if (d < 26) this.tone(heavy ? 58 : 96, .11, gain * .5, heavy ? 34 : 60);
+    const gain = Math.max(.05, (heavy ? 1.5 : 1.15) / (1 + d / 12));
+    const freq = d > 55 ? 900 : d > 26 ? 1600 : 2600;
+    this.burst(heavy ? .22 : .15, gain, freq, 'lowpass', .5);
+    if (d < 34) this.tone(heavy ? 62 : 104, .12, gain * .6, heavy ? 36 : 62);
+    if (d < 14) this.burst(.05, gain * .7, 5200, 'highpass', .8);
   }
 
   /** 敌人的脚步：六米外基本听不见，靠近了才压过来。 */

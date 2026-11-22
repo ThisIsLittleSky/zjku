@@ -1,7 +1,8 @@
 # 26 条缺陷修复施工计划（2026-11-20）
 
-本文是 2026-11-20 用户逐条反馈的 26 项缺陷/需求的总台账。**状态栏以当前代码为准**，
-每完成一条，把状态改成「已完成（日期）」并补一行验证方式；不要留着让旧计划冒充当前承诺。
+> **历史/已被取代**：本文记录 2026-11-20 的缺陷清单与当时施工状态，不是当前待办或行为承诺。现行战役规则以 [`当前玩法说明`](../campaign/current-gameplay.md) 和代码为准。
+
+本文是 2026-11-20 用户逐条反馈的 26 项缺陷/需求的总台账，保留当时的状态和验收约定。
 
 行号引用基于 2026-11-20 的 `last-light/src`。
 
@@ -378,3 +379,137 @@ node scripts/inv-probe.mjs                    # 物品栏 / 堆叠 / 金币
 node scripts/loot-probe.mjs                   # 武器库与储物点摆法
 node scripts/tug-probe.mjs                    # 拔河绳三态
 ```
+
+---
+
+# 第二轮修复记录（2026-11-20 晚 · 27 条）
+
+用户在第二轮验收后又逐条报了 27 项，全部在本轮落地。状态以当前代码为准；行号引用基于 2026-11-20 晚的 `last-light/src`。
+
+## 总表
+
+| # | 现象 | 落点 | 状态 |
+|---:|---|---|---|
+| 1 | 死亡不掉落：角色倒下后不要刷新地上物资 | `main.ts` `down()` | **已完成**（只回本章开头，不重放储物点） |
+| 2 | 消灭敌人还掉「战地补给」弹药 | `main.ts` `castShot()` | **已完成**（`kills%2===0` 那段整段删除，只结算金币） |
+| 3 | 任务点前后看会出现两个方向相反的点 | `main.ts` `updateHUD()` | **已完成**（按 `bearing/rel` 单点化，背对贴侧边） |
+| 4 | 对话时按 F 就行，空格要留给跳跃 | `main.ts` `keyDown()` | **已完成**（对话只吃 `KeyF`/`Enter`，空格不再被吞） |
+| 5 | 行政楼东北角房间物资不显示、却能拾取 | `main.ts` `groundHeightAt()` | **已完成**（从玩家高度起射线，不再先打天花板） |
+| 6 | 交互按钮放到下边缘正中 | `style.css` `.interaction` | **已完成**（`top:auto;bottom:96px`，窄屏 78px） |
+| 7 | 对话完的 NPC 也要能被攻击击杀 | `main.ts` `npcs`/`hurtNpc()` | **已完成**（NPC 有血量、进准星射线 targets、播倒地动画） |
+| 8 | 第 2 关去掉知行楼南侧那个点，直接定到圆形楼 | `campaign/script.ts` | **已完成**（approach `x:-50,z:112`） |
+| 9 | 左上任务卡加心跳、剩余人数大写、更新先横幅再归位、任务卡向下排列 | `ui.ts`/`style.css`/`main.ts` | **已完成**（`questHeart`、`quest-remain`、`quest-banner-stack`、`syncQuestCard()` 串行） |
+| 10 | 敌人开枪要有音效；玩家被击中要标受击方向 | `sound.ts`/`main.ts`/`ui.ts` | **已完成**（`farShot()` 增益重算 + `hit-dir` 四边箭头） |
+| 11 | 金币显示在右下物品栏上方，要大 | `ui.ts`/`style.css` | **已完成**（`#coins` 移进 `.bottom-right`，`.coins-big` 26px） |
+| 12 | 一个地区的自由敌人清完会自动刷新 | `main.ts` `updatePatrols()` | **已完成**（删掉 45 s 复活，只留出场 gate） |
+| 13 | 第 2 关圆顶老师、第 1 关行政楼老师要一开始就在 | `main.ts` `RESIDENT_NPCS` | **已完成**（进章即在场，不等步骤回调） |
+| 14 | 有些物品落地消失（被盖住）；奖励不要堆在一起 | `main.ts` `spawnPickup()`/`giveReward()`/`spawnStashes()` | **已完成**（`buried()` 兜底换点 + `scatterSpot()` 黄金角散开） |
+| 15 | 一直按 Shift 能「卡冲刺」 | `main.ts` `movement()` | **已完成**（体力 ≤6 锁冲刺、回到 22 才解锁） |
+| 16 | 西南公园白色围墙还能穿模 | `grounds.ts` | **已完成**（1.14 m 白色矮墙一圈带碰撞，四边留门） |
+| 17 | 心肺复苏体验差、AED 不知怎么按 | `campaign/qte.ts` + `main.ts` | **已完成**（节拍器重做 + AED 三段准星对准 + QTE 时间轴接线） |
+| 18 | 敌人子弹与敌人本体不能穿实体 | `main.ts` `updateDrones()` | **已完成**（开火前从枪口打射线，被挡只留弹着点） |
+| 19 | 去 1 号公寓要先指引车的位置、车刷在路边、清完敌人才出车 | `script.ts` + `main.ts` `syncVehicle()` | **已完成**（取车点 `(124,105)`；Boss 步隐藏载具，清完再显示） |
+| 20 | 1 号公寓只有东侧楼的西侧开门，其他不开 | `dorm.ts` | **已完成**（门厅贴 A 栋西墙、仅东墙 2 m 门洞） |
+| 21 | 虎先锋建模不对、出现太早；虎雕像与女生交互搬到三栋楼围出的中庭；中庭草地换地砖 | `main.ts` + `world.ts` | **已完成**（缩放 2.05→.56、42 m 内才现身、`buildTigerStatue()` 立在中庭、`dorm-courtyard-paving` 铺砖） |
+| 22 | 食苑的补给拿不到 | `architecture.ts` + `script.ts` | **已完成**（掉落挪到西门外 `(147,-93)`，背面补东侧门面） |
+| 23 | 计算机学长要站在「数学与信息科学学院」楼牌前 | `script.ts` | **已完成**（quiz 点 `(47,-43)`，`npc:'senior'`） |
+| 24 | 「明德楼」三个字太高，要落到门檐西侧黑墙上 | `mingde-entrance.ts` | **已完成**（`nameY 23.72 → 7.20`，`nameX -34`） |
+| 25 | 大屏幕只要一根柱子 | `sunken-plaza.ts` | **已完成**（单柱 + 单脚座） |
+| 26 | 校徽前按 F 随时可得神器（隐藏内容没做出来） | `main.ts` `tryRelic()` | **已完成**（`RELIC_SPOT`，3.6 m 内 F 给「神器 · 明湖之眼」+ 武士刀，只给一次） |
+| 27 | 勤勉楼吃掉操场南侧跑道 | `world.ts` 等 | **已完成**（LANDMARKS z `-114 → -95`；商店、储物点、柱廊射线同步） |
+
+## 关键根因（比改动本身更值得记）
+
+1. **小游戏时间轴根本没跑**：`main.ts` 里 `activeQte` 只存不更，`Qte.update(dt)` 从未被调用——心肺复苏永远不动、AED 只能靠乱按。修好这一处，`#17` 的一半症状自己消失。
+2. **掉落物「被盖住」是射线起点问题**：`groundHeightAt()` 原本从 `y=40` 往下打，室内先命中的是天花板（武器库 3.2 m），物资被钉在天花板上。改成从玩家腰高 `y+2` 起、长度 `base+.6` 之后，室内外都对。
+3. **「两个反向的点」是投影镜像**：`sx=clamp(vec.x*.5+.5)` 把背对的目标折到屏幕另一侧，看起来像第二个点。改成按 `rel` 判朝向，背对时同一个标记贴左右侧边。
+4. **敌人子弹穿墙**是「看见了就开枪、伤害却不复核射线」：原来只判 `sees` 不做二次遮挡。现在开火前从枪口 `this.ray.set(muzzle,aimDir)` 打一条，`blocked` 时不结算伤害，只留弹着点。
+5. **「卡冲刺」是体力与冲刺同帧互斥**：`sprint` 直接取自 Shift，体力刚回一点又立刻消耗，形成抖动。加 `sprintLocked` 迟滞（锁 6 / 解锁 22）。
+6. **任务卡堆叠**靠 `questToken` 字符串去重 + 横幅队列（最多 4 条、3 s 淡出），旧卡留在左上，新卡只从正上方飘过。
+
+## 验收
+
+```powershell
+cd last-light
+npx tsc --noEmit                                        # 无输出
+node --experimental-strip-types --test tests/*.test.ts   # 31 pass / 0 fail
+npm run build                                           # ✓ built
+node scripts/buground-qa.mjs                             # 11 项场景断言（本轮主要回归）
+node scripts/minigame-qa.mjs                             # 心肺复苏节拍器 + AED 三段
+```
+
+两份报告分别落在 `last-light/artifacts/buground-qa.json`、`last-light/artifacts/minigame-qa.json`。
+
+> 注：`tests/campaign.test.ts` 与 `tests/architecture.test.ts` 跟着新设定同步更新（AED 步骤改走 `finishAed()`、勤勉楼柱廊射线 z 从 -89.5 改到 -78.5），属于按现行实现修测试，不是放宽断言。
+
+## 第三轮：2026-11-21 用户逐条反馈（36 项）
+
+本轮条目来自用户在行政楼刀战打通后的一次集中反馈，按「先整体排查、再逐条改」执行。
+状态栏以当前代码为准，验收命令在文末。
+
+| # | 现象 / 需求 | 落在哪 | 状态 |
+|---:|---|---|---|
+| 1 | 角色死亡后新老敌人叠在一起 | `main.ts` `resetCampaignField()` + `down()` + 换步骤时清场 | **已完成**（重来只刷 6 个刀兵，不是 12 个） |
+| 2 | 刀 / 手枪 / 长枪敌人的攻击距离都要比主角少一半 | `Game.ENGAGE` rifle 4.5–16、pistol 3.25–10、sniper 9–30、melee 1.4 | **已完成** |
+| 3 | 新任务横幅要从左侧滑到任务栏，起吸引注意的作用 | `style.css` `qbIn`/`qbOut` | **已完成** |
+| 4 | 左上角「剩余敌人」再放大 | `style.css` 27 px，hunting 时 31 px | **已完成** |
+| 5 | NPC 对话完都能被击杀，血量同普通敌人 | `npcAt()` `hp:100`/`maxHp:100` | **已完成**（`npcHurt('teacher',200)` → dead） |
+| 6 | 行政楼东北角小房子里的掉落物被屋顶盖住 | `dropHeight()` 从玩家腰高向下打射线 | **已完成** |
+| 7 | 要用的道具别一切就后用，拿到手里再按左键 | `selectSlot`→`holdItem`、`useHeld` | **已完成** |
+| 8 | 加入鼠标滚轮切换物品栏 | `bindUI` wheel→`cycleSlot` | **已完成** |
+| 9 | 交互提示偏右，要放屏幕正下方正中 | `style.css` `.interaction` 居中 | **已完成**（bottom 96 / center 0） |
+| 10 | 知行楼圆顶的老师踏空；走到圆形楼前就该交火 | `y:8.28`、`approach` 由 reach 改成 clear | **已完成** |
+| 11 | 任务卡抖动、多任务要依次向下不重叠、整卡心跳 | `qdist` 定宽、`#quest-banner-stack`、`questHeart` | **已完成** |
+| 12 | 手拿通知书把正文全挡住 | `weapons.ts` `buildLetterModel` 改成捏右下角 | **已完成** |
+| 13 | 切到皮卡钥匙时要显示建模 | `hold-models.ts` `buildCarKey` | **已完成** |
+| 14 | 公园急救的人要在圆形广场正中心、不悬空 | `script.ts` 三步 `z:105`；`spawnCasualty` 强制 x/z | **已完成** |
+| 15 | AED 三段提示点不明显，要闪烁引导 | `pulseAed()` 三环呼吸 | **已完成** |
+| 16 | NPC 奖励的物品掉地上不显示 | 同 #6 | **已完成** |
+| 17 | 对话和给奖励之间断开，要连起来 | `runner.ts` `enterStep` speech 回调里 `complete()` | **已完成**（商店 `buy` 除外） |
+| 18 | 实验田旁的皮卡出现太早 | `syncVehicle` 只在清完敌人后 own | **已完成** |
+| 19 | 实验田敌人穿护栏，干脆去掉白护栏 | `grounds.ts` `buildTestField` 围栏段整段删除 | **已完成** |
+| 20 | 实验田掉落物嵌进地里 | `dropHeight` + `scatterSpot` 黄金角 | **已完成** |
+| 21 | 一号公寓南侧两栋楼南面不要开门 | `world.ts` `building()` 对 `kind==='dorm'` 跳过南门/雨棚/楼名 | **已完成** |
+| 22 | 完成任务还没开车，车就消失了 | `syncVehicle` 只在 `vehicleChapter<0` 时定位 | **已完成** |
+| 23 | 虎先锋建模不对 / 提前出场 / 没有大血条 | `attachTigerModel`、`revealHiddenSpawns` 16 m、`updateBossBar` 不再因隐藏清状态 | **已完成** |
+| 24 | 一号公寓东侧楼没盖上，三栋要 C 字不能有缝 | `world.ts` A/B/C 转角连廊 | **已完成** |
+| 25 | 一号公寓东侧楼梯西面那个立方体 | `dorm.ts` 删 `dorm1-door-canopy`，改门框 + 门板 | **已完成** |
+| 26 | 食苑门口奖励 20 炸鸡 / 20 汉堡 / 20 急救包 | `script.ts` `food` 步 reward.items | **已完成** |
+| 27 | 计算机学长题目顺序：Java 之父 → Git → 面向对象 → 1+1 | `quiz.ts` `TEACHER_QUESTIONS` | **已完成** |
+| 28 | 三号公寓也要 C 字、只西侧楼东面开门、中庭铺地砖 | `world.ts` 补西侧楼 + 地砖、`dorm.ts` 门厅 | **已完成** |
+| 29 | 学长奖励不要硬塞，放地上；灭火要大火 + 浓烟 + 白雾 + 按住左键 | `script.ts` AWP/弹药 drops、`fire-scene.ts`、`main.ts` `spray` | **已完成** |
+| 30 | 灭火后不回一号公寓，改去致真楼 A/B 楼缝上楼梯 | `script.ts` `stairs` 步、`campaign-props.ts` 折返楼梯 | **已完成** |
+| 31 | 狙击 2 倍放大换成 `F` | `keyDown`、`ui.ts` 提示 | **已完成** |
+| 32 | `B` 放置掩体要写进底部按键 UI | `ui.ts` `.bottom-center` | **已完成** |
+| 33 | 大力丸改任务完给，且要自建模型 | `script.ts` `roof` 步 reward、`hold-models.ts` `buildStrengthPill` | **已完成** |
+| 34 | 装备栏改 10 格 | `inventory.ts` `SLOTS=10`、`ui.ts` 10 格 | **已完成** |
+| 35 | 皮卡钥匙要能丢弃 | `ITEMS['key-car'].droppable=true`、`dropActive` 认手上那格 | **已完成** |
+| 36 | 爬上楼梯不是实体、无法交互 | `campaign-props.ts` 33 级实体台阶 + 折返平台、`roofDeck y 24.55` | **已完成** |
+
+## 本轮新增/改写的关键实现
+
+1. **`hold-models.ts`**：大力丸、干粉灭火器、车钥匙、急救包、汉堡/炸鸡/薯条的持有与地面建模，全部程序化生成，最长边归一到 20 cm，挂 `camera` 的 layer 1。
+2. **`fire-scene.ts`**：三号公寓三层火。11 个加色锥体 + 2 个白热核心 + 点光源闪烁、72 个浓烟精灵、48 个白雾精灵；命中点在火根 `point.y+.35*scale`，所以「对准火根喷」才有效。
+3. **`dropHeight()`**：先按玩家腰高向下，再退化到地面高度，最后才高空射线——这一类「掉落物被屋顶盖住」的根因全部收敛到这一个函数。
+4. **`resetCampaignField()`**：死亡重来、换步骤、清场三处共用，把敌人、Boss 状态、隐藏队列一次性归零。
+5. **行尾不统一**：该仓库 `dorm.ts` 是 LF，`world.ts`/`script.ts` 是 CRLF；批量改文件必须 `raw.replace(/\r\n/g,'\n')` 处理后再还原，否则整个文件会被写成一行。
+
+6. **手上的东西有手**：uildHeldProp() 在 15 cm 量级的道具下方补一块手套 + 一段袖口，喷白雾的原点从相机中心挪到喷嘴（右 .22 / 下 .26 / 前 .34），并按相机四元数取右向与上向——这样「拿在手上」和「从喷嘴喷出去」才都能看见。
+7. **QA 探针只读真身**：window.__game 是 installQA() 造的字面量对象，直接写 __game.firing = true 只改到探针壳、动不了游戏本体；凡是要改内部状态，都得在 installQA() 里补一条方法（如 ireHold(v)）。
+
+## 验收
+
+```powershell
+cd last-light
+npx tsc --noEmit                                        # 无输出
+node --experimental-strip-types --test tests/*.test.ts   # 31 pass / 0 fail
+npm run build                                           # ✓ built
+node scripts/buground-qa.mjs                            # 11 项场景断言
+node scripts/minigame-qa.mjs                            # CPR + AED 三段
+node scripts/fire-qa.mjs                                # 三层火 + 灭火器 + 结算
+node scripts/stairs-qa.mjs                              # 折返楼梯逐级升高、顶端可站
+node scripts/hud-qa.mjs                                 # 十格槽位、横幅不叠、剩余敌人放大
+node scripts/reset-qa.mjs                               # 死亡重来不叠兵、NPC 可击杀、钥匙可丢
+```
+
+报告落在 `last-light/artifacts/*-qa.json`，截图在 `last-light/artifacts/shots/`。

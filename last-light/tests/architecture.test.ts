@@ -49,7 +49,8 @@ test('academic entrances have their distinct references and the axis remains ope
   const hit=physics.castRay(new RAPIER.Ray({x,y:1.8,z:148},{x:0,y:0,z:-1}),188,true);
   assert.equal(hit,null,`axial walkway x=${x} must not be occupied by a building`);
  }
- const portico=physics.castRay(new RAPIER.Ray({x:-196,y:1.8,z:-89.5},{x:1,y:0,z:0}),65,true);
+ // 勤勉楼南移 19 m 让出跑道之后，柱廊前沿从 z=-89.5 挪到 z=-78.5
+ const portico=physics.castRay(new RAPIER.Ray({x:-196,y:1.8,z:-78.5},{x:1,y:0,z:0}),65,true);
  assert.equal(portico,null,'Qinmian colonnade should be physically walkable');
 });
 
@@ -98,17 +99,12 @@ test('render batching preserves static bullet occlusion and dynamic props',()=>{
  assert.ok(campus.bodies.every(({mesh})=>mesh.visible),'dynamic boxes retain their moving meshes');
 });
 
-test('field detail follows viewing distance and maize leaves grow inside the field',()=>{
- const leaves=scene.getObjectByName('field-maize-leaves');
- const near=scene.getObjectByName('trial-field-near');
- const far=scene.getObjectByName('trial-field-distant');
- assert.ok(leaves instanceof THREE.InstancedMesh && near && far);
- const bounds=new THREE.Box3().setFromObject(leaves);
- assert.ok(bounds.min.x>120 && bounds.max.x<200 && bounds.min.z>70 && bounds.max.z<140);
- campus.updateDetail(new THREE.Vector3(21,2,194));
- assert.equal(near.visible,false);assert.equal(far.visible,true);
- campus.updateDetail(new THREE.Vector3(161,2,105));
- assert.equal(near.visible,true);assert.equal(far.visible,false);
+test('mature crops and the roadside parking occupy separate plots',()=>{
+ const deck=scene.getObjectByName('east-parking-deck');
+ assert.ok(deck&&scene.getObjectByName('east-parking-booth')&&scene.getObjectByName('east-parking-sign'));
+ for(const name of ['field-maize-cobs','field-sunflower-disks','trial-field-distant','east-parking-tires','east-parked-car-2'])assert.ok(scene.getObjectByName(name),name);
+ const bounds=new THREE.Box3().setFromObject(deck);
+ assert.ok(bounds.min.z>135.5 && bounds.max.z<159.5);
 });
 
 test('spatial queries preserve ray distances for campus geometry and moving obstacles',()=>{

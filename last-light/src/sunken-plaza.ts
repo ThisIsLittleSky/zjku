@@ -119,10 +119,10 @@ export function buildPlazaSouth(c:Campus){
   if(name)mesh.name=name;
   return mesh;
  };
- for(const side of [-1,1]){
-  place(side*(gw/2-1.1),gh/2,.55,.62,gh,.62,steelDark,true,true,'plaza-screen-post');
-  place(side*(gw/2-1.1),.18,.55,1.5,.36,1.5,c.mat('#9e9f95'),true,true,'plaza-screen-foot');
- }
+ // 单柱桅杆：整块屏幕只靠当中一根柱子撑住（以前是左右两根，看着像钢结构门框）
+ place(0,gh/2,.55,.78,gh,.78,steelDark,true,true,'plaza-screen-post');
+ place(0,.18,.55,1.9,.36,1.9,c.mat('#9e9f95'),true,true,'plaza-screen-foot');
+ place(0,gh+.16,-.5,.5,.34,2.6,steelDark,false,true,'plaza-screen-arm');
  place(0,gh+gp/2-.5,.3,gw,gp,.5,fascia,true,true,'plaza-screen-body');
  place(0,gh+gp/2-.5,.02,gw-.5,gp-.5,.1,screenMat,false,true,'plaza-screen-face');
  place(0,gh+gp/2-.5,-.06,gw-.34,gp-.34,.06,frameMat,false,false,'plaza-screen-bezel');

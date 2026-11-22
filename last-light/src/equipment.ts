@@ -99,6 +99,9 @@ export class Equipment {
     this.clear(this.model);
     while (this.hands.children.length) this.hands.remove(this.hands.children[0]);
     this.gun = buildWeapon(id);
+    // 通知书不要自带的那只手：纸角上的手指正好糊在"录取通知书"几个字上。
+    // 第一人称拿纸时手本来就该收在画面外，切到通知书只留纸。
+    if (id === 'letter') this.gun.hands.forEach(h => h.removeFromParent());
     this.model.add(this.gun.root);
     this.magRest.copy(this.gun.mag?.position ?? new THREE.Vector3());
     this.boltRest.copy(this.gun.bolt?.position ?? new THREE.Vector3());
@@ -235,10 +238,11 @@ export class Equipment {
     // --- pose targets
     // 录取通知书：双手端在胸前正对自己，稍微内倾一点，好读上面的字。
     const letter = this.id === 'letter';
-    const hip = letter ? new THREE.Vector3(0, -.055, -.47)
+    // 通知书单手持在右下角，纸面朝眼睛，视野里只占右下这一块
+    const hip = letter ? new THREE.Vector3(.005, -.095, -.44)
       : new THREE.Vector3(board ? -.10 : .22, board && this.id === 'board' ? -.95 : -.25, board ? -.6 : -.60);
     const adsRotation=new THREE.Quaternion();
-    const ads = new THREE.Vector3(board ? 0 : .012, board ? -.95 : -.185, board ? -.6 : -.62);
+    const ads = new THREE.Vector3(board ? 0 : .012, board ? -.95 : letter ? -.125 : -.185, board ? -.6 : letter ? -.40 : -.62);
     if(gun.sights){
       adsRotation.setFromUnitVectors(gun.sights.front.clone().sub(gun.sights.rear).normalize(),new THREE.Vector3(0,0,-1));
       ads.copy(gun.sights.rear).multiplyScalar(this.model.scale.x).applyQuaternion(adsRotation).negate().add(new THREE.Vector3(0,0,this.id==='deagle'?-.48:-.43));
@@ -302,9 +306,9 @@ export class Equipment {
     this.root.position.x = THREE.MathUtils.damp(this.root.position.x, target.x + mx, 16, dt);
     this.root.position.y = THREE.MathUtils.damp(this.root.position.y, target.y + reloadY + my, 16, dt);
     this.root.position.z = THREE.MathUtils.damp(this.root.position.z, target.z + mz, 20, dt);
-    this.root.rotation.x = THREE.MathUtils.damp(this.root.rotation.x, adsEuler.x*this.aimBlend-this.recoil * .12 + reloadPitch - swing * .62 * arcK - punch * .10 + wind * .34 * arcK + breath * 2 - this.obstruction * .65 + this.landing * .7+(this.airborne?THREE.MathUtils.clamp(this.verticalSpeed*.012,-.08,.08):0) + (letter?-.07:0), 18, dt);
-    this.root.rotation.y = THREE.MathUtils.damp(this.root.rotation.y, adsEuler.y*this.aimBlend+(this.sway.x*.8+(this.id==='board'?-.25:letter?0:.025))*(1-this.aimBlend)-swing*1.02*arcK+wind*.40*arcK, 14, dt);
-    this.root.rotation.z = THREE.MathUtils.damp(this.root.rotation.z, adsEuler.z*this.aimBlend-this.sway.y*.6*(1-this.aimBlend) + reloadRoll + swing * .46 * arcK - wind * .26 * arcK + (letter?.015:0), 14, dt);
+    this.root.rotation.x = THREE.MathUtils.damp(this.root.rotation.x, adsEuler.x*this.aimBlend-this.recoil * .12 + reloadPitch - swing * .62 * arcK - punch * .10 + wind * .34 * arcK + breath * 2 - this.obstruction * .65 + this.landing * .7+(this.airborne?THREE.MathUtils.clamp(this.verticalSpeed*.012,-.08,.08):0) + (letter?-.10:0), 18, dt);
+    this.root.rotation.y = THREE.MathUtils.damp(this.root.rotation.y, adsEuler.y*this.aimBlend+(this.sway.x*.8+(this.id==='board'?-.25:letter?-.06:.025))*(1-this.aimBlend)-swing*1.02*arcK+wind*.40*arcK, 14, dt);
+    this.root.rotation.z = THREE.MathUtils.damp(this.root.rotation.z, adsEuler.z*this.aimBlend-this.sway.y*.6*(1-this.aimBlend) + reloadRoll + swing * .46 * arcK - wind * .26 * arcK + (letter?.03:0), 14, dt);
     this.model.visible=!(this.id==='awp'&&this.aimBlend>.96);
 
     // weapon parts

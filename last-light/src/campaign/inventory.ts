@@ -1,10 +1,11 @@
 import type {ItemDef, ItemId} from './types.ts';
 
-/** 五种格子都算数：枪、食物、血包、钥匙、通知书。没有第六格。 */
-export const SLOTS=5;
+/** 十格：1–9 直接切，0 切最后一格。枪、食物、血包、钥匙、工具都算数。 */
+export const SLOTS=10;
 
 export const ITEMS:Record<ItemId, ItemDef>={
- letter:{id:'letter',name:'录取通知书',kind:'key',slot:true,droppable:false,note:'X 翻面查看批注'},
+ /** 录取通知书：不占格子，随时按 X 拿出来看、再按 X 翻面、Esc 收起。 */
+ letter:{id:'letter',name:'录取通知书',kind:'key',slot:false,droppable:false,note:'X 拿出来 / 翻面'},
  knife:{id:'knife',name:'教学用开刃刀',kind:'weapon',slot:true,droppable:true,weapon:'knife'},
  deagle:{id:'deagle',name:'沙漠之鹰',kind:'weapon',slot:true,droppable:true,weapon:'deagle'},
  katana:{id:'katana',name:'鬼杀 · 龙纹武士刀',kind:'weapon',slot:true,droppable:true,weapon:'katana'},
@@ -17,11 +18,15 @@ export const ITEMS:Record<ItemId, ItemDef>={
  'food-burger':{id:'food-burger',name:'汉堡',kind:'food',slot:true,droppable:true,heal:25},
  'food-chicken':{id:'food-chicken',name:'炸鸡',kind:'food',slot:true,droppable:true,heal:30},
  'food-fries':{id:'food-fries',name:'薯条',kind:'food',slot:true,droppable:true,heal:15},
- 'key-car':{id:'key-car',name:'皮卡钥匙',kind:'key',slot:true,droppable:false,note:'只有拿着它才打得着火'},
- flare:{id:'flare',name:'信号棒',kind:'key',slot:true,droppable:false},
- lighter:{id:'lighter',name:'打火机',kind:'key',slot:true,droppable:false},
- c4:{id:'c4',name:'C4 炸弹',kind:'key',slot:true,droppable:false},
- 'strength-pill':{id:'strength-pill',name:'大力丸',kind:'heal',slot:true,droppable:true,heal:0,note:'永久 +力量 +速度'},
+ 'key-car':{id:'key-car',name:'皮卡钥匙',kind:'key',slot:true,droppable:false,note:'任务物品；放在背包里才能开车'},
+ /** 灭火任务的工具：切到手上、按住左键持续喷射。 */
+ extinguisher:{id:'extinguisher',name:'干粉灭火器',kind:'tool',slot:true,droppable:true,note:'按住左键对准火根喷射'},
+ flare:{id:'flare',name:'信号棒',kind:'key',slot:true,droppable:false,note:'任务物品；在操场起降点使用'},
+ lighter:{id:'lighter',name:'打火机',kind:'key',slot:true,droppable:false,note:'任务物品；用于点燃信号棒'},
+ c4:{id:'c4',name:'C4 炸弹',kind:'key',slot:true,droppable:false,note:'任务物品；在明德楼 B 安装'},
+ 'strength-pill':{id:'strength-pill',name:'大力丸',kind:'heal',slot:true,droppable:true,heal:0,note:'永久提高耐力上限；拔河发力更强'},
+ /** 校徽后的隐藏奖励：随时可按 F 取，取一次就够。 */
+ relic:{id:'relic',name:'神器 · 明湖之眼',kind:'key',slot:true,droppable:true,note:'校徽后面刻着它：长夜里也不熄的东西'},
  'ammo-pistol':{id:'ammo-pistol',name:'手枪弹 50 发',kind:'ammo',slot:false,droppable:false,ammo:{id:'deagle',n:50}},
  'ammo-rifle':{id:'ammo-rifle',name:'步枪弹 60 发',kind:'ammo',slot:false,droppable:false,ammo:{id:'ak',n:60}},
  'ammo-sniper':{id:'ammo-sniper',name:'狙击弹 20 发',kind:'ammo',slot:false,droppable:false,ammo:{id:'awp',n:20}},
@@ -52,9 +57,12 @@ export class Inventory {
  indexOf(id:ItemId){return this.slots.indexOf(id);}
  count(){return this.slots.filter(Boolean).length;}
 
- /** 返回落到的格子号，满则 -1；弹药类不占格，返回 -2 由调用方直接进备弹。 */
+ /** 返回落到的格子号，满则 -1；弹药类不占格返回 -2（直接进备弹），
+  *  不占格的非弹药物品（录取通知书）返回 -3，由调用方走自己的展示逻辑。 */
  add(id:ItemId):number{
-  if(ITEMS[id].kind==='ammo')return -2;
+  const def=ITEMS[id];
+  if(def.kind==='ammo')return -2;
+  if(!def.slot)return -3;
   const existing=this.indexOf(id);
   if(existing>=0&&stackable(id)){
    this.counts[existing]++;
@@ -95,13 +103,13 @@ export class Inventory {
   if(!Array.isArray(list))return;
   for(let i=0;i<SLOTS;i++){
    const id=list[i];
-   if(typeof id==='string'&&Object.hasOwn(ITEMS,id)){
+   if(typeof id==='string'&&Object.hasOwn(ITEMS,id)&&ITEMS[id].slot){
     this.slots[i]=id as ItemId;
     const n=data?.counts?.[i];
     this.counts[i]=typeof n==='number'&&n>0?Math.round(n):1;
    }
   }
  }
- /** 开局：只有录取通知书。 */
- reset(){this.clear();this.slots[SLOTS-1]='letter';this.counts[SLOTS-1]=1;}
+ /** 开局：两手空空，录取通知书在口袋里（按 X 拿出来），不占格。 */
+ reset(){this.clear();}
 }

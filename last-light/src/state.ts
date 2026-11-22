@@ -30,8 +30,8 @@ export const OBJECTIVES = [
   description:'清除中庭守军，启动广播把巡逻队引向北区。'},
  {id:'papers',name:'取回撤离坐标',site:'文萃楼档案室',x:-59,z:1,kind:'clear' as const,seconds:0,count:8,
   description:'档案室有三份校区图，拿到直升机进场坐标。'},
- {id:'field',name:'穿过试验田',site:'东区试验田',x:161,z:105,kind:'clear' as const,seconds:0,count:5,
-  description:'借玉米地掩护摸掉哨兵，别让他们发出警报。'},
+ {id:'field',name:'清理东区停车场',site:'东区停车场',x:161,z:153,kind:'clear' as const,seconds:0,count:5,
+  description:'利用车辆与门岗掩护，清除停车场守卫。'},
  {id:'sniper',name:'压制明德楼制高点',site:'明德楼东端',x:14,z:-128,kind:'clear' as const,seconds:0,count:9,
   description:'敌方观察哨占着东端屋顶，清掉他们才能安全穿过中央区。'},
  {id:'hold',name:'操场守点',site:'田径场',x:-169,z:-206,kind:'hold' as const,seconds:75,count:10,
@@ -50,5 +50,5 @@ export function isSave(value:unknown):value is SaveData {
  const gear=!!s.ammo&&!!s.reserve&&AMMO_KEYS.every(id=>Number.isInteger(s.ammo[id])&&s.ammo[id]>=0&&s.ammo[id]<=WEAPONS[id].capacity&&Number.isInteger(s.reserve[id])&&s.reserve[id]>=0);
  if(s.character!==undefined&&!isCharacterId(s.character)||s.thirdPerson!==undefined&&typeof s.thirdPerson!=='boolean')return false;
  for(const id of ['thompson','m72'] as const){if((s.ammo?.[id]!==undefined||s.reserve?.[id]!==undefined||s.weapon===id)&&(!Number.isInteger(s.ammo?.[id])||s.ammo[id]<0||s.ammo[id]>WEAPONS[id].capacity||!Number.isInteger(s.reserve?.[id])||s.reserve[id]<0))return false;}
- return s.version===3&&['campaign','explore'].includes(s.mode)&&CLASSES.includes(s.cls)&&Number.isFinite(s.elapsed)&&s.elapsed>=0&&Number.isInteger(s.stage)&&s.stage>=0&&s.stage<OBJECTIVES.length&&Number.isFinite(s.health)&&s.health>0&&s.health<=100&&Number.isFinite(s.armor)&&s.armor>=0&&s.armor<=100&&Number.isInteger(s.kills)&&s.kills>=0&&Number.isInteger(s.medkits)&&s.medkits>=0&&Array.isArray(s.looted)&&s.looted.every(id=>/^supply\d+$/.test(id))&&Array.isArray(s.unitHealth)&&[19,23,34,38].includes(s.unitHealth.length)&&s.unitHealth.every(h=>Number.isFinite(h)&&h>=0&&h<=100)&&gear&&Object.hasOwn(WEAPONS,s.weapon)&&inBounds&&['sun','overcast','snow','sunset','night','rain'].includes(s.weather);
+ return s.version===3&&['campaign','explore'].includes(s.mode)&&CLASSES.includes(s.cls)&&Number.isFinite(s.elapsed)&&s.elapsed>=0&&Number.isInteger(s.stage)&&s.stage>=0&&s.stage<OBJECTIVES.length&&Number.isFinite(s.health)&&s.health>0&&s.health<=100&&Number.isFinite(s.armor)&&s.armor>=0&&s.armor<=100&&Number.isInteger(s.kills)&&s.kills>=0&&Number.isInteger(s.medkits)&&s.medkits>=0&&Array.isArray(s.looted)&&s.looted.every(id=>/^supply\d+$/.test(id))&&Array.isArray(s.unitHealth)&&s.unitHealth.length<=512&&s.unitHealth.every(h=>Number.isFinite(h)&&h>=0)&&gear&&Object.hasOwn(WEAPONS,s.weapon)&&inBounds&&['sun','overcast','snow','sunset','night','rain'].includes(s.weather);
 }

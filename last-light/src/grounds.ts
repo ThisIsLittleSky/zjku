@@ -118,6 +118,16 @@ export function buildGardenPark(c:Campus,cx:number,cz:number,w:number,d:number){
  c.snowMaterials.push(lawn);
  // Lawn base, slightly proud of the campus paving.
  c.box(cx,.1,cz,w-6,.28,d-6,lawn,false,false).name='west-garden-lawn';
+ // 白色围墙：四边是一圈 1.1 m 高的实心矮墙（原来只有视觉，玩家能从西南角直接穿出去）。
+ // 只在十字步道的四个口子留门，其余全部带碰撞。
+ const gardenWall=c.mat('#dedcd2'),gWallH=1.14,gTh=.44,gGap=3.4;
+ for(const side of [-1,1]){
+  const zEdge=cz+side*(d/2-.22),halfW=w/2-.22;
+  for(const dir of [-1,1]){const len=halfW-gGap;c.box(cx+dir*(gGap+len/2),gWallH/2,zEdge,len,gWallH,gTh,gardenWall,true).name='west-garden-wall';}
+  const xEdge=cx+side*(w/2-.22),halfD=d/2-.22;
+  for(const dir of [-1,1]){const len=halfD-gGap;c.box(xEdge,gWallH/2,cz+dir*(gGap+len/2),gTh,gWallH,len,gardenWall,true).name='west-garden-wall';}
+ }
+ for(const side of [-1,1]){c.batch(cx+side*(w/2-.22),gWallH+.05,cz,gTh+.12,.12,d-.5,c.mat('#c8c6bb'));c.batch(cx,gWallH+.05,cz+side*(d/2-.22),w-.5,.12,gTh+.12,c.mat('#c8c6bb'));}
  // The crossing walks and the plaza are cut out of the turf, so no blade grows through stone.
  const gardenHoles:readonly (readonly [number,number,number,number])[]=[[cx,cz,5.2,d-10],[cx,cz,w-10,5.2],[cx,cz,15.5,15.5]];
  const gardenLawn={x:cx,z:cz,w:w-6,d:d-6,top:.24,holes:gardenHoles};
@@ -130,6 +140,7 @@ export function buildGardenPark(c:Campus,cx:number,cz:number,w:number,d:number){
  for(const [dx,dz,ww,dd] of [[0,0,w-10,5.6],[0,0,5.6,d-10]])c.batch(cx+dx,.245,cz+dz,ww,.06,dd,curb);
  const plaza=new THREE.Mesh(new THREE.CylinderGeometry(9.1,9.1,.22,48),pave);
  plaza.position.set(cx,.24,cz);plaza.receiveShadow=true;c.scene.add(plaza);plaza.name='west-garden-plaza';
+ c.physics.createCollider(RAPIER.ColliderDesc.cylinder(.11,9.1).setTranslation(cx,.24,cz));
  // 石缘顶面 .33，比圆盘顶面（.35）低 2cm：两者原来都停在 .35 上，整块圆盘都在抖（z-fighting）。
  const ring=new THREE.Mesh(new THREE.CylinderGeometry(9.7,9.7,.3,48),c.mat('#b3b0a2'));
  ring.position.set(cx,.18,cz);ring.receiveShadow=true;c.scene.add(ring);ring.name='west-garden-plaza-kerb';
@@ -194,13 +205,8 @@ export function buildTestField(c:Campus,cx:number,cz:number,w:number,d:number){
  const rnd=rng(20461);
  const soilMat=new THREE.MeshStandardMaterial({map:groundMap('#8a7454',['#6f5c42','#9c8663','#5f5140','#a8946f'],15000),roughness:1});
  soilMat.userData.surface='soil';
- const earth=c.mat('#8a7454'),ridge=c.mat('#8b7355'),dryGrass=c.mat('#a89a63');
- // Bare earth pad with irregular rough patches on top of it.
- c.box(cx,.12,cz,w-4,.26,d-4,soilMat,false,false).name='east-field-soil';
- for(let i=0;i<26;i++){
-  const x=cx-w/2+4+rnd()*(w-8),z=cz-d/2+4+rnd()*(d-8);
-  c.box(x,.3,z,2+rnd()*5,.1,1.6+rnd()*4,rnd()>.5?dryGrass:earth,false,false);
- }
+ const ridge=c.mat('#8b7355');
+ c.box(cx,.12,cz,w-4,.26,d-4,soilMat,true,false).name='east-field-soil';
 
  // ---- 成熟玉米 + 向日葵：叶片、雄穗、果穗、花盘都单独建模并实例化 ----
  const farPlants=new Batch3();
@@ -212,7 +218,7 @@ export function buildTestField(c:Campus,cx:number,cz:number,w:number,d:number){
  const rows=9,rowGap=(d-12)/rows;
  for(let r=0;r<rows;r++){
   const z=cz-d/2+7+r*rowGap;
-  c.box(cx,.34,z,w-14,.18,1.5,ridge,false,false);
+  c.box(cx,.34,z,w-14,.18,1.5,ridge,true,false);
   for(let lane=0;lane<2;lane++)for(let i=0;i<58;i++){
    const x=cx-w/2+8+i*((w-16)/57)+(lane?.45:0)+rnd()*.18;
    const pz=z+(lane?.5:-.5)+rnd()*.25;
@@ -245,7 +251,7 @@ export function buildTestField(c:Campus,cx:number,cz:number,w:number,d:number){
     const a=rnd()*6.28,y=baseY+h*(.42+rnd()*.16);
     const px2=x+Math.cos(a)*.17,pz2=pz+Math.sin(a)*.17;
     cobs.add(new THREE.Vector3(px2,y,pz2),new THREE.Euler(.55+rnd()*.2,a,0,'YXZ'),new THREE.Vector3(1.15,1.3,1.15),new THREE.Color('#e3c76f'));
-    husks.add(new THREE.Vector3(px2,y+.02,pz2),new THREE.Euler(.55,a,0,'YXZ'),new THREE.Vector3(1.45,1.55,1.45),greenA.clone());
+    husks.add(new THREE.Vector3(px2,y+.02,pz2),new THREE.Euler(.55,a,0,'YXZ'),new THREE.Vector3(1.20,.86,1.20),greenA.clone());
    }
   }
  }
@@ -308,7 +314,6 @@ export function buildTestField(c:Campus,cx:number,cz:number,w:number,d:number){
    const t=i/n;if(skip&&Math.abs(t-.5)<.14)continue;
    c.box(x1+(x2-x1)*t,.72,z1+(z2-z1)*t,.13,1.45,.13,post,false,false);
   }
-  for(const y of [.62,1.18])c.box((x1+x2)/2,y,(z1+z2)/2,Math.abs(x2-x1)||.06,.06,Math.abs(z2-z1)||.06,wire,false,false);
   // 碰撞体与柱位用同一条 t 序列取连续段，门洞处自然断开。
   const posts=[...Array(n+1).keys()].map(i=>i/n).filter(t=>!(skip&&Math.abs(t-.5)<.14));
   if(!posts.length)return;
@@ -317,6 +322,7 @@ export function buildTestField(c:Campus,cx:number,cz:number,w:number,d:number){
    if(t1<=t0)return;
    const ax=x1+(x2-x1)*t0,az=z1+(z2-z1)*t0,bx=x1+(x2-x1)*t1,bz=z1+(z2-z1)*t1;
    const span=Math.hypot(bx-ax,bz-az);if(span<.4)return;
+   for(const y of [.62,1.18])c.batch((ax+bx)/2,y,(az+bz)/2,span,.06,.06,wire,fenceYaw);
    c.physics.createCollider(RAPIER.ColliderDesc.cuboid(span/2,(FENCE_TOP+FENCE_SINK)/2,FENCE_THICK/2)
     .setTranslation((ax+bx)/2,(FENCE_TOP-FENCE_SINK)/2,(az+bz)/2)
     .setRotation({x:0,y:Math.sin(fenceYaw/2),z:0,w:Math.cos(fenceYaw/2)}));
@@ -334,5 +340,38 @@ export function buildTestField(c:Campus,cx:number,cz:number,w:number,d:number){
  // Field gear: a couple of crates, a water butt and the plot sign.
  c.box(cx+w*.3,.55,cz-d*.34,1.2,.9,1.2,c.mat('#8b7a58'),true);
  c.box(cx+w*.34,.4,cz-d*.28,1.1,.8,.6,c.mat('#7c6c4e'),true);
- c.sign('试验田',cx,1.58,cz+d/2-1.4,4.0,1.0,'#4d4536').name='east-field-sign';
+ c.sign('实验田',cx,1.58,cz+d/2-1.4,4.0,1.0,'#4d4536').name='east-field-sign';
+}
+
+/** 公路旁的停车带。预留西侧皮卡位和南侧通行车道。 */
+export function buildRoadsideParking(c:Campus,cx:number,cz:number,w:number,d:number){
+ const asphalt=c.mat('#505354'),paint=c.mat('#e4e0cf'),rubber=c.mat('#282a2c'),glass=c.mat('#445968');
+ c.box(cx,.1,cz,w,.18,d,asphalt,true,false).name='east-parking-deck';
+ const bayZ=cz-2.5,bays=22,start=cx-bays*3.4/2;
+ for(let i=0;i<=bays;i++)c.batch(start+i*3.4,.20,bayZ,.10,.018,5.6,paint);
+ c.batch(cx,.20,bayZ-2.8,bays*3.4,.018,.10,paint);
+ const wheels=new Batch3(),hubs=new Batch3();
+ const colors=['#adb8bd','#435a71','#b5aca0','#8e5451','#6c7670'];
+ for(const [i,bay] of [2,4,5,7,10,12,15,17,18,20].entries()){
+  const x=start+(bay+.5)*3.4,z=bayZ+(i%3-1)*.18;
+  const coat=c.mat(colors[i%colors.length]),length=i%3===0?4.65:4.2;
+  c.box(x,.79,z,1.82,.63,length,coat,true).name='east-parked-car-'+bay;
+  c.batch(x,1.32,z-.16,1.54,.57,length*.51,glass);
+  c.batch(x,1.62,z-.16,1.48,.09,length*.46,coat);
+  for(const side of [-1,1]){
+   c.batch(x+side*.77,1.32,z-.1,.06,.55,.12,coat);
+   c.batch(x+side*.66,.89,z+length/2,.40,.15,.04,paint);
+   c.batch(x+side*.66,.85,z-length/2,.36,.14,.04,c.mat('#a13c37'));
+   for(const axle of [-1,1]){
+    const rotation=new THREE.Euler(0,0,Math.PI/2);
+    wheels.add(new THREE.Vector3(x+side*.86,.51,z+axle*length*.31),rotation,new THREE.Vector3(.32,.22,.32));
+    hubs.add(new THREE.Vector3(x+side*.98,.51,z+axle*length*.31),rotation,new THREE.Vector3(.18,.035,.18));
+   }
+  }
+ }
+ const cylinder=new THREE.CylinderGeometry(1,1,1,12);
+ wheels.build(c,cylinder,rubber,'east-parking-tires');
+ hubs.build(c,cylinder,c.mat('#a0a3a5'),'east-parking-hubs');
+ c.box(cx+w/2-2,1.38,cz-6,2.3,2.4,2.4,c.mat('#b2aaa0'),true).name='east-parking-booth';
+ c.sign('东区停车场',cx+w/2-2,1.8,cz-4.7,2.5,.7,'#374944').name='east-parking-sign';
 }

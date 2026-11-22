@@ -16,7 +16,7 @@ export const CREDITS: CreditLine[] = [
  { text: '— 设计 —', kind: 'name' },
  { text: '一个还没报到的大一新生', kind: 'sub' },
  { text: '— 关卡 —', kind: 'name' },
- { text: '行政楼 · 知行楼 · 一号公寓 · 试验田 · 食苑', kind: 'sub' },
+ { text: '行政楼 · 知行楼 · 一号公寓 · 东区停车场 · 食苑', kind: 'sub' },
  { text: '致真楼 · 明德楼 · 勤勉楼 · 二号公寓 · 操场', kind: 'sub' },
  { text: '— 演员 —', kind: 'name' },
  { text: '石虎（一号公寓门口那尊，蹲了二十年）', kind: 'sub' },

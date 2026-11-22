@@ -32,8 +32,11 @@ function limb(color: string, from: THREE.Vector3, to: THREE.Vector3, radius: num
 
 export interface Casualty {
   group: THREE.Group;
+  chest: THREE.Mesh;
   /** 每帧推进：只有胸口起伏，别的都不动。 */
   update(dt: number): void;
+  /** 完成抢救后缓慢撑起上身，继续留在场景中供玩家交谈。 */
+  wake(): void;
 }
 
 /**
@@ -119,13 +122,18 @@ export function buildCasualty(facing = 0): Casualty {
   });
 
   let t = 0;
+  let waking = false;
+  let wakeT = 0;
   return {
-    group,
+    group, chest,
+    wake() { waking = true; },
     update(dt: number) {
       t += dt;
+      if(waking)wakeT=Math.min(1,wakeT+dt*.42);
       // 胸腔起伏：0.35 cm，慢呼吸
       chest.scale.y = 1 + Math.sin(t * 1.35) * .022;
       chest.position.y = .17 + Math.sin(t * 1.35) * .004;
+      torso.rotation.x=wakeT*.82;
     },
   };
 }
