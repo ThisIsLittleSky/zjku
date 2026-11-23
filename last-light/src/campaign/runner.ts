@@ -176,6 +176,7 @@ export class Campaign {
   const step=this.stepDef;
   if(step.kind!=='install'||this.host.isTalking())return;
   if(!this.inside(step,this.host.playerPos())){this.install=0;this.host.installProgress(0);return;}
+  if(this.host.canInstall?.(step)===false){this.install=0;this.host.installProgress(0);return;}
   if(step.id==='plant'&&!this.host.hasItem('c4')){this.host.installProgress(0);this.host.toast('需要先取得 C4。');return;}
   this.install+=dt;
   this.host.installProgress(Math.min(1,this.install/(step.seconds??3)));

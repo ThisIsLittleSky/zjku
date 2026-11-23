@@ -71,7 +71,7 @@ export function characterModel(id:CharacterId){
   return clone(template) as THREE.Group;
 }
 
-export interface PlayerPose {speed:number;crouch:boolean;prone?:boolean;aim:boolean;airborne:boolean;attack:number;reload:number;armed:boolean;time:number;}
+export interface PlayerPose {skate?:boolean;speed:number;crouch:boolean;prone?:boolean;aim:boolean;airborne:boolean;attack:number;reload:number;armed:boolean;time:number;}
 export class PlayerAvatar {
   root=new THREE.Group();model:THREE.Group;weapon=new THREE.Group();muzzle=new THREE.Object3D();
   private targetBones:Map<string,THREE.Bone>;
@@ -102,7 +102,8 @@ export class PlayerAvatar {
     this.weapon.traverse(o=>{if(o instanceof THREE.Mesh){o.castShadow=true;if(!o.geometry.userData.shared)this.owned.push(o.geometry);}});this.root.add(this.weapon);
   }
   update(dt:number,p:PlayerPose){
-    const moving=p.speed>.25;this.gait+=p.speed*dt*3.7;
+    const moving=p.speed>.25&&!p.skate;this.gait+=p.speed*dt*3.7;
+    if(p.skate)p={...p,crouch:true};
     const stride=moving?Math.min(.72,p.speed*.16):0;
     this.model.position.y=0;this.root.updateWorldMatrix(true,true);
     const hip=this.targetBones.get('hips')!,pos=this.hipsRest.clone();

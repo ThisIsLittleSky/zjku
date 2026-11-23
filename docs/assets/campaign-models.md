@@ -178,3 +178,8 @@ ambientCG，CC0，页面直接 Download（1K JPG/PNG 三张一套）：
 - `models-src/_incoming/README.md` 里那 9 件 `needsReview: true`（红龙、夏装女、石虎、写实男、加特林、
   信号棒、C4、灭火器、AED）仍是老账，作者/许可栏空着，**不要**因为这次新增素材就把它们当成已结清。
 - 本页新增的件全部有明确许可：CC0（12 件）与 CC BY 4.0（7 件）。CC BY 的七件必须出现在 `credits.html`。
+
+## 2026-11-24 新运行资源
+
+- `last-light/public/models/boss/tiger_rigged.glb` 从既有 `tiger_parts.glb` 派生，新增 18 骨骼与七段动画；继承原资源来源和许可状态，不表示许可已核实。生成脚本为 [rig_tiger.py](../../last-light/tools/blender/rig_tiger.py)。
+- 滑板与加特林本轮使用项目自制程序几何，分别见 [skate-course.ts](../../last-light/src/skate-course.ts) 与 [emplaced-minigun.ts](../../last-light/src/emplaced-minigun.ts)，未启用待核实的外部滑板/加特林原件。

@@ -39,3 +39,7 @@
 - 启动 `npm run dev` 后运行 `node scripts/realism-qa.mjs`，检查蒙皮/PBR、三把枪与手臂、换弹归位、靠墙收枪恢复、真实下落缓冲、四类地面脚步及浏览器错误。截图及报告写入 `artifacts/realism/`。
 - `node scripts/model-qa.mjs` 通过 `preview.html?procedural=1` 验证备用程序模型。
 - 浏览器版本不匹配时可用 `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` 指向已有 Chromium。自动断言用于回归，最终美术质量需结合截图和实际游玩判断。
+
+## 2026-11-24 机位与虎先锋
+
+加特林改为自制程序化六管结构，独立转台、俯仰、转管、供弹结构与热量材质；枪口挂点与射击位置一致。虎先锋运行资源为 `last-light/public/models/boss/tiger_rigged.glb`，包含 18 骨骼和 idle、walk、telegraph、leap、stagger、slam、death 七段动画。制作入口为 [rig_tiger.py](../../last-light/tools/blender/rig_tiger.py)，Blender 使用 `D:\blender\blender.exe`；源工程保存在本地 `last-light/models-src/tiger-rig/`。首轮使用程序权重与动作，未完成逐关节画面验收。详细范围见[实施记录](../campaign/gameplay-upgrade-plan-2026-11-24.md)。

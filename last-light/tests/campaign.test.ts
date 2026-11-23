@@ -39,6 +39,18 @@ function fakeHost(){
  return {host,log,moveTo:(x:number,z:number,y=0)=>{stance={x,y,z};},killAll:()=>{alive=0;},alive:()=>alive};
 }
 
+test('north C4 guards must be cleared and blocked installation never consumes the item',()=>{
+ const f=fakeHost();let consumed=0,armed=0,clear=false;
+ f.host.consumeItem=()=>{consumed++;return true;};f.host.plantC4=()=>{armed++;};f.host.canInstall=()=>clear;
+ const c=new Campaign(f.host);c.enterChapter(12);f.moveTo(-30,-211,1);
+ c.interact();assert.equal(c.stepDef.id,'go');
+ f.killAll();c.interact();assert.equal(c.stepDef.id,'plant');
+ c.hold(4);assert.equal(consumed,0);assert.equal(armed,0);
+ clear=true;c.hold(1);c.releaseHold();c.hold(2);assert.equal(armed,0);
+ c.hold(1.1);assert.equal(armed,1);assert.equal(consumed,1);
+ c.hold(10);assert.equal(armed,1);
+});
+
 test('every chapter has steps and sits inside the campus bounds',()=>{
  assert.equal(CHAPTER_COUNT,CHAPTERS.length);
  assert.ok(stepTotal()>20,'章节总数太少');

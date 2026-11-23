@@ -109,6 +109,7 @@ export interface Host {
   hasLiveNpc(id:string):boolean;
   npcInteractable(step:StepDef):boolean;
   extractReady?(step:StepDef):boolean;
+  canInstall?(step:StepDef):boolean;
   plantC4():void;
   stepCompleted(step:StepDef):void;
   cancelQte():void;

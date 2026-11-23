@@ -1,3 +1,4 @@
+import {buildEmplacedMinigun} from './emplaced-minigun.ts';
 import * as THREE from 'three';
 import type {Campus} from './world.ts';
 
@@ -49,7 +50,7 @@ export const CAMPAIGN_PROPS = {
  // 与明德楼南立面（沿 X 从 -77 拉到 33）平行，中心落在门厅轴线 -22 上。
  rope: {x: -22, z: -120, y: .145},
  minigun: {x: -169, z: -206},
- c4: {x: -30, z: -172},
+ c4: {x: -30, z: -211},
  shop: {x: -168, z: -78},
  roofDeck: {x: 57, z: 30, y: 24.55},
 };
@@ -95,17 +96,20 @@ export function buildCampaignProps(c: Campus) {
  {
   const {x, z} = CAMPAIGN_PROPS.minigun;
   c.box(x, .18, z, 3.2, .36, 3.2, concrete, true);
-  c.box(x, .52, z, 1.8, .5, 1.8, steel, true);
-  c.box(x, 1.1, z, .5, .8, .5, dark, true);
-  for (const dz of [-.22, 0, .22]) c.box(x, 1.62, z + dz, .16, .16, 2.2, dark, false);
+  buildEmplacedMinigun(c.scene,x,z);
   // 弹药箱：加特林「无限备弹」的视觉交代
   c.box(x + 1.5, .35, z + 1.2, .9, .5, .6, dark, true);
   c.box(x - 1.4, .3, z - 1.3, .8, .45, .6, dark, true);
  }
 
+ const signalRing=new THREE.Mesh(new THREE.RingGeometry(.8,1,48),new THREE.MeshBasicMaterial({color:'#ffa548',side:THREE.DoubleSide}));
+ signalRing.rotation.x=-Math.PI/2;signalRing.position.set(-173,.17,-206);signalRing.name='signal-placement-ring';c.scene.add(signalRing);
+
  // ── 明德楼 B 座前的 C4 点位：一小块水泥台 + 黄黑警示条
  {
   const {x, z} = CAMPAIGN_PROPS.c4;
+  const ring = new THREE.Mesh(new THREE.RingGeometry(2.1,2.5,64),new THREE.MeshBasicMaterial({color:'#ffd56b',side:THREE.DoubleSide,transparent:true,opacity:.85,depthWrite:false}));
+  ring.rotation.x=-Math.PI/2;ring.position.set(x,.17,z);ring.name='c4-install-guide-ring';c.scene.add(ring);
   const warn = c.mat('#c9a227', .8);
   const blackYellow = c.mat('#292b27', .72);
   c.box(x, .12, z, 2.4, .24, 2.4, concrete, true);

@@ -1,3 +1,5 @@
+import {updateEmplacedMinigun,minigunMuzzle} from './emplaced-minigun.ts';
+import {SkateCourse,SKATE_START,SKATE_FLOOR} from './skate-course.ts';
 import './style.css';
 import {DistantActor,UnitGroup} from './distant-actor';
 import './handling.css';
@@ -78,7 +80,7 @@ interface CampaignSaveData {
  name?:string;chapter?:number;step?:number;stepId?:string;legacyFireCompleted?:boolean;notes?:{chapter:number;text:string}[];
  bag?:{slots:(ItemId|null)[];counts?:number[]}|(ItemId|null)[];coins?:number;health?:number;
  position?:{x:number;y:number;z:number};yaw?:number;pitch?:number;elapsed?:number;time?:number;stepTime?:number;install?:number;
- strengthActive?:boolean;flareLit?:boolean;c4Remaining?:number;c4Exploded?:boolean;relicTaken?:boolean;coverCharges?:number;
+ strengthActive?:boolean;flarePlaced?:boolean;flareLit?:boolean;c4Remaining?:number;c4Exploded?:boolean;relicTaken?:boolean;coverCharges?:number;
  covers?:{x:number;z:number;rot:number;hp:number}[];rescuedNpcIds?:string[];npcCasualties?:number;tugDownIds?:string[];
  pickups?:{item:ItemId;x:number;z:number;count:number}[];campaignUnits?:CampaignUnitSave[];
  bossAI?:{mode:BossMode;t:number;from:{x:number;y:number;z:number};to:{x:number;y:number;z:number};phase:number};
@@ -108,6 +110,7 @@ class Game {
  heldSlot?:number;heldItem?:ItemId;heldProp?:THREE.Group;sprayTime=0;
  startCount=0;
  /** 操场加特林：200 发弹链、过热 30 s、换弹 4 s，靠射速控制。 */
+ skate?:SkateCourse;skateDone?:((ok:boolean)=>void);skateView=false;skateToken=0;
  minigunMounted=false;minigunBelt=200;minigunHeat=0;minigunOverheat=0;minigunReloadTime=0;minigunFireCd=0;
  static readonly MINIGUN={x:-169,z:-206};
  /** 可放置的折叠掩体：挡子弹、挡视线、自身有血量。 */
@@ -118,7 +121,7 @@ class Game {
   /** 当前显示的章节号：跨章时清掉旧对话。 */
   questChapter=-1;
  vehicle!:THREE.Group;vehicleBody!:RAPIER.RigidBody;vehicleCollider!:RAPIER.Collider;vehicleSeat=new THREE.Vector3(31,0,183.5);vehiclePark=new THREE.Vector3(128,.19,153);vehicleChapter=-1;vehicleHood!:THREE.Mesh;driving=false;vehicleSpeed=0;vehicleYaw=0;
- heli?:THREE.Group;heliStage=0;holdTime=0;waveTimer=0;waveCount=0;flareLit=false;
+ heli?:THREE.Group;flarePlaced=false;placedFlare?:THREE.Mesh;heliStage=0;holdTime=0;waveTimer=0;waveCount=0;flareLit=false;
  c4Remaining=0;c4Exploded=false;private c4Warning=-1;
  rescuedNpcIds=new Set<string>();npcCasualties=0;private tugDownIds=new Set<string>();private defendPhase=-1;
  /** 蹲/趴真的把胶囊压低：半高由 applyStance 写进 collider，站着仍是 .35。 */
@@ -149,6 +152,11 @@ class Game {
    hasLiveNpc:id=>id==='wounded'?!!this.casualty:this.npcs.some(n=>n.id===id&&!n.dead),
    npcInteractable:step=>this.npcInteractable(step),
    extractReady:step=>step.id!=='board'||this.c4Exploded,
+   canInstall:(step)=>{
+    const p=this.player.translation();if(Math.abs(p.y-1)>1.3)return false;
+    const target=new THREE.Vector3(step.x,.8,step.z),from=this.firstPersonEye.clone(),delta=target.sub(from),distance=delta.length();
+    this.ray.set(from,delta.normalize());this.ray.far=Math.max(0,distance-.4);return this.ray.intersectObjects(this.campus.solids,true).length===0;
+   },
    plantC4:()=>this.armC4(),
    cancelQte:()=>{this.closeQte(false);this.fireDone=undefined;},
    playerPos:()=>this.player.translation(),
@@ -239,7 +247,7 @@ class Game {
   document.addEventListener('pointerlockerror',()=>{if(this.active&&!this.locking&&!this.qaHold){this.pause();this.toast('鼠标捕获失败，请点击“返回校园”重试。');}});
   document.addEventListener('mousemove',e=>{if(!this.locked||this.paused)return;const movement=this.lookInput.sample(e.movementX,e.movementY);if(!movement)return;const f=.002*this.sensitivity*(this.aimActive?(this.weapon==='awp'?1/this.scopeZoom:.65):1);this.yaw-=movement.x*f;this.pitch=THREE.MathUtils.clamp(this.pitch-movement.y*f,-1.48,1.48);});
   window.addEventListener('keydown',e=>this.keyDown(e));window.addEventListener('keyup',e=>this.keyUp(e));
-  this.renderer.domElement.addEventListener('mousedown',e=>{if(this.mode==='explore'||!this.active||this.paused||!this.locked)return;if(e.button===0){this.firing=true;if(this.heldSlot!==undefined&&this.heldItem){this.useHeld();}else this.shoot();}if(e.button===2)this.aim=true;});
+  this.renderer.domElement.addEventListener('mousedown',e=>{if(this.skate?.active||this.mode==='explore'||!this.active||this.paused||!this.locked)return;if(e.button===0){this.firing=true;if(this.heldSlot!==undefined&&this.heldItem){this.useHeld();}else this.shoot();}if(e.button===2)this.aim=true;});
   window.addEventListener('mouseup',e=>{if(e.button===0)this.firing=false;if(e.button===2)this.aim=false;});window.addEventListener('contextmenu',e=>e.preventDefault());
   window.addEventListener('blur',()=>{if(this.active&&!this.paused&&!this.qaHold)this.pause();});document.addEventListener('visibilitychange',()=>{if(document.hidden&&this.active&&!this.paused&&!this.qaHold)this.pause();});
   window.addEventListener('resize',()=>{this.camera.aspect=innerWidth/innerHeight;this.camera.updateProjectionMatrix();this.renderer.setSize(innerWidth,innerHeight);this.cinematic.resize(innerWidth,innerHeight,this.renderer.getPixelRatio());});
@@ -294,6 +302,7 @@ class Game {
   // 对话里只吃 F / 回车：空格留给跳跃，不然一句话没说完人就蹦起来了。
   if(this.dialogue.busy&&['Enter','KeyF','NumpadEnter'].includes(e.code)){this.dialogue.advance();return;}
   this.keys.add(e.code);
+  if(this.skate?.active){if(e.code==='KeyF'){this.stopSkate(false);return;}if(e.code==='Space'&&this.grounded)this.vy=5.8;return;}
   if(this.activeQte){
    if(this.activeQte.onKey(e.code,true))return;
   }
@@ -368,12 +377,12 @@ class Game {
  updateAvatar(dt:number){
   if(this.heldProp)this.heldProp.visible=this.active&&this.mode==='campaign'&&!this.finished&&!this.driving&&this.weapon==='fists'&&!this.thirdPerson&&!this.frontView;
   this.firstPersonEye.copy(this.camera.position);const avatar=this.avatar;if(!avatar)return;
-  const p=this.player.translation();avatar.root.position.set(p.x,p.y-this.footOffset()-(this.prone?.02:0),p.z);avatar.root.rotation.y=this.yaw+Math.PI;
+  const p=this.player.translation();avatar.root.position.set(p.x,p.y-this.footOffset()-(this.prone?.02:0)+(this.skate?.active?.16:0),p.z);avatar.root.rotation.y=this.skate?.active?Math.PI:this.yaw+Math.PI;
   const third=this.thirdPerson&&!this.aim&&!this.driving;
   const front=this.frontView&&!this.thirdPerson&&!this.driving;
   avatar.root.visible=(third||front)&&this.active&&!this.finished;
-  if(avatar.root.visible)avatar.update(dt,{speed:this.speed.length(),crouch:this.crouch&&!this.prone,prone:this.prone,aim:this.aim,airborne:!this.grounded,attack:this.shotCooldown/WEAPONS[this.weapon].interval,reload:this.reloadTime>0?1-this.reloadTime/WEAPONS[this.weapon].reload:0,armed:this.mode==='campaign',time:this.simTime});
-  this.equipment.root.visible=(this.mode==='campaign'||this.weapon==='letter')&&this.weapon!=='fists'&&!this.driving&&!third&&!front;
+  if(avatar.root.visible)avatar.update(dt,{speed:this.speed.length(),crouch:this.crouch&&!this.prone,prone:this.prone,aim:this.aim,airborne:!this.grounded,attack:this.shotCooldown/WEAPONS[this.weapon].interval,reload:this.reloadTime>0?1-this.reloadTime/WEAPONS[this.weapon].reload:0,armed:this.mode==='campaign'&&!this.skate?.active,skate:!!this.skate?.active,time:this.simTime});
+  this.equipment.root.visible=!this.skate?.active&&(this.mode==='campaign'||this.weapon==='letter')&&this.weapon!=='fists'&&!this.driving&&!third&&!front;
   if(third){
    const offset=new THREE.Vector3(this.prone?.35:.55,this.prone?1.15:.35,this.prone?4.6:3.1).applyAxisAngle(new THREE.Vector3(0,1,0),this.yaw);
    const length=offset.length(),room=this.sceneClearance(this.camera.position,offset,length,.25);
@@ -510,7 +519,7 @@ class Game {
    if(Array.isArray(data.bag))this.bag.load({slots:data.bag});else if(data.bag&&Array.isArray(data.bag.slots))this.bag.load(data.bag);
    this.coins=data.coins??0;setCoins(this.coins);
    this.strengthActive=!!data.strengthActive;this.maxStamina=this.strengthActive?500:100;
-   this.flareLit=!!data.flareLit;
+   this.flareLit=!!data.flareLit;this.flarePlaced=!!data.flarePlaced;this.syncPlacedFlare();
    this.c4Remaining=Number.isFinite(data.c4Remaining)?Math.max(0,Math.min(360,data.c4Remaining!)):0;
    this.c4Exploded=!!data.c4Exploded;this.c4Warning=-1;setC4Armed(this.c4Remaining>0&&!this.c4Exploded);
    this.relicTaken=!!data.relicTaken;this.coverCharges=Number.isInteger(data.coverCharges)?Math.max(0,Math.min(20,data.coverCharges!)):2;
@@ -546,7 +555,8 @@ class Game {
     unit.health=Math.max(0,saved.health);unit.dead=Math.max(0,saved.dead);unit.mesh.visible=!!saved.visible;
     // 旧夺车存档的守卫守在如今的田地里，沿用新车场生成点并保留伤亡。
     const movedParkingLot=data.chapter===4&&this.campaign.stepDef.id==='clear'&&!data.stepId;
-    if(!movedParkingLot){
+    const movedC4Guards=data.chapter===12&&this.campaign.stepDef.id==='go'&&saved.position.z>-199;
+    if(!movedParkingLot&&!movedC4Guards){
      unit.mesh.position.set(saved.position.x,saved.position.y,saved.position.z);
      unit.home.set(saved.home.x,saved.home.y,saved.home.z);
     }
@@ -573,8 +583,8 @@ class Game {
    this.grantItem(item);
   };
   if(chapter>=3&&chapter<=5)recover('key-car');
-  if((chapter===8&&step>=1)||(chapter>8&&chapter<13))recover('lighter');
-  if(chapter>=8&&chapter<13&&!this.flareLit)recover('flare');
+  if(!this.flareLit&&((chapter===8&&step>=1)||(chapter>8&&chapter<=13)))recover('lighter');
+  if(chapter>=8&&chapter<=13&&!this.flareLit&&!this.flarePlaced)recover('flare');
   if(chapter>=12&&!this.c4Exploded&&this.c4Remaining<=0){
    recover('c4');
    if(chapter>12||(chapter===12&&step>=2)){
@@ -589,7 +599,7 @@ class Game {
   const p=this.player.translation();
   const campaignUnits=this.drones.filter(d=>d.stage===Game.CAMPAIGN_STAGE).map(d=>({kind:d.kind??'rifle',health:d.health,dead:d.dead,visible:d.mesh.visible,position:{x:d.mesh.position.x,y:d.mesh.position.y,z:d.mesh.position.z},home:{x:d.home.x,y:d.home.y,z:d.home.z},cooldown:d.cooldown,fire:d.fire,speed:d.speed,stuck:d.stuck,phase:d.phase,aimBlend:d.aimBlend}));
   const bossAI=this.bossAI?{mode:this.bossAI.mode,t:this.bossAI.t,from:{x:this.bossAI.from.x,y:this.bossAI.from.y,z:this.bossAI.from.z},to:{x:this.bossAI.to.x,y:this.bossAI.to.y,z:this.bossAI.to.z},phase:this.bossAI.phase}:undefined;
-  const data={name:this.playerName,...this.campaign.snapshot(),bag:this.bag.toJSON(),coins:this.coins,health:this.health,position:{x:p.x,y:p.y,z:p.z},yaw:this.yaw,pitch:this.pitch,elapsed:this.elapsed,strengthActive:this.strengthActive,flareLit:this.flareLit,c4Remaining:this.c4Remaining,c4Exploded:this.c4Exploded,relicTaken:this.relicTaken,coverCharges:this.coverCharges,covers:this.covers.map(v=>({x:v.mesh.position.x,z:v.mesh.position.z,rot:v.mesh.rotation.y,hp:v.hp})),rescuedNpcIds:[...this.rescuedNpcIds],npcCasualties:this.npcCasualties,tugDownIds:[...this.tugDownIds],pickups:this.pickups.map(v=>({item:v.item,x:v.mesh.position.x,z:v.mesh.position.z,count:v.count??1})),campaignUnits,bossAI,waveIndex:this.waveIndex,gunWaveTimer:this.gunWaveTimer,defendPhase:this.defendPhase,fireHeat:this.fire?.snapshot()};
+  const data={name:this.playerName,...this.campaign.snapshot(),bag:this.bag.toJSON(),coins:this.coins,health:this.health,position:{x:p.x,y:p.y,z:p.z},yaw:this.yaw,pitch:this.pitch,elapsed:this.elapsed,strengthActive:this.strengthActive,flareLit:this.flareLit,flarePlaced:this.flarePlaced,c4Remaining:this.c4Remaining,c4Exploded:this.c4Exploded,relicTaken:this.relicTaken,coverCharges:this.coverCharges,covers:this.covers.map(v=>({x:v.mesh.position.x,z:v.mesh.position.z,rot:v.mesh.rotation.y,hp:v.hp})),rescuedNpcIds:[...this.rescuedNpcIds],npcCasualties:this.npcCasualties,tugDownIds:[...this.tugDownIds],pickups:this.pickups.map(v=>({item:v.item,x:v.mesh.position.x,z:v.mesh.position.z,count:v.count??1})),campaignUnits,bossAI,waveIndex:this.waveIndex,gunWaveTimer:this.gunWaveTimer,defendPhase:this.defendPhase,fireHeat:this.fire?.snapshot()};
   try{localStorage.setItem(CAMPAIGN_KEY,JSON.stringify(data));}catch{}
  }
  syncLoadout(){
@@ -786,7 +796,7 @@ class Game {
   this.residentChapter=-1;this.questChapter=-1;this.questToken='';this.relicTaken=false;
   this.rescuedNpcIds.clear();this.npcCasualties=0;
   this.tugDownIds.clear();
-  this.strengthActive=false;this.maxStamina=100;this.stamina=100;this.flareLit=false;
+  this.strengthActive=false;this.maxStamina=100;this.stamina=100;this.flareLit=false;this.flarePlaced=false;this.syncPlacedFlare();
   this.c4Remaining=0;this.c4Exploded=false;this.c4Warning=-1;setC4Armed(false);
   this.coverCharges=2;this.minigunMounted=false;this.minigunBelt=200;this.minigunHeat=0;this.minigunOverheat=0;this.minigunReloadTime=0;this.minigunFireCd=0;
   this.gunWaveTimer=0;this.waveIndex=40;this.defendPhase=-1;this.shopWaiting=false;
@@ -871,10 +881,10 @@ class Game {
   };
   if(hasAsset('tiger_parts'))put();else void loadAsset('tiger_parts').then(ok=>{if(ok)put();});
  }
- /** 虎先锋的真模型：TigerBody / TigerLegL / TigerLegR（无骨骼，只能整体演）。 */
- private tigerParts?:{root:THREE.Object3D;legR?:THREE.Object3D};
+ /** 虎先锋独立骨架、动作混合器与可碎裂腿部。 */
+ private tigerParts?:{root:THREE.Object3D;legR?:THREE.Object3D;mixer:THREE.AnimationMixer;clips:THREE.AnimationClip[];action?:THREE.AnimationAction;state?:string};
  attachTigerModel(drone:Drone){
-  const id='tiger_parts';
+  const id='tiger_rigged';
   const token=Number(drone.mesh.userData.specialModelToken??0);
   const apply=()=>{
    if(drone.mesh.userData.bossType!=='tiger'||Number(drone.mesh.userData.specialModelToken??0)!==token||drone.mesh.userData.tiger)return;
@@ -886,7 +896,9 @@ class Game {
    root.traverse(o=>{o.userData.drone=this.drones.indexOf(drone);if(/TigerHead/i.test(o.name))o.userData.bossWeakpoint=true;});
    let legR:THREE.Object3D|undefined;
    root.traverse(o=>{if(o.name.startsWith('TigerLegR'))legR=o;});
-   this.tigerParts={root,legR};
+   this.tigerParts={root,legR,mixer:new THREE.AnimationMixer(root),clips:copy.clips};
+   const head=root.getObjectByName('Head');
+   if(head){const proxy=new THREE.Mesh(new THREE.SphereGeometry(.23,8,6),new THREE.MeshBasicMaterial({visible:false}));proxy.name='tiger-head-hit-proxy';proxy.userData.drone=this.drones.indexOf(drone);proxy.userData.bossWeakpoint=true;head.add(proxy);}
    // 程序化士兵藏起来，模型接手
    drone.rig.root.visible=false;
    drone.mesh.add(root);
@@ -1491,12 +1503,13 @@ class Game {
   this.sound.noise(.16,.24,1500,'highpass');
   const cp=Math.cos(this.pitch);
   const dir=new THREE.Vector3(-Math.sin(this.yaw)*cp,Math.sin(this.pitch),-Math.cos(this.yaw)*cp).normalize();
-  const from=new THREE.Vector3(Game.MINIGUN.x,this.camera.position.y,Game.MINIGUN.z-.82);
+  const from=minigunMuzzle()??new THREE.Vector3(Game.MINIGUN.x,this.camera.position.y,Game.MINIGUN.z-.82);
   this.castShot(from,dir,140,14);
   if(this.minigunBelt<=0){this.minigunReloadTime=4;this.toast('弹链打空了，换弹 4 秒。');}
   this.renderMinigunHud();
  }
  updateMinigun(dt:number){
+  updateEmplacedMinigun(dt,this.yaw,this.pitch,this.minigunMounted,this.minigunMounted&&this.firing&&this.minigunReloadTime<=0&&this.minigunOverheat<=0,this.minigunHeat);
   this.minigunFireCd=Math.max(0,this.minigunFireCd-dt);
   if(this.minigunReloadTime>0){
    this.minigunReloadTime-=dt;
@@ -1619,6 +1632,7 @@ class Game {
  }
  /** 小游戏入口：真实现见 campaign/qte.ts。失败的关闭面板，按 F 可以重来。 */
  openQte(id:QteId,step:StepDef,done:(ok:boolean)=>void){
+  if(id==='skate'){this.startSkate(done);return;}
   const layer=$('qte-layer');
   this.closeQte(false);
   if(id==='fire'){this.startFire(step,done);return;}
@@ -1640,6 +1654,7 @@ class Game {
  }
  /** 关掉小游戏的面板（不触发完成回调）。 */
  closeQte(notifyCampaign=true){
+  if(this.skate?.active)this.stopSkate(false);
   const canceled=!!this.activeQte;
   if(this.activeQte){this.activeQte.dispose();this.activeQte=undefined;}
   if(canceled&&notifyCampaign)this.campaign.cancelQte();
@@ -1992,18 +2007,30 @@ class Game {
   this.heldItem=undefined;this.sprayTime=0;
  }
  /** 信号棒：操场起降点、身上有打火机才点得着，点燃后引来撤离直升机。 */
+ syncPlacedFlare(){
+  if(this.placedFlare){this.scene.remove(this.placedFlare);this.placedFlare.geometry.dispose();(this.placedFlare.material as THREE.Material).dispose();this.placedFlare=undefined;}
+  if(!this.flarePlaced||this.flareLit)return;
+  const m=new THREE.Mesh(new THREE.CylinderGeometry(.07,.07,.65,12),new THREE.MeshStandardMaterial({color:'#dc6b37'}));
+  m.position.set(-173,.48,-206);m.name='placed-signal-flare';this.scene.add(m);this.placedFlare=m;
+ }
  lightFlare(){
+  if(this.flareLit)return true;
+  if(this.c4Remaining<=0&&!this.c4Exploded){this.toast('先安装 C4，启动倒计时。');return false;}
   const p=this.player.translation();
-  const index=this.bag.indexOf('flare');
-  if(index<0){this.toast('需要一支信号棒——打完楼顶的无人机才拿得到。');return false;}
-  if(!this.bag.has('lighter')){this.toast('还得有打火机才点得着。');return false;}
-  if(Math.hypot(p.x-Game.MINIGUN.x,p.z-Game.MINIGUN.z)>7){this.toast('信号棒只能在操场中央的起降点点燃。');return false;}
-  this.bag.removeAt(index);
-  this.flareLit=true;this.spawnHeli();this.sound.tone(180,.9,.22,90);
-  this.toast('信号棒点燃了 · 烟柱升上去，直升机正在进场');
-  this.syncLoadout();this.syncSlots();
-  if(this.heldItem==='flare')this.releaseHeld();
-  return true;
+  if(Math.hypot(p.x+173,p.z+206)>2.5||Math.abs(p.y-1)>2){this.toast('到操场中心机座西侧的信号点操作。');return false;}
+  if(!this.flarePlaced){
+   const index=this.bag.indexOf('flare');
+   if(index<0){this.toast('需要信号棒。');return false;}
+   if(this.heldItem!=='flare'){this.toast('先选中信号棒，再按 F 放置。');return false;}
+   this.bag.removeAt(index);this.flarePlaced=true;this.releaseHeld();this.syncPlacedFlare();this.syncSlots();this.syncLoadout();
+   this.toast('信号棒已放置 · 选中打火机后按 F 点燃');return false;
+  }
+  const target=new THREE.Vector3(-173,.5,-206).sub(this.firstPersonEye);
+  if(this.camera.getWorldDirection(new THREE.Vector3()).dot(target.normalize())<.65){this.toast('面向已经放置的信号棒再点火。');return false;}
+  const lighter=this.bag.indexOf('lighter');
+  if(lighter<0||this.heldItem!=='lighter'){this.toast('选中打火机后按 F 点燃已放置的信号棒。');return false;}
+  this.bag.removeAt(lighter);this.flareLit=true;this.releaseHeld();this.syncPlacedFlare();this.spawnHeli();this.sound.tone(180,.9,.22,90);
+  this.toast('信号已点燃 · 直升机正在进场');this.syncLoadout();this.syncSlots();return true;
  }
  /** 选中一个空格子：手空着，但这一格仍然是当前选中格。 */
  holdEmpty(index:number){
@@ -2043,7 +2070,7 @@ class Game {
    return;
   }
   if(id==='extinguisher'){this.sprayTime=0;this.sound.noise(.4,.35,1400);return;}
-  if(id==='flare'){this.lightFlare();return;}
+  if(id==='flare'||id==='lighter'){this.toast('选中道具后，到操场信号点按 F 操作。');return;}
   if(id==='key-car'){this.toast('皮卡钥匙：走到车边按 F 上车。');return;}
   this.toast(`${def.name} 现在还用不上。`);
  }
@@ -2083,7 +2110,7 @@ class Game {
   return true;
  }
  reload(){if(this.mode==='explore')return;const w=WEAPONS[this.weapon];if(this.reloadTime>0||!w.capacity||this.ammo[this.weapon]>=w.capacity||this.reserve[this.weapon]<=0)return;this.reloadTime=w.reload;this.sound.reload(this.weapon==='ak'||this.weapon==='thompson'||this.weapon==='awp'?'rifle':this.weapon==='m72'?'shotgun':'pistol');}
- shoot(){if(this.mode==='explore'||this.weapon==='letter'||this.paused||!this.active||this.finished||this.shotCooldown>0||this.reloadTime>0)return;const w=WEAPONS[this.weapon];
+ shoot(){if(this.skate?.active)return;if(this.mode==='explore'||this.weapon==='letter'||this.paused||!this.active||this.finished||this.shotCooldown>0||this.reloadTime>0)return;const w=WEAPONS[this.weapon];
   if(isFirearm(this.weapon)){
     if(this.motion.sprint||this.equipment.obstruction>.58)return;
     const barrel=this.firingMuzzle.clone().sub(this.firstPersonEye),distance=barrel.length();
@@ -2209,6 +2236,7 @@ class Game {
  exitVehicle(){this.releasePassengers();this.driving=false;this.vehicleSpeed=0;this.vehicleHood.visible=false;this.equipment.root.visible=this.mode==='campaign';const vp=this.vehicle.position;const side=new THREE.Vector3(Math.cos(this.vehicleYaw),0,-Math.sin(this.vehicleYaw)).multiplyScalar(2.6);const spot={x:vp.x+side.x,y:1.2,z:vp.z+side.z};this.player.setTranslation(spot,true);this.player.setNextKinematicTranslation(spot);this.previousPosition.set(spot.x,spot.y,spot.z);this.toast('下车。');}
  interact(){
   if(this.mode==='explore')return;
+  if(this.skate?.active){this.stopSkate(false);return;}
   if(this.dialogue.busy){this.dialogue.advance();return;}
   if(this.pendingQte){const run=this.pendingQte;this.pendingQte=undefined;run();return;}
   if(this.driving){this.exitVehicle();return;}
@@ -2271,6 +2299,9 @@ class Game {
   this.syncVehicle();this.revealHiddenSpawns();this.syncQuestCard();
   // AED 是「本步骤才存在」的机关：每帧对齐一次，跳步/读档进来也不会缺机器
   const def=this.campaign.stepDef;
+  const skating=def.qte==='skate';
+  if(skating&&!this.skate)this.skate=new SkateCourse(this.scene,this.physics);
+  if(this.skate){if(this.skate.active&&this.skateToken!==this.campaign.stepToken)this.stopSkate(false);this.skate.setVisible(skating);}
   if(def&&def.kind==='aed'&&!this.aedGroup)this.spawnAed(def.x,def.z);
   else if(this.aedGroup&&(!def||def.kind!=='aed'))this.clearAed();
   if(this.keys.has('KeyF'))this.campaign.hold(dt);
@@ -2289,7 +2320,7 @@ class Game {
   if(this.health<=0)this.down();
  }
  armC4(){
-  if(this.c4Exploded)return;
+  if(this.c4Exploded||this.c4Remaining>0)return;
   this.c4Remaining=360;this.c4Warning=-1;setC4Armed(true);
   this.toast('C4 已启动 · 六分钟倒计时开始，HUD 持续显示剩余时间。');
   this.sound.tone(880,.09,.1,440);
@@ -2446,7 +2477,16 @@ class Game {
   }
   animateActor(d.rig,dt,{speed:d.speed,aim:false,crouch:false,firing:0,hit:d.hit,dead:0,t:this.simTime*.5,obstruction:0});
  }
+ animateTiger(state:string,dt:number,speed=1){
+  const tiger=this.tigerParts;if(!tiger)return;
+  if(tiger.state!==state){
+   const clip=tiger.clips.find(c=>c.name===state||c.name.endsWith('_'+state)||c.name.includes(state));
+   if(clip){const next=tiger.mixer.clipAction(clip);next.reset();next.setLoop(state==='death'?THREE.LoopOnce:THREE.LoopRepeat,state==='death'?1:Infinity);next.clampWhenFinished=true;next.play();tiger.action?.fadeOut(.15);next.fadeIn(.15);tiger.action=next;tiger.state=state;}
+  }
+  tiger.action?.setEffectiveTimeScale(speed);tiger.mixer.update(dt);
+ }
  updateBossAI(d:Drone,dt:number){
+  if(!this.bossFlying)this.animateTiger(this.bossAI?.mode==='idle'?(d.speed>.3?'walk':'idle'):this.bossAI!.mode,dt);
   const ai=this.bossAI!;
   if(this.bossTrace[this.bossTrace.length-1]!==ai.mode){this.bossTrace.push(ai.mode);if(this.bossTrace.length>60)this.bossTrace.shift();}
   const max=this.bossState?.max??1;
@@ -2554,7 +2594,7 @@ class Game {
    if(e.stepAt<=0){this.sound.enemyStep(dist,e.melee?1.15:.8);e.stepAt=e.melee?.55:.78;}
   }
   if((this as unknown as {frozen?:boolean}).frozen)return;
-  if(this.mode==='explore')return;for(const d of this.drones){if(d.dead<=0)continue;if(d.distant)d.distant.visible=false;const replaced=['tiger','dragon'].includes(String(d.mesh.userData.bossType))||!!d.mesh.getObjectByName('drone-mesh');d.rig.root.visible=!replaced;d.dead+=dt;if(!replaced)animateActor(d.rig,dt,{speed:0,aim:false,crouch:false,firing:0,hit:0,dead:Math.min(1,d.dead/1.1),t:this.simTime+d.phase});if(d.dead>2.6){d.mesh.visible=false;d.dead=0;}}
+  if(this.mode==='explore')return;for(const d of this.drones){if(d.dead<=0)continue;if(d.mesh.userData.tiger)this.animateTiger('death',dt);if(d.distant)d.distant.visible=false;const replaced=['tiger','dragon'].includes(String(d.mesh.userData.bossType))||!!d.mesh.getObjectByName('drone-mesh');d.rig.root.visible=!replaced;d.dead+=dt;if(!replaced)animateActor(d.rig,dt,{speed:0,aim:false,crouch:false,firing:0,hit:0,dead:Math.min(1,d.dead/1.1),t:this.simTime+d.phase});if(d.dead>2.6){d.mesh.visible=false;d.dead=0;}}
   const focalPixels=this.renderer.domElement.height/(2*Math.tan(THREE.MathUtils.degToRad(this.camera.fov)*.5));
   const live=this.drones.filter(d=>d.mesh.visible&&d.health>0),goal=OBJECTIVES[this.stage];
   for(const d of live){d.hit=Math.max(0,d.hit-dt);d.cooldown-=dt;
@@ -2663,6 +2703,8 @@ class Game {
   const gunHud=document.getElementById('minigun-hud');if(gunHud)gunHud.remove();
   this.resetCampaignField();
   this.clearNpcs();this.residentChapter=-1;
+  // Keep consumed terminal props coherent when restarting these chapters.
+  if(this.campaign.chapter===12){this.c4Remaining=0;this.c4Exploded=false;setC4Armed(false);if(!this.bag.has('c4'))this.grantItem('c4');}
   this.campaign.restartChapter();
   this.health=100;this.armor=Math.max(this.armor,40);
   const step=this.campaign.stepDef,spot=this.freeSpot(step.x,step.z+6);
@@ -2697,7 +2739,43 @@ class Game {
  }
  /** 皮卡钥匙在背包里才点火；只看背包，不要求拿在手上。 */
  hasCarKey(){return this.bag.has('key-car');}
+ startSkate(done:(ok:boolean)=>void){
+  if(!this.skate)this.skate=new SkateCourse(this.scene,this.physics);
+  this.skate.setVisible(true);this.skate.start();this.skateDone=done;this.skateToken=this.campaign.stepToken;
+  this.skateView=this.thirdPerson;this.thirdPerson=true;this.frontView=false;this.aim=false;this.firing=false;this.crouch=false;this.prone=false;this.applyStance();this.keys.clear();
+  this.controller.disableAutostep();this.controller.disableSnapToGround();this.resetSkatePosition();
+  this.toast('已上滑板 · W 加速 / S 刹车 / A D 横向调整 / 空格跳跃 / F 下板');
+ }
+ resetSkatePosition(){
+  const checkpoint=this.skate?.progress.index??0;
+  const p={...SKATE_START,x:checkpoint?[-99,-93,-89,-85][checkpoint]:SKATE_START.x};
+  this.player.setTranslation(p,true);this.player.setNextKinematicTranslation(p);this.previousPosition.set(p.x,p.y,p.z);this.speed.set(0,0,0);this.vy=0;this.yaw=-Math.PI/2;this.pitch=-.2;
+  if(this.skate){this.skate.speed=0;this.skate.progress.crossed=false;}
+ }
+ stopSkate(ok:boolean){
+  if(!this.skate?.active)return;
+  const done=this.skateDone;this.skateDone=undefined;this.skate.stop();this.thirdPerson=this.skateView;
+  this.controller.enableAutostep(.6,.25,true);this.controller.enableSnapToGround(.35);this.speed.set(0,0,0);this.keys.clear();this.firing=false;
+  if(this.skateToken===this.campaign.stepToken)done?.(ok);
+ }
+ skateMovement(dt:number){
+  const skate=this.skate!;
+  skate.speed=THREE.MathUtils.damp(skate.speed,this.keys.has('KeyS')?0:this.keys.has('KeyW')?3.5:1.5,3,dt);
+  this.vy=Math.max(-20,this.vy-20*dt);const p=this.player.translation();
+  const side=Number(this.keys.has('KeyD'))-Number(this.keys.has('KeyA'));
+  this.controller.computeColliderMovement(this.collider,{x:skate.speed*dt,y:this.vy*dt,z:side*2*dt});
+  const delta=this.controller.computedMovement();this.grounded=this.controller.computedGrounded();
+  const next={x:p.x+delta.x,y:p.y+delta.y,z:p.z+delta.z};
+  this.previousPosition.set(p.x,p.y,p.z);this.player.setNextKinematicTranslation(next);this.physics.step();this.campus.update();this.speed.set(skate.speed,0,side*2);
+  const before=skate.progress.index;skate.progress.sample(p.x,next.x,next.z,next.y-.85,this.grounded);
+  if(this.grounded)this.vy=-1;
+  skate.updateBoard(next,this.vy,dt);
+  if(skate.progress.index!==before)this.toast(`越障 ${skate.progress.index} / 3`);
+  if(next.y<SKATE_FLOOR||Math.abs(next.z+140)>2.35||(skate.speed>1&&delta.x<skate.speed*dt*.15)){this.resetSkatePosition();this.toast('碰到障碍或越界 · 回到检查点，提前起跳');return;}
+  if(next.x>-83.5){if(skate.progress.index===3)this.stopSkate(true);else{this.resetSkatePosition();this.toast('需要依次起跳越过三个障碍。');}}
+ }
  movement(dt:number){
+  if(this.skate?.active){if(this.skateToken!==this.campaign.stepToken)this.stopSkate(false);else{this.skateMovement(dt);return;}}
   if(this.driving){this.drive(dt);this.syncPassengers();return;}
   const forward=Number(this.keys.has('KeyW'))-Number(this.keys.has('KeyS'));const strafe=Number(this.keys.has('KeyD'))-Number(this.keys.has('KeyA'));const moving=forward!==0||strafe!==0;const crouch=this.crouch&&!this.prone;
   if(!this.grounded&&this.prone)this.prone=false;
@@ -2870,7 +2948,7 @@ class Game {
    else if(step.qte==='fire'&&this.fire?.active)prompt=this.heldItem==='extinguisher'?'对准标记火根 · 26 米内按住左键喷射':'拾取灭火器，用数字键装备';
    else if(reach&&step.kind==='install')prompt=step.id==='plant'&&!this.bag.has('c4')?'需要先取得 C4':`按住 <span class="key">F</span> ${step.id==='plant'?'安装 C4':'操作'}`;
    else if(step.kind==='defend'&&Math.hypot(Game.MINIGUN.x-p.x,Game.MINIGUN.z-p.z)<3.6)prompt=this.minigunMounted?'<span class="key">F</span> 下炮':'<span class="key">F</span> 上加特林';
-   else if(reach&&step.id==='signal')prompt=this.bag.has('flare')&&this.bag.has('lighter')?'<span class="key">F</span> 点燃信号棒':'需要信号棒和打火机';
+   else if(reach&&step.id==='signal')prompt=this.flarePlaced?'<span class="key">F</span> 使用打火机点燃':'<span class="key">F</span> 放置信号棒';
    else if(reach&&step.id==='statue')prompt=statueReady?'<span class="key">F</span> 检查石虎雕像':'走到石虎前并面向它';
    else if(reach&&step.kind==='interact')prompt=`<span class="key">F</span> ${step.title}`;
    else if(reach&&step.kind==='talk'&&step.npc&&!talkReady)prompt='走到人物面前并面向目标';

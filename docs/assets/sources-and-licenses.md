@@ -37,3 +37,8 @@ GLB 分发来源为 cktang88/3d-fps 和 AetherRadar/operation-steel-tide，保�
 | Vite / TypeScript / Playwright | npm，开发依赖 | 依赖许可证见各包。 |
 
 技术参考：[Three.js 官方文档](https://threejs.org/docs/) · [Rapier JavaScript 官方文档](https://rapier.rs/docs/user_guides/javascript/getting_started_js/)。
+
+## 2026-11-24 新运行资源
+
+- `last-light/public/models/boss/tiger_rigged.glb` 从既有 `tiger_parts.glb` 派生，新增 18 骨骼与七段动画；继承原资源来源和许可状态，不表示许可已核实。生成脚本为 [rig_tiger.py](../../last-light/tools/blender/rig_tiger.py)。
+- 滑板与加特林本轮使用项目自制程序几何，分别见 [skate-course.ts](../../last-light/src/skate-course.ts) 与 [emplaced-minigun.ts](../../last-light/src/emplaced-minigun.ts)，未启用待核实的外部滑板/加特林原件。

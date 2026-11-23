@@ -11,6 +11,7 @@ docs/
 │   └── overview.md                  项目介绍、运行方式、代码结构与性能说明
 ├── campaign/
 │   ├── current-gameplay.md          当前战役玩法与操作规则（以代码为准）
+│   ├── gameplay-upgrade-plan-2026-11-24.md  滑板、终章交互与模型动作方案及首轮实施记录
 │   ├── design-review-2026-11-22.md   2026-11-22 修复前单人战役评审快照
 │   ├── design-history.md            战役重制历史设计稿（仅作讨论记录）
 │   └── implementation-plan-history.md  已完成的历史施工计划
@@ -34,6 +35,7 @@ docs/
 
 - **首次运行项目**：先看 [`项目概览`](project/overview.md)，再从 [`应用入口`](../last-light/README.md)启动开发服务器。
 - **了解或修改单人战役**：看 [`当前玩法`](campaign/current-gameplay.md)；改章节时以 `last-light/src/campaign/script.ts`、`runner.ts` 为准。
+- **安排滑板、C4、操场点火与模型动作改造**：看 [`2026-11-24 专项调研与计划`](campaign/gameplay-upgrade-plan-2026-11-24.md)，包含北楼北侧点位、交互顺序、Blender 制作与验收；含首轮实现与待验收差异。
 - **评估战役质量与安排优化**：看 [`2026-11-22 全面设计评审`](campaign/design-review-2026-11-22.md)，区分运行复现、代码确认、设计建议与待实机项。
 - **查看战役旧方案与施工记录**：看 [`设计历史`](campaign/design-history.md) 和 [`历史施工计划`](campaign/implementation-plan-history.md)，不要将其待办/状态当作现行规则。
 - **理解模型风格与素材**：看 [`人物与装备设计`](design/character-realism.md)、[`素材与许可`](assets/sources-and-licenses.md)；候选模型旧清单见 [`历史候选清单`](design/selected-models-history.md)。

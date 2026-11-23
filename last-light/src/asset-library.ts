@@ -10,7 +10,7 @@ const requests = new Map<string, Promise<boolean>>();
 export const assetStatus = {ready: false, failed: [] as string[]};
 /** 少数资产不在 models/ 根目录：虎先锋的模型单独收在 models/boss/ 下。
  *  漏了这张表就会 404 —— 石虎雕像和虎先锋都只剩程序化的占位兵，看起来像「模型没显示」。 */
-const SUBFOLDER: Record<string, string> = {tiger_parts: 'boss/'};
+const SUBFOLDER: Record<string, string> = {tiger_parts: 'boss/',tiger_rigged:'boss/'};
 export function hasAsset(id: string) { return assets.has(id); }
 export function loadAsset(id: string): Promise<boolean> {
   if (assets.has(id)) return Promise.resolve(true);
