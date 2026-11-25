@@ -24,7 +24,7 @@ import {FireScene} from './fire-scene.ts';
 import {buildCivilian,warmCivilians,playPose,tickPose} from './civilian.ts';
 import {setTugVisible,setTugPull,setC4Armed,CAMPAIGN_PROPS} from './campaign-props.ts';
 import {buildCasualty,type Casualty} from './casualty.ts';
-import {Rockets,explosionDamage} from './rocket';
+import {Rockets,explosionDamage,ROCKET_RADIUS} from './rocket';
 import {ImpactFeedback,LandingSpring,surfaceOf,type SurfaceKind} from './feedback';
 import {movementProfile,leanIntent,magnifiedFov} from './locomotion';
 import {clearance} from './handling-collision';
@@ -69,9 +69,9 @@ function scatterSpot(x:number,z:number,index:number){
  const angle=index*2.399963+ring*.6;
  return {x:x+Math.cos(angle)*radius,z:z+Math.sin(angle)*radius};
 }
-interface Drone {distant?:DistantActor;poseTime?:number;hit:number;mesh:THREE.Group;rig:ActorRig;health:number;home:THREE.Vector3;cooldown:number;phase:number;stage:number;ally:boolean;wave:number;fire:number;dead:number;aimBlend:number;speed:number;stuck:number;pingAt?:number;stepAt?:number;melee?:boolean;kind?:'rifle'|'sniper'|'pistol'|'melee';power?:number;}
+interface Drone {distant?:DistantActor;poseTime?:number;hit:number;mesh:THREE.Group;hitProxy?:THREE.Group;rig:ActorRig;health:number;home:THREE.Vector3;cooldown:number;phase:number;stage:number;ally:boolean;wave:number;fire:number;dead:number;aimBlend:number;speed:number;stuck:number;pingAt?:number;stepAt?:number;melee?:boolean;kind?:'rifle'|'sniper'|'pistol'|'melee';power?:number;}
 interface Loot {mesh:THREE.Group;id:string;name:string;collected:boolean;}
-interface Effect {mesh:THREE.Object3D;life:number;velocity?:THREE.Vector3;}
+interface Effect {mesh:THREE.Object3D;life:number;velocity?:THREE.Vector3;age?:number;duration?:number;grow?:number;}
 interface Arrow {mesh:THREE.Mesh;velocity:THREE.Vector3;life:number;}
 type BossMode='idle'|'telegraph'|'leap'|'stagger'|'slam';
 interface BossAIState {mode:BossMode;t:number;from:THREE.Vector3;to:THREE.Vector3;phase:number;}
@@ -81,10 +81,11 @@ interface CampaignSaveData {
  bag?:{slots:(ItemId|null)[];counts?:number[]}|(ItemId|null)[];coins?:number;health?:number;
  position?:{x:number;y:number;z:number};yaw?:number;pitch?:number;elapsed?:number;time?:number;stepTime?:number;install?:number;
  strengthActive?:boolean;flarePlaced?:boolean;flareLit?:boolean;c4Remaining?:number;c4Exploded?:boolean;relicTaken?:boolean;coverCharges?:number;
+ vehicleHealth?:number;vehicleDestroyed?:boolean;vehiclePosition?:{x:number;y:number;z:number};vehicleYaw?:number;vehicleChapter?:number;
  covers?:{x:number;z:number;rot:number;hp:number}[];rescuedNpcIds?:string[];npcCasualties?:number;tugDownIds?:string[];
  pickups?:{item:ItemId;x:number;z:number;count:number}[];campaignUnits?:CampaignUnitSave[];
  bossAI?:{mode:BossMode;t:number;from:{x:number;y:number;z:number};to:{x:number;y:number;z:number};phase:number};
- waveIndex?:number;gunWaveTimer?:number;defendPhase?:number;fireHeat?:number[];
+ defenseWaves?:number;fireHeat?:number[];
 }
 
 class Game {
@@ -94,7 +95,7 @@ class Game {
  feedback=new ImpactFeedback(this.scene);landing=new LandingSpring();grounded=false;surface:SurfaceKind='stone';feedbackRay=new THREE.Raycaster();
  motion=movementProfile({moving:false,forward:0,crouch:false,quiet:false,sprint:false,aim:false,lean:false,grounded:true,stamina:100});lean=0;scopeZoom=4;aimActive=false;
  character:CharacterId='soldier';avatar?:PlayerAvatar;thirdPerson=false;frontView=false;flying=false;lastSpaceTap=0;markerFocus:THREE.Vector2|undefined;ping:THREE.Vector3|null=null;pingMarker?:THREE.Group;pingAt=0;characterLoading=false;characterRequest=0;firstPersonEye=new THREE.Vector3();prone=false;
- rockets=new Rockets(this.scene,p=>this.explode(p));
+ rockets=new Rockets(this.scene,p=>this.explode(p,ROCKET_RADIUS,900,180,50));
  equipment:Equipment;sound=new Sound();clock=new THREE.Clock();ray=new THREE.Raycaster();
  mode:Mode='campaign';selectedMode:Mode='campaign';active=false;paused=true;finished=false;ready=false;locked=false;qaHold=false;
  elapsed=0;stage=0;health=100;stamina=100;sprintLocked=false;kills=0;medkits=3;collected=new Set<string>();cinematic:Cinematic;
@@ -116,14 +117,14 @@ class Game {
  /** 可放置的折叠掩体：挡子弹、挡视线、自身有血量。 */
  covers:{mesh:THREE.Mesh;collider:RAPIER.Collider;hp:number}[]=[];
  coverCharges=2;
- private gunWaveTimer=0;private waveIndex=40;
+ private defenseWaves=0;
  static readonly CAMPAIGN_STAGE=-1;
   /** 当前显示的章节号：跨章时清掉旧对话。 */
   questChapter=-1;
- vehicle!:THREE.Group;vehicleBody!:RAPIER.RigidBody;vehicleCollider!:RAPIER.Collider;vehicleSeat=new THREE.Vector3(31,0,183.5);vehiclePark=new THREE.Vector3(128,.19,153);vehicleChapter=-1;vehicleHood!:THREE.Mesh;driving=false;vehicleSpeed=0;vehicleYaw=0;
+ vehicle!:THREE.Group;vehicleBody!:RAPIER.RigidBody;vehicleCollider!:RAPIER.Collider;vehicleSeat=new THREE.Vector3(31,0,183.5);vehiclePark=new THREE.Vector3(128,.19,153);vehicleChapter=-1;vehicleHood!:THREE.Mesh;vehicleSmoke!:THREE.Group;vehicleSmokePuffs:THREE.Mesh[]=[];vehicleHealth=1000;vehicleDestroyed=false;driving=false;vehicleSpeed=0;vehicleYaw=0;
  heli?:THREE.Group;flarePlaced=false;placedFlare?:THREE.Mesh;heliStage=0;holdTime=0;waveTimer=0;waveCount=0;flareLit=false;
  c4Remaining=0;c4Exploded=false;private c4Warning=-1;
- rescuedNpcIds=new Set<string>();npcCasualties=0;private tugDownIds=new Set<string>();private defendPhase=-1;
+ rescuedNpcIds=new Set<string>();npcCasualties=0;private tugDownIds=new Set<string>();
  /** 蹲/趴真的把胶囊压低：半高由 applyStance 写进 collider，站着仍是 .35。 */
  stance=.35;maxStamina=100;strengthActive=false;
  constructor(){
@@ -148,10 +149,10 @@ class Game {
     // 已经点着了就算成功：台词说完后再按一次 F 要能推进到守点。
   flareSignal:()=>this.flareLit||this.lightFlare(),
    hasItem:item=>this.bag.has(item),
-   consumeItem:item=>{const i=this.bag.indexOf(item);if(i<0)return false;this.bag.removeAt(i);this.syncLoadout();this.syncSlots();return true;},
+   consumeItem:item=>{const i=this.bag.indexOf(item);if(i<0)return false;this.bag.takeAt(i);this.syncLoadout();this.syncSlots();return true;},
    hasLiveNpc:id=>id==='wounded'?!!this.casualty:this.npcs.some(n=>n.id===id&&!n.dead),
    npcInteractable:step=>this.npcInteractable(step),
-   extractReady:step=>step.id!=='board'||this.c4Exploded,
+   extractReady:step=>step.id!=='board'||(this.c4Exploded&&this.heliStage===1),
    canInstall:(step)=>{
     const p=this.player.translation();if(Math.abs(p.y-1)>1.3)return false;
     const target=new THREE.Vector3(step.x,.8,step.z),from=this.firstPersonEye.clone(),delta=target.sub(from),distance=delta.length();
@@ -247,8 +248,20 @@ class Game {
   document.addEventListener('pointerlockerror',()=>{if(this.active&&!this.locking&&!this.qaHold){this.pause();this.toast('鼠标捕获失败，请点击“返回校园”重试。');}});
   document.addEventListener('mousemove',e=>{if(!this.locked||this.paused)return;const movement=this.lookInput.sample(e.movementX,e.movementY);if(!movement)return;const f=.002*this.sensitivity*(this.aimActive?(this.weapon==='awp'?1/this.scopeZoom:.65):1);this.yaw-=movement.x*f;this.pitch=THREE.MathUtils.clamp(this.pitch-movement.y*f,-1.48,1.48);});
   window.addEventListener('keydown',e=>this.keyDown(e));window.addEventListener('keyup',e=>this.keyUp(e));
-  this.renderer.domElement.addEventListener('mousedown',e=>{if(this.skate?.active||this.mode==='explore'||!this.active||this.paused||!this.locked)return;if(e.button===0){this.firing=true;if(this.heldSlot!==undefined&&this.heldItem){this.useHeld();}else this.shoot();}if(e.button===2)this.aim=true;});
-  window.addEventListener('mouseup',e=>{if(e.button===0)this.firing=false;if(e.button===2)this.aim=false;});window.addEventListener('contextmenu',e=>e.preventDefault());
+  this.renderer.domElement.addEventListener('mousedown',e=>{if(this.skate?.active||this.mode==='explore'||!this.active||this.paused||!this.locked)return;if(this.weapon==='katana'&&!this.minigunMounted&&!this.heldItem){
+   if(e.button===0&&this.shotCooldown<=0)this.bladeCharge=this.simTime;
+   if(e.button===2&&!this.tugMatch)this.dashWithBlade();
+   return;
+  }if(e.button===0){this.firing=true;if(this.minigunMounted)return;if(this.heldSlot!==undefined&&this.heldItem){this.useHeld();}else this.shoot();}if(e.button===2&&!this.minigunMounted)this.aim=true;});
+  window.addEventListener('mouseup',e=>{if(e.button===0){
+   this.firing=false;
+   if(this.bladeCharge!==undefined){
+    const charged=this.simTime-this.bladeCharge>=.65;this.bladeCharge=undefined;
+    if(this.active&&!this.paused&&!this.finished&&this.locked&&this.weapon==='katana'){
+     if(charged)this.releaseBladeWave();else this.shoot();
+    }
+   }
+  }if(e.button===2)this.aim=false;});window.addEventListener('contextmenu',e=>e.preventDefault());
   window.addEventListener('blur',()=>{if(this.active&&!this.paused&&!this.qaHold)this.pause();});document.addEventListener('visibilitychange',()=>{if(document.hidden&&this.active&&!this.paused&&!this.qaHold)this.pause();});
   window.addEventListener('resize',()=>{this.camera.aspect=innerWidth/innerHeight;this.camera.updateProjectionMatrix();this.renderer.setSize(innerWidth,innerHeight);this.cinematic.resize(innerWidth,innerHeight,this.renderer.getPixelRatio());});
   window.addEventListener('beforeunload',()=>{if(this.active&&!this.finished)this.save(false);});
@@ -284,7 +297,7 @@ class Game {
  }
  keyDown(e:KeyboardEvent){
   if(!this.active)return;if(['Tab','Space','KeyM','ControlLeft','ControlRight','AltLeft','KeyE','KeyQ','KeyV','KeyZ','KeyX'].includes(e.code)||e.ctrlKey)e.preventDefault();
-  if(e.repeat){this.keys.add(e.code);return;}
+  if(e.repeat){if(!this.minigunMounted)this.keys.add(e.code);return;}
   if(e.code==='Escape'){
    // Esc 是最高层：先结束 QTE，再暂停（暂停会顺手收起通知书），暂停中按 Esc 逐层退回
    if(!this.paused&&this.activeQte){this.closeQte(false);this.campaign.cancelQte();return;}
@@ -301,6 +314,9 @@ class Game {
   if(this.paused)return;
   // 对话里只吃 F / 回车：空格留给跳跃，不然一句话没说完人就蹦起来了。
   if(this.dialogue.busy&&['Enter','KeyF','NumpadEnter'].includes(e.code)){this.dialogue.advance();return;}
+  if(this.tugMatch&&e.code==='Space'){this.tugMatch.presses++;return;}
+  if(this.tugMatch&&['KeyF','KeyZ','ControlLeft','ControlRight','KeyB'].includes(e.code))return;
+  if(this.minigunMounted){if(e.code==='KeyF'&&!e.repeat)this.dismountMinigun();return;}
   this.keys.add(e.code);
   if(this.skate?.active){if(e.code==='KeyF'){this.stopSkate(false);return;}if(e.code==='Space'&&this.grounded)this.vy=5.8;return;}
   if(this.activeQte){
@@ -313,7 +329,7 @@ class Game {
   if(e.code==='KeyV'){this.cycleView();return;}
   if(e.code==='KeyC'){this.pickupNearest();return;}
   if(e.code==='KeyG'){this.dropActive();return;}
-  if(this.mode==='explore'){if(e.code==='KeyP')$('hud').classList.toggle('photo-hidden');if(e.code==='Space'){const now=performance.now();if(now-this.lastSpaceTap<330){this.toggleFlight();this.lastSpaceTap=0;return;}this.lastSpaceTap=now;}if(e.code==='Space'&&this.controller.computedGrounded()&&!this.flying)this.vy=7;if(e.code==='KeyT'){const next=weatherOrder[(weatherOrder.indexOf(this.weather)+1)%weatherOrder.length];this.requestedWeather=next;this.setWeather(next);($('weather') as HTMLSelectElement).value=next;$('weather-label').textContent=weatherNames[next];this.toast(`天气：${weatherNames[next]}`);}return;}
+  if(this.mode==='explore'){if(e.code==='KeyF'){this.tryRelic();return;}if(e.code==='KeyP')$('hud').classList.toggle('photo-hidden');if(e.code==='Space'){const now=performance.now();if(now-this.lastSpaceTap<330){this.toggleFlight();this.lastSpaceTap=0;return;}this.lastSpaceTap=now;}if(e.code==='Space'&&this.controller.computedGrounded()&&!this.flying)this.vy=7;if(e.code==='KeyT'){const next=weatherOrder[(weatherOrder.indexOf(this.weather)+1)%weatherOrder.length];this.requestedWeather=next;this.setWeather(next);($('weather') as HTMLSelectElement).value=next;$('weather-label').textContent=weatherNames[next];this.toast(`天气：${weatherNames[next]}`);}return;}
   // 装备格10 格：1  直接选，0 选第 10 格。
   const slot=/^Digit([0-9])$/.exec(e.code);
   if(slot){if(this.mode==='campaign')this.selectSlot(Number(slot[1])===0?9:Number(slot[1])-1);return;}
@@ -375,14 +391,14 @@ class Game {
  }
  get firingMuzzle(){return (this.thirdPerson||this.frontView)&&!this.aim&&this.avatar?this.avatar.muzzle.getWorldPosition(new THREE.Vector3()):this.equipment.muzzleWorld;}
  updateAvatar(dt:number){
-  if(this.heldProp)this.heldProp.visible=this.active&&this.mode==='campaign'&&!this.finished&&!this.driving&&this.weapon==='fists'&&!this.thirdPerson&&!this.frontView;
+  if(this.heldProp)this.heldProp.visible=!this.minigunMounted&&this.active&&this.mode==='campaign'&&!this.finished&&!this.driving&&this.weapon==='fists'&&!this.thirdPerson&&!this.frontView;
   this.firstPersonEye.copy(this.camera.position);const avatar=this.avatar;if(!avatar)return;
   const p=this.player.translation();avatar.root.position.set(p.x,p.y-this.footOffset()-(this.prone?.02:0)+(this.skate?.active?.16:0),p.z);avatar.root.rotation.y=this.skate?.active?Math.PI:this.yaw+Math.PI;
   const third=this.thirdPerson&&!this.aim&&!this.driving;
   const front=this.frontView&&!this.thirdPerson&&!this.driving;
   avatar.root.visible=(third||front)&&this.active&&!this.finished;
   if(avatar.root.visible)avatar.update(dt,{speed:this.speed.length(),crouch:this.crouch&&!this.prone,prone:this.prone,aim:this.aim,airborne:!this.grounded,attack:this.shotCooldown/WEAPONS[this.weapon].interval,reload:this.reloadTime>0?1-this.reloadTime/WEAPONS[this.weapon].reload:0,armed:this.mode==='campaign'&&!this.skate?.active,skate:!!this.skate?.active,time:this.simTime});
-  this.equipment.root.visible=!this.skate?.active&&(this.mode==='campaign'||this.weapon==='letter')&&this.weapon!=='fists'&&!this.driving&&!third&&!front;
+  this.equipment.root.visible=!this.minigunMounted&&!this.skate?.active&&(this.mode==='campaign'||this.weapon==='letter')&&this.weapon!=='fists'&&!this.driving&&!third&&!front;
   if(third){
    const offset=new THREE.Vector3(this.prone?.35:.55,this.prone?1.15:.35,this.prone?4.6:3.1).applyAxisAngle(new THREE.Vector3(0,1,0),this.yaw);
    const length=offset.length(),room=this.sceneClearance(this.camera.position,offset,length,.25);
@@ -399,12 +415,15 @@ class Game {
    this.equipment.root.visible=false;
   }
  }
- explode(point:THREE.Vector3){
+  explode(point:THREE.Vector3,radius=ROCKET_RADIUS,peak=900,impulse=180,selfDamage?:number){
   this.sound.noise(.65,.8,450,'lowpass');this.sound.tone(60,.5,.45,30);this.impact(point);
-  const visible=(target:THREE.Vector3)=>{const delta=target.clone().sub(point),distance=delta.length();if(distance<.1)return true;const direction=delta.normalize();this.ray.set(point.clone().addScaledVector(direction,.08),direction);this.ray.far=Math.max(0,distance-.16);return !this.ray.intersectObjects(this.campus.solids,true).length;};
-  for(const d of this.drones){if(d.ally||d.health<=0||!d.mesh.visible)continue;const target=d.mesh.position.clone().add(new THREE.Vector3(0,.9,0)),distance=point.distanceTo(target);if(distance>=6)continue;const damage=explosionDamage(distance,!visible(target));if(damage<=0)continue;d.health=Math.max(0,d.health-damage);d.hit=.25;this.hitTime=.16;if(d.health===0){d.dead=.001;this.kills++;this.toast(`爆炸击败敌军 · ${this.kills}`);}}
-  const player=this.firstPersonEye.clone();const selfDamage=explosionDamage(point.distanceTo(player),!visible(player))*.5;if(selfDamage>0){this.health=Math.max(0,this.health-selfDamage);this.damageOpacity=.5;if(this.health<=0)this.end(false);}
-  for(const item of this.campus.bodies){const p=item.body.translation(),delta=new THREE.Vector3(p.x,p.y,p.z).sub(point),distance=delta.length();if(distance<6&&visible(new THREE.Vector3(p.x,p.y,p.z))){delta.normalize().multiplyScalar((1-distance/6)*100);item.body.applyImpulse({x:delta.x,y:Math.max(8,delta.y),z:delta.z},true);}}
+   const visible=(target:THREE.Vector3)=>{const delta=target.clone().sub(point),distance=delta.length();if(distance<.1)return true;const direction=delta.normalize();this.ray.set(point.clone().addScaledVector(direction,.08),direction);this.ray.far=Math.max(0,distance-.16);return !this.ray.intersectObjects(this.campus.solidIndex.query(point,target,.12),true).length;};
+  for(const d of this.drones){if(d.ally||d.health<=0||!d.mesh.visible)continue;const target=d.mesh.position.clone().add(new THREE.Vector3(0,.9,0)),distance=point.distanceTo(target);if(distance>=radius)continue;const damage=explosionDamage(distance,!visible(target),radius,peak);if(damage<=0)continue;d.health=Math.max(0,d.health-damage);d.hit=.25;this.hitTime=.16;if(d.health===0){d.dead=.001;this.kills++;this.toast(`爆炸击败敌军 · ${this.kills}`);}}
+   if(this.vehicle.visible&&!this.vehicleDestroyed){const target=this.vehicle.position.clone().add(new THREE.Vector3(0,1,0)),distance=point.distanceTo(target);if(distance<radius&&visible(target))this.damageVehicle(explosionDamage(distance,false,radius,peak));}
+   const player=this.firstPersonEye.clone(),distance=point.distanceTo(player);
+   const hurtSelf=selfDamage===undefined?explosionDamage(distance,!visible(player),radius,peak)*.5:(distance<radius&&visible(player)?selfDamage:0);
+   if(hurtSelf>0){this.health=Math.max(0,this.health-hurtSelf);this.damageOpacity=.5;if(this.health<=0)this.end(false);}
+  for(const item of this.campus.bodies){const p=item.body.translation(),delta=new THREE.Vector3(p.x,p.y,p.z).sub(point),distance=delta.length();if(distance<radius&&visible(new THREE.Vector3(p.x,p.y,p.z))){delta.normalize().multiplyScalar((1-distance/radius)*impulse);item.body.applyImpulse({x:delta.x,y:Math.max(8,delta.y),z:delta.z},true);}}
  }
  async lock(){this.locking=true;try{try{await this.renderer.domElement.requestPointerLock({unadjustedMovement:true});}catch{await this.renderer.domElement.requestPointerLock();}}catch{this.pause();this.toast('请点击“返回校园”以启用鼠标视角。');}finally{this.locking=false;}}
  flyStep(dt:number){
@@ -492,7 +511,7 @@ class Game {
  openSelect(){this.selectedMode='campaign';$('select').classList.add('hidden');void this.start(false);}
  pickClass(id:ClassId){this.cls=id;this.applyKit(id);$('select').classList.add('hidden');this.start(false);}
  applyKit(id:ClassId){
-  const kit=KITS[id];this.loadout=[...(kit.primary?[kit.primary]:[]),kit.sidearm,kit.melee,...(['butterfly','katana','thompson','m72'] as WeaponId[]).filter(hasAsset)];
+  const kit=KITS[id];this.loadout=[...(kit.primary?[kit.primary]:[]),kit.sidearm,kit.melee,...(['butterfly','thompson','m72'] as WeaponId[]).filter(hasAsset)];
   this.weapon=this.loadout[0];this.armor=kit.armor;
   this.ammo={deagle:WEAPONS.deagle.capacity,ak:WEAPONS.ak.capacity,awp:WEAPONS.awp.capacity,bow:1,thompson:30,m72:1};
   this.reserve={deagle:kit.reserve.sidearm,ak:kit.reserve.primary,awp:kit.reserve.primary,bow:0,thompson:120,m72:3};
@@ -533,12 +552,25 @@ class Game {
    this.journal.setNotes(data.notes??[]);
    // 旧第六章按「宿管、灭火、食苑、学长」保存数字下标。
    const legacySupply=data.chapter===6&&!data.stepId;
-   const stepId=legacySupply?['food','fire','food','quiz'][data.step??0]:data.stepId;
+   const legacyTug=data.chapter===8&&(data.stepId==='lighter'||data.stepId==='tug'||(!data.stepId&&(data.step??0)<2));
+   const stepId=legacyTug?'tug':legacySupply?['food','fire','food','quiz'][data.step??0]:data.stepId;
    this.campaign.restore({chapter:data.chapter,step:data.step??0,stepId,legacyFireCompleted:data.legacyFireCompleted||(legacySupply&&data.step===2),notes:data.notes,time:data.time,stepTime:data.stepTime,install:data.install});
+   this.vehicleHealth=Number.isFinite(data.vehicleHealth)?THREE.MathUtils.clamp(data.vehicleHealth!,0,1000):1000;
+   this.vehicleDestroyed=!!data.vehicleDestroyed||this.vehicleHealth<=0;
+   this.vehicleSmoke.visible=!this.vehicleDestroyed&&this.vehicleHealth<=100;
+   this.setVehicleWreckAppearance(this.vehicleDestroyed);
+   if(data.vehiclePosition&&[data.vehiclePosition.x,data.vehiclePosition.y,data.vehiclePosition.z].every(Number.isFinite)&&Number.isInteger(data.vehicleChapter)&&data.vehicleChapter!>=0){
+    this.vehicleChapter=data.vehicleChapter!;this.vehicle.position.set(data.vehiclePosition.x,0,data.vehiclePosition.z);this.vehicleYaw=Number.isFinite(data.vehicleYaw)?data.vehicleYaw!:0;this.vehicle.rotation.y=this.vehicleYaw;
+    this.vehicleBody.setTranslation({x:data.vehiclePosition.x,y:1,z:data.vehiclePosition.z},true);
+    this.vehicleBody.setRotation({x:0,y:Math.sin(this.vehicleYaw/2),z:0,w:Math.cos(this.vehicleYaw/2)},true);
+   }
    this.restoreCampaignRuntime(data);
+   if(!this.relicTaken)for(const [slot,item] of this.bag.items.entries())if(item==='katana')this.bag.removeAt(slot);
+   const waitingForTug=this.campaign.chapter===8&&this.campaign.stepDef.id==='tug';
+   if(waitingForTug)for(const [i,item] of this.bag.items.entries())if(item==='lighter')this.bag.takeAt(i);
    // campaign.restore 会重进当前步骤、把 pickup 步骤的道具先摆一遍（runner.ts:86），
    // 这里再按存档摆一次就会叠成两份（小刀变成两把）。同一件东西 1.2 m 内已经有就跳过。
-   for(const pick of data.pickups??[])if(Object.hasOwn(ITEMS,pick.item)&&Number.isFinite(pick.x)&&Number.isFinite(pick.z)&&!this.pickups.some(p=>p.item===pick.item&&Math.hypot(p.mesh.position.x-pick.x,p.mesh.position.z-pick.z)<1.2))this.spawnPickup(pick.item,pick.x,pick.z,pick.count);
+   for(const pick of data.pickups??[])if(!(waitingForTug&&pick.item==='lighter')&&(pick.item!=='katana'||this.relicTaken)&&Object.hasOwn(ITEMS,pick.item)&&Number.isFinite(pick.x)&&Number.isFinite(pick.z)&&!this.pickups.some(p=>p.item===pick.item&&Math.hypot(p.mesh.position.x-pick.x,p.mesh.position.z-pick.z)<1.2))this.spawnPickup(pick.item,pick.x,pick.z,pick.count);
    for(const cover of (data.covers??[]).slice(0,20))if([cover.x,cover.z,cover.rot,cover.hp].every(Number.isFinite))this.addCover(cover.x,cover.z,cover.rot,Math.max(1,cover.hp));
    this.recoverLegacyCampaignItems(data);
    return true;
@@ -567,9 +599,7 @@ class Game {
   if(data.bossAI&&['idle','telegraph','leap','stagger','slam'].includes(data.bossAI.mode)&&[data.bossAI.t,data.bossAI.phase,data.bossAI.from?.x,data.bossAI.from?.y,data.bossAI.from?.z,data.bossAI.to?.x,data.bossAI.to?.y,data.bossAI.to?.z].every(Number.isFinite)){
    this.bossAI={mode:data.bossAI.mode,t:data.bossAI.t,phase:data.bossAI.phase,from:new THREE.Vector3(data.bossAI.from.x,data.bossAI.from.y,data.bossAI.from.z),to:new THREE.Vector3(data.bossAI.to.x,data.bossAI.to.y,data.bossAI.to.z)};
   }
-  if(Number.isInteger(data.waveIndex))this.waveIndex=Math.max(40,Math.min(512,data.waveIndex!));
-  if(Number.isFinite(data.gunWaveTimer))this.gunWaveTimer=Math.max(0,Math.min(18,data.gunWaveTimer!));
-  if(Number.isInteger(data.defendPhase))this.defendPhase=Math.max(-1,Math.min(3,data.defendPhase!));
+  this.defenseWaves=Number.isInteger(data.defenseWaves)?THREE.MathUtils.clamp(data.defenseWaves!,0,25):Math.min(25,Math.ceil(this.campaign.stepProgressSeconds/4));
   this.pendingFireHeat=Array.isArray(data.fireHeat)?data.fireHeat.slice(0,32).map(v=>Math.max(0,Math.min(1,Number.isFinite(v)?v:1))):undefined;
  }
  /** 老版存档可能已越过关键物资步骤，但当时没有保存地面掉落。读档时补齐必需物资，避免旧进度被新规则锁死。 */
@@ -583,7 +613,7 @@ class Game {
    this.grantItem(item);
   };
   if(chapter>=3&&chapter<=5)recover('key-car');
-  if(!this.flareLit&&((chapter===8&&step>=1)||(chapter>8&&chapter<=13)))recover('lighter');
+  if(!this.flareLit&&((chapter===8&&this.campaign.stepDef.id==='list')||(chapter>8&&chapter<=13)))recover('lighter');
   if(chapter>=8&&chapter<=13&&!this.flareLit&&!this.flarePlaced)recover('flare');
   if(chapter>=12&&!this.c4Exploded&&this.c4Remaining<=0){
    recover('c4');
@@ -599,7 +629,8 @@ class Game {
   const p=this.player.translation();
   const campaignUnits=this.drones.filter(d=>d.stage===Game.CAMPAIGN_STAGE).map(d=>({kind:d.kind??'rifle',health:d.health,dead:d.dead,visible:d.mesh.visible,position:{x:d.mesh.position.x,y:d.mesh.position.y,z:d.mesh.position.z},home:{x:d.home.x,y:d.home.y,z:d.home.z},cooldown:d.cooldown,fire:d.fire,speed:d.speed,stuck:d.stuck,phase:d.phase,aimBlend:d.aimBlend}));
   const bossAI=this.bossAI?{mode:this.bossAI.mode,t:this.bossAI.t,from:{x:this.bossAI.from.x,y:this.bossAI.from.y,z:this.bossAI.from.z},to:{x:this.bossAI.to.x,y:this.bossAI.to.y,z:this.bossAI.to.z},phase:this.bossAI.phase}:undefined;
-  const data={name:this.playerName,...this.campaign.snapshot(),bag:this.bag.toJSON(),coins:this.coins,health:this.health,position:{x:p.x,y:p.y,z:p.z},yaw:this.yaw,pitch:this.pitch,elapsed:this.elapsed,strengthActive:this.strengthActive,flareLit:this.flareLit,flarePlaced:this.flarePlaced,c4Remaining:this.c4Remaining,c4Exploded:this.c4Exploded,relicTaken:this.relicTaken,coverCharges:this.coverCharges,covers:this.covers.map(v=>({x:v.mesh.position.x,z:v.mesh.position.z,rot:v.mesh.rotation.y,hp:v.hp})),rescuedNpcIds:[...this.rescuedNpcIds],npcCasualties:this.npcCasualties,tugDownIds:[...this.tugDownIds],pickups:this.pickups.map(v=>({item:v.item,x:v.mesh.position.x,z:v.mesh.position.z,count:v.count??1})),campaignUnits,bossAI,waveIndex:this.waveIndex,gunWaveTimer:this.gunWaveTimer,defendPhase:this.defendPhase,fireHeat:this.fire?.snapshot()};
+  const vp=this.vehicle.position;
+  const data={name:this.playerName,...this.campaign.snapshot(),bag:this.bag.toJSON(),coins:this.coins,health:this.health,position:{x:p.x,y:p.y,z:p.z},yaw:this.yaw,pitch:this.pitch,elapsed:this.elapsed,strengthActive:this.strengthActive,flareLit:this.flareLit,flarePlaced:this.flarePlaced,c4Remaining:this.c4Remaining,c4Exploded:this.c4Exploded,relicTaken:this.relicTaken,coverCharges:this.coverCharges,vehicleHealth:this.vehicleHealth,vehicleDestroyed:this.vehicleDestroyed,vehiclePosition:this.vehicleChapter>=0?{x:vp.x,y:vp.y,z:vp.z}:undefined,vehicleYaw:this.vehicleYaw,vehicleChapter:this.vehicleChapter,covers:this.covers.map(v=>({x:v.mesh.position.x,z:v.mesh.position.z,rot:v.mesh.rotation.y,hp:v.hp})),rescuedNpcIds:[...this.rescuedNpcIds],npcCasualties:this.npcCasualties,tugDownIds:[...this.tugDownIds],pickups:this.pickups.map(v=>({item:v.item,x:v.mesh.position.x,z:v.mesh.position.z,count:v.count??1})),campaignUnits,bossAI,defenseWaves:this.defenseWaves,fireHeat:this.fire?.snapshot()};
   try{localStorage.setItem(CAMPAIGN_KEY,JSON.stringify(data));}catch{}
  }
  syncLoadout(){
@@ -790,7 +821,7 @@ class Game {
   this.covers.length=0;
  }
  private resetCampaignSession(){
-  this.closeQte(false);this.campaign.cancelQte();this.fireDone=undefined;this.dialogue.cancel();
+  this.bladeCharge=undefined;this.dashRemaining=0;this.closeQte(false);this.campaign.cancelQte();this.fireDone=undefined;this.dialogue.cancel();
   this.clearFire();this.pendingFireHeat=undefined;this.clearAed();this.clearCasualty();this.clearNpcs();this.clearPickupWorld();this.clearCovers();this.resetCampaignField();
   this.bag.reset();this.coins=0;this.health=100;this.armor=0;
   this.residentChapter=-1;this.questChapter=-1;this.questToken='';this.relicTaken=false;
@@ -799,8 +830,10 @@ class Game {
   this.strengthActive=false;this.maxStamina=100;this.stamina=100;this.flareLit=false;this.flarePlaced=false;this.syncPlacedFlare();
   this.c4Remaining=0;this.c4Exploded=false;this.c4Warning=-1;setC4Armed(false);
   this.coverCharges=2;this.minigunMounted=false;this.minigunBelt=200;this.minigunHeat=0;this.minigunOverheat=0;this.minigunReloadTime=0;this.minigunFireCd=0;
-  this.gunWaveTimer=0;this.waveIndex=40;this.defendPhase=-1;this.shopWaiting=false;
+  document.body.classList.remove('minigun-mounted');document.getElementById('minigun-hud')?.remove();
+  this.defenseWaves=0;this.shopWaiting=false;
   this.firing=false;this.aim=false;this.driving=false;this.vehicleSpeed=0;this.vehicleChapter=-1;
+  this.vehicleHealth=1000;this.vehicleDestroyed=false;this.vehicleSmoke.visible=false;this.setVehicleWreckAppearance(false);
   this.vehicle.position.set(this.vehiclePark.x,this.vehiclePark.y,this.vehiclePark.z);this.vehicleBody.setTranslation({x:this.vehiclePark.x,y:1,z:this.vehiclePark.z},true);
   if(this.heli){this.scene.remove(this.heli);this.heli=undefined;}this.heliStage=0;
   if(this.tigerStatue){this.scene.remove(this.tigerStatue);this.tigerStatue=undefined;}
@@ -835,7 +868,7 @@ class Game {
     if(step.boss&&cursor===1){
      // Boss：一只，体积更大、血更厚、近战更痛
      drone.health=step.boss.hp;
-     drone.mesh.scale.setScalar(2.4);
+      drone.mesh.scale.setScalar(/龙/.test(step.boss.name)?1.25:2.4);
      drone.power=24;
      drone.cooldown=1.6;
      this.bossState={name:step.boss.name,max:step.boss.hp,index:this.drones.indexOf(drone),phase:0};
@@ -848,13 +881,42 @@ class Game {
       this.attachTigerModel(drone);
      }
      if(drone.mesh.userData.bossType==='dragon')this.attachDragonModel(drone);
+      if(drone.mesh.userData.bossType==='tiger'||drone.mesh.userData.bossType==='dragon')this.attachBossHitProxy(drone);
      this.bossAI={mode:'idle',t:this.bossFlying?2:1.4,from:drone.mesh.position.clone(),to:drone.mesh.position.clone(),phase:1};
     }else{
      drone.mesh.scale.setScalar(1);
     }
    }
   }
- }
+  }
+  /** 首领模型面数很高，射线只需命中简化的不可见代理，避免受击时遍历整套蒙皮网格。 */
+  private attachBossHitProxy(drone:Drone){
+   this.clearBossHitProxy(drone);
+   const type=drone.mesh.userData.bossType as string;
+   const proxy=new THREE.Group();proxy.name='boss-hit-proxy';
+   const geometry=new THREE.SphereGeometry(1,8,6);
+   const material=new THREE.MeshBasicMaterial({colorWrite:false,depthWrite:false,side:THREE.DoubleSide});
+   const add=(name:string,position:THREE.Vector3,scale:THREE.Vector3,weakpoint=false)=>{
+    const mesh=new THREE.Mesh(geometry,material);mesh.name=name;mesh.position.copy(position);mesh.scale.copy(scale);
+    mesh.userData.drone=this.drones.indexOf(drone);if(weakpoint)mesh.userData.bossWeakpoint=true;proxy.add(mesh);
+   };
+   if(type==='tiger'){
+    add('tiger-body-hit-proxy',new THREE.Vector3(0,.95,0),new THREE.Vector3(.9,.68,1.35));
+    add('tiger-head-hit-proxy',new THREE.Vector3(0,1.42,-1.05),new THREE.Vector3(.38,.36,.44),true);
+    add('tiger-haunch-hit-proxy',new THREE.Vector3(0,.83,.92),new THREE.Vector3(.78,.62,.58));
+   }else{
+    add('dragon-body-hit-proxy',new THREE.Vector3(0,1.05,0),new THREE.Vector3(.78,.55,1.45));
+    add('dragon-head-hit-proxy',new THREE.Vector3(0,1.2,-1.48),new THREE.Vector3(.38,.34,.46),true);
+    for(const side of [-1,1])add(side<0?'dragon-left-wing-hit-proxy':'dragon-right-wing-hit-proxy',new THREE.Vector3(side*2.2,1.28,.05),new THREE.Vector3(1.65,.16,.74));
+   }
+   drone.mesh.add(proxy);drone.hitProxy=proxy;
+  }
+  private clearBossHitProxy(drone:Drone){
+   const proxy=drone.hitProxy;if(!proxy)return;
+   const geometries=new Set<THREE.BufferGeometry>(),materials=new Set<THREE.Material>();
+   proxy.traverse(o=>{const mesh=o as THREE.Mesh;if(!mesh.isMesh)return;geometries.add(mesh.geometry);for(const material of Array.isArray(mesh.material)?mesh.material:[mesh.material])materials.add(material);});
+   proxy.removeFromParent();for(const geometry of geometries)geometry.dispose();for(const material of materials)material.dispose();drone.hitProxy=undefined;
+  }
  /** 一号公寓中庭的石虎雕像：跟虎先锋同一个模型，摆成不动的石兽。 */
  private tigerStatue?:THREE.Group;
  buildTigerStatue(){
@@ -909,7 +971,9 @@ class Game {
   // 回调那一刻条件不成立就永远停在小兵模型上。模型和可见性必须解耦。
   else void loadAsset(id).then(ok=>{if(ok)apply();});
  }
+ private dragonFlight?:{mixer:THREE.AnimationMixer;fly:THREE.AnimationAction;dive:THREE.AnimationAction};
  attachDragonModel(drone:Drone){
+  this.dragonFlight=undefined;
   if(drone.mesh.getObjectByName('dragon-boss-model'))return;
   const root=new THREE.Group();root.name='dragon-boss-model';
   const scale=new THREE.MeshStandardMaterial({color:'#34443b',roughness:.7,metalness:.12});
@@ -930,6 +994,23 @@ class Game {
   for(const side of [-1,1]){const leg=new THREE.Mesh(new THREE.CapsuleGeometry(.11,.4,4,7),scale);leg.position.set(side*.36,.58,.42);leg.rotation.x=.45;root.add(leg);}
   root.traverse(o=>{o.userData.drone=this.drones.indexOf(drone);});
   drone.rig.root.visible=false;drone.mesh.add(root);drone.mesh.userData.dragon=true;
+  void loadAsset('red_dragon').then(ok=>{
+   if(!ok||root.parent!==drone.mesh)return;
+   const copy=copyAsset('red_dragon')!;
+   const fly=copy.clips.find(c=>c.name.endsWith('|flightTest')),dive=copy.clips.find(c=>c.name.endsWith('|flight_fire'));
+   if(!fly||!dive)return;
+   root.clear();const bounds=new THREE.Box3().setFromObject(copy.root,true);
+   const span=bounds.getSize(new THREE.Vector3()).x;
+   copy.root.scale.multiplyScalar(8/Math.max(.001,span));root.add(copy.root);
+   const torso=new THREE.Mesh(new THREE.SphereGeometry(1,12,8),new THREE.MeshBasicMaterial({visible:false}));
+   torso.scale.set(.78,.7,1.5);torso.position.y=.45;torso.userData.drone=this.drones.indexOf(drone);root.add(torso);
+   copy.root.traverse(o=>{o.userData.drone=this.drones.indexOf(drone);});
+   let headBone:THREE.Object3D|undefined;
+   copy.root.traverse(o=>{if(!headBone&&o.type==='Bone'&&/head/i.test(o.name))headBone=o;});
+   if(headBone){head.removeFromParent();head.position.set(0,0,0);head.material=head.material.clone();head.material.visible=false;head.scale.setScalar(.4/Math.max(.001,headBone.getWorldScale(new THREE.Vector3()).x));headBone.add(head);}
+   const mixer=new THREE.AnimationMixer(copy.root);
+   this.dragonFlight={mixer,fly:mixer.clipAction(fly).play(),dive:mixer.clipAction(dive).play()};
+  });
  }
  /** 侦察无人机：四旋翼 + 红色闪灯，替掉程序化士兵（文萃楼狙杀那一场用它）。 */
  private droneModelCache?:THREE.Group;
@@ -1001,6 +1082,7 @@ class Game {
    const el=$('shop-body');
    $('shop').classList.remove('hidden');
    this.pause(false);
+    this.shopWaiting=true;
    const host={
     coins:()=>this.coins,
     owned:(id:string)=>{
@@ -1008,35 +1090,46 @@ class Game {
      if(!entry||entry.kind!=='weapon'||!entry.weapon)return false;
      return this.bag.has(entry.weapon as ItemId);
     },
-    buy:(entry:ShopEntry)=>{
-     if(this.coins<entry.price)return false;
-     if(entry.kind==='ammo'&&entry.weapon){this.reserve[entry.weapon]+=entry.n??60;}
-     else if(entry.kind==='weapon'&&entry.weapon){
-      if(this.bag.add(entry.weapon as ItemId)<0){this.toast('背包满了，先按 G 丢掉一样。');return false;}
-      this.syncLoadout();
-     }else if(entry.id==='cover'){
-    this.coverCharges++;this.toast('折叠掩体 +1（按 B 摆）。');
-   }else if(entry.item){
-      if(this.bag.add(entry.item)<0){this.toast('背包满了，先按 G 丢掉一样。');return false;}
-     }
-     this.coins-=entry.price;
-     this.syncSlots();
-     this.toast('买下 ' + entry.name + '。');
-     return true;
+     checkout:(items:{entry:ShopEntry;quantity:number}[])=>{
+      const total=items.reduce((sum,item)=>sum+item.entry.price*item.quantity,0);
+      if(total>this.coins){this.toast('金币不够，清理采购清单后再结算。');return false;}
+      const inventory=new Inventory(),weapons=new Set<string>();inventory.load(this.bag.toJSON());
+      for(const {entry,quantity} of items){
+       if(quantity<1||!Number.isInteger(quantity))return false;
+       if(entry.kind==='weapon'&&entry.weapon){
+        if(quantity!==1||weapons.has(entry.id)||this.bag.has(entry.weapon as ItemId)){this.toast(`${entry.name} 已经拥有，不能重复购买。`);return false;}
+        weapons.add(entry.id);
+        if(inventory.add(entry.weapon as ItemId)<0){this.toast('背包满了，先按 G 丢掉一样。');return false;}
+       }else if(entry.kind==='item'&&entry.item){
+        for(let n=0;n<quantity;n++)if(inventory.add(entry.item)<0){this.toast('背包满了，先按 G 丢掉一样。');return false;}
+       }
+      }
+      this.coins-=total;
+      for(const {entry,quantity} of items)for(let n=0;n<quantity;n++){
+       if(entry.kind==='ammo'&&entry.weapon)this.reserve[entry.weapon]=(this.reserve[entry.weapon]??0)+(entry.n??60);
+       else if(entry.kind==='weapon'&&entry.weapon)this.bag.add(entry.weapon as ItemId);
+       else if(entry.id==='cover')this.coverCharges++;
+       else if(entry.item)this.bag.add(entry.item);
+      }
+      this.syncLoadout();this.syncSlots();
+      this.toast(total?`采购已结算 · ${total} 金`:'采购已结算。');
+      const wasWaiting=this.shopWaiting;this.closeShop();
+      if(wasWaiting)this.campaign.interact();
+      return true;
     },
     toast:(m:string)=>this.toast(m),
    };
    renderShop(el,host);
-   const quiz=document.createElement('button');quiz.className='secondary';quiz.textContent='答校园题赚金币';quiz.onclick=()=>{this.closeShop();this.openShopQuiz();};el.prepend(quiz);
+    const quiz=document.createElement('button');quiz.className='secondary shop-quiz';quiz.textContent='答校园题赚金币';quiz.onclick=()=>{this.closeShop();this.openShopQuiz(true);};el.prepend(quiz);
    return true;
   }
-  openShopQuiz(){
+   openShopQuiz(returnToShop=false){
    const layer=$('qte-layer');this.closeQte(false);layer.classList.remove('hidden');
-   this.activeQte=new Qte(layer,{id:'quiz-shop',onDone:ok=>{this.closeQte(false);if(ok){this.coins+=25;setCoins(this.coins);this.toast('答对了 · 金币 +25');}else this.toast('答错了 · 可以再试一次。');}});
+    this.activeQte=new Qte(layer,{id:'quiz-shop',onDone:ok=>{this.closeQte(false);if(ok){this.coins+=25;setCoins(this.coins);this.toast('答对了 · 金币 +25');}else this.toast('答错了 · 可以再试一次。');if(returnToShop&&this.campaign.stepDef?.id==='buy')this.openShop();}});
    this.pause(false);
   }
-  /** 关店才算采购完：这样玩家可以在店里耗多久都行。 */
-  closeShop(){$('shop').classList.add('hidden');this.resume();if(this.shopWaiting){this.shopWaiting=false;this.campaign.interact();}}
+   /** 关店只会取消未结算的清单；章节推进只发生在结算按钮上。 */
+   closeShop(){$('shop').classList.add('hidden');this.shopWaiting=false;this.resume();}
   shopWaiting=false;  /** Boss 血条只在打得着的时候出现；阶段按 100/50/25 分。 */
   updateBossBar(){
    if(!this.bossState){showBoss(false);return;}
@@ -1107,6 +1200,15 @@ class Game {
   return forward.dot(direction)>.965&&this.sceneClearance(this.camera.position,direction,distance,.08)>=distance-.16;
  }
  /** 拔河对面站着的五个学生：站在绳子的对面那一端，一人一分力。 */
+ private tugMatch?:{pull:number;presses:number;station:{x:number;y:number;z:number};done:(ok:boolean)=>void};
+ private advanceTug(dt:number){
+  const match=this.tugMatch;if(!match)return;
+   // 大力丸只提高奔跑耐力；拔河不检查是否拥有或服用它。
+  const crew=this.tugCrewAlive();
+  match.pull=THREE.MathUtils.clamp(match.pull+(match.presses-crew*dt)*.085,0,1);
+  match.presses=0;setTugPull(match.pull);this.updateTugCrewPose(match.pull);
+  if(match.pull>=1||crew===0){this.tugMatch=undefined;setTugPull(1);match.done(true);this.toast('拔河胜利 · 绳边按 C 领取打火机');}
+ }
  static readonly TUG_IDS=['puller0','puller1','puller2','puller3','puller4'];
  spawnTugCrew(){
   const {x,z}=CAMPAIGN_PROPS.rope;
@@ -1344,16 +1446,20 @@ class Game {
   }
  /** 校徽后面的神器：随时可拿，只给一次。*/
  relicTaken=false;
- static readonly RELIC_SPOT={x:-84.41,z:-93.5};
  tryRelic(){
   const p=this.player.translation();
-  if(Math.hypot(p.x-Game.RELIC_SPOT.x,p.z-Game.RELIC_SPOT.z)>3.6)return false;
+  if(!this.campus.nearMottoEmblem(p))return false;
+  if(this.mode==='explore'){
+   this.sound.tone(520,.4,.16,1040);
+   this.toast('校徽背面的小字 · 长夜里也不熄的东西。');return true;
+  }
   if(this.relicTaken){this.toast('校徽后面已经空了。');return true;}
   this.relicTaken=true;
-  this.grantItem('relic');
-  this.grantItem('katana');
+  const relicStored=this.grantItem('relic',p.x,p.z);
+  const bladeStored=this.grantItem('katana',p.x,p.z);
   this.reserve.ak+=60;this.reserve.deagle+=21;this.reserve.awp+=10;
-  this.sound.tone(520,.4,.16,1040);this.toast('校徽背后刻着一行字：长夜里也不熄的东西。');
+  this.sound.tone(520,.4,.16,1040);this.toast('发现明湖之眼 · 龙纹武士刀和备弹已解锁'+(relicStored&&bladeStored?'':' · 背包放不下的物品在脚边，按 C 拾取'));
+  this.save(false);
   return true;
  }
  /** 常驻巡逻队用另一个 stage：任务刷怪时不会被清掉，也不计入任务剩余。 */
@@ -1470,13 +1576,15 @@ class Game {
   this.covers.push({mesh,collider,hp});
  }
  mountMinigun(){
-  this.minigunMounted=true;this.aim=false;
+  this.minigunMounted=true;this.thirdPerson=false;this.frontView=false;this.aim=false;this.keys.clear();this.speed.set(0,0,0);this.vy=0;
+   document.body.classList.add('minigun-mounted');
   this.player.setTranslation({x:Game.MINIGUN.x,y:this.player.translation().y,z:Game.MINIGUN.z+1.4},true);
-  this.yaw=0;this.toast('上炮。左键开火，注意过热（30 秒）和弹链（200 发）。');
+  this.toast('上炮。左键开火，注意过热（30 秒）和弹链（200 发）。');
   this.renderMinigunHud();
  }
  dismountMinigun(){
-  this.minigunMounted=false;
+  this.minigunMounted=false;this.firing=false;
+   document.body.classList.remove('minigun-mounted');
   this.player.setTranslation({x:Game.MINIGUN.x,y:this.player.translation().y,z:Game.MINIGUN.z+2.6},true);
   const hud=document.getElementById('minigun-hud');if(hud)hud.remove();
   this.toast('下炮。');
@@ -1484,11 +1592,10 @@ class Game {
  renderMinigunHud(){
   let hud=document.getElementById('minigun-hud');
   if(!hud){
-   hud=document.createElement('div');hud.id='minigun-hud';
-   hud.style.cssText='position:fixed;right:38px;bottom:150px;z-index:6;font:600 12px/1.6 ui-monospace,monospace;letter-spacing:.12em;color:#e8dfc8;text-align:right;text-shadow:0 1px 3px #000;pointer-events:none;';
+    hud=document.createElement('div');hud.id='minigun-hud';hud.className='minigun-hud';
    document.body.appendChild(hud);
   }
-  const lines=['M134 · 200 发弹链','弹链 '+this.minigunBelt+' / 200','枪管温度 '+Math.round(this.minigunHeat*100)+'%'];
+   const lines=['M134 · 左键开火 · F 下炮','弹链 '+this.minigunBelt+' / 200','枪管温度 '+Math.round(this.minigunHeat*100)+'%'];
   if(this.minigunOverheat>0)lines.push('过热 '+Math.ceil(this.minigunOverheat)+'s');
   if(this.minigunReloadTime>0)lines.push('换弹 '+this.minigunReloadTime.toFixed(1)+'s');
   hud.innerHTML=lines.join('<br>');
@@ -1499,12 +1606,17 @@ class Game {
   if(this.minigunReloadTime>0||this.minigunOverheat>0||this.minigunBelt<=0)return;
   if(this.minigunFireCd>0)return;
   this.minigunFireCd=.055;this.minigunBelt--;
-  this.minigunHeat=Math.min(1,this.minigunHeat+.021);
+  this.minigunHeat=Math.min(1,this.minigunHeat+.006);
   this.sound.noise(.16,.24,1500,'highpass');
   const cp=Math.cos(this.pitch);
   const dir=new THREE.Vector3(-Math.sin(this.yaw)*cp,Math.sin(this.pitch),-Math.cos(this.yaw)*cp).normalize();
   const from=minigunMuzzle()??new THREE.Vector3(Game.MINIGUN.x,this.camera.position.y,Game.MINIGUN.z-.82);
-  this.castShot(from,dir,140,14);
+  const crosshair=this.camera.position.clone();
+  this.ray.set(crosshair,dir);this.ray.far=220;
+    const aimHit=this.shotAimHit(crosshair,dir,220);
+  const target=aimHit?.point??crosshair.addScaledVector(dir,220);
+  this.castShot(from,target.sub(from).normalize(),220,105);
+  this.shake=Math.max(this.shake,.24);this.sound.tone(95,.08,.16,45);
   if(this.minigunBelt<=0){this.minigunReloadTime=4;this.toast('弹链打空了，换弹 4 秒。');}
   this.renderMinigunHud();
  }
@@ -1526,47 +1638,37 @@ class Game {
    this.renderMinigunHud();
   }
  }
- /** 守点五分钟：每 14 秒从看台后面压上来一波。 */
- updateDefendWaves(dt:number){
-  const step=this.campaign.stepDef;
-  if(step.kind!=='defend'){this.gunWaveTimer=0;this.defendPhase=-1;return;}
-  const elapsed=this.campaign.stepProgressSeconds;
-  const phase=elapsed<60?0:elapsed<180?1:elapsed<270?2:3;
-  const phaseText=['第一阶段：稳住南侧入口。','第二阶段：侧翼来袭，注意两侧。','第三阶段：重装推进，优先处理远程兵。','最后冲击：守住撤离通道。'];
-  if(phase!==this.defendPhase){this.defendPhase=phase;if(phase>0)this.toast(phaseText[phase]);}
-  this.gunWaveTimer-=dt;
-  if(this.gunWaveTimer>0)return;
-  // 场上最多同时 8 个，不然会滚成雪球
-  if(this.campaignRemaining()>=8){this.gunWaveTimer=6;return;}
-  if(this.waveIndex===40){
-   // 第一波之前补充护甲和少量医疗，防守目标按阶段变化。
-   this.armor=Math.max(this.armor,80);this.toast(`教官：穿上这个。${phaseText[0]}`);
-   this.spawnPickup('medkit',Game.MINIGUN.x+2.4,Game.MINIGUN.z+2.2);
-   this.spawnPickup('food-burger',Game.MINIGUN.x-2.4,Game.MINIGUN.z+2.2);
+ updateDefendWaves(){
+  if(this.campaign.stepDef.kind!=='defend')return;
+  const due=Math.min(25,1+Math.floor(this.campaign.stepProgressSeconds/4));
+  const entrances=[[-169,-166],[-211,-200],[-127,-248],[-171,-248]];
+  while(this.defenseWaves<due){
+   const wave=this.defenseWaves++;
+   if(wave===0){
+    this.armor=Math.max(this.armor,80);
+    this.spawnPickup('medkit',Game.MINIGUN.x+2.4,Game.MINIGUN.z+2.2);
+    this.spawnPickup('food-burger',Game.MINIGUN.x-2.4,Game.MINIGUN.z+2.2);
+   }
+   const pool=this.drones.filter(d=>d.stage===Game.CAMPAIGN_STAGE);
+   const kinds=['melee','melee','melee','melee','pistol','pistol','rifle'] as const;
+   for(const [i,kind] of kinds.entries()){
+    const side=(wave+(wave>=8&&i>=4?1:0)+(wave>=17&&i===6?1:0))%entrances.length;
+    const [x,z]=entrances[side];
+    const slot=pool.findIndex(d=>!d.mesh.visible&&d.dead===0&&d.kind===kind);
+    const d=this.campaignDrone(slot<0?pool.length:slot,kind);
+    if(slot<0)pool.push(d);
+    const spot=this.freeSpot(x+(i-3)*2.2,z+(i%2?2:-2));
+    d.mesh.position.copy(spot);d.home.copy(spot);d.health=70;d.hit=d.dead=d.stuck=d.speed=d.fire=d.aimBlend=0;
+    d.mesh.visible=true;d.cooldown=2.5+i*.2;
+   }
   }
-  this.gunWaveTimer=18;
-  const spots=[[-169,-166],[-211,-200],[-127,-248],[-171,-248]];
-  const spot0=phase===0?spots[0]:phase===1?spots[1+(this.waveIndex%2)]:phase===2?spots[2]:spots[3];
-  const kinds:('rifle'|'sniper'|'pistol'|'melee')[][]=[
-   ['rifle','rifle','melee'],
-   ['rifle','pistol','melee'],
-   ['rifle','sniper','melee'],
-   ['rifle','melee','melee'],
-  ];
-  for(let i=0;i<3;i++){
-   const kind=kinds[phase][i];
-   const d=this.campaignDrone(this.waveIndex++,kind);
-   const spot=this.freeSpot(spot0[0]+(i-2)*2.6,spot0[1]+(i%2?2:-1.8));
-   d.mesh.position.copy(spot);d.home.copy(spot);
-   d.health=70;d.dead=0;d.hit=0;d.cooldown=2.5+Math.random()*1.5;d.mesh.visible=true;
-  }
-  this.toast('看台后面又上来一波。');
  }
  private campaignDrone(index:number,kind:'rifle'|'sniper'|'pistol'|'melee'):Drone{
   const existing=this.drones.filter(d=>d.stage===Game.CAMPAIGN_STAGE)[index];
   if(existing){
    existing.mesh.userData.specialModelToken=Number(existing.mesh.userData.specialModelToken??0)+1;
-   for(const name of ['tiger-boss-model','dragon-boss-model','drone-mesh']){const extra=existing.mesh.getObjectByName(name);if(extra)existing.mesh.remove(extra);}
+    this.clearBossHitProxy(existing);
+    for(const name of ['tiger-boss-model','dragon-boss-model','drone-mesh']){const extra=existing.mesh.getObjectByName(name);if(extra)existing.mesh.remove(extra);}
    existing.mesh.userData.tiger=false;existing.mesh.userData.dragon=false;existing.mesh.userData.bossType='';
    delete existing.mesh.userData.diveHit;delete existing.mesh.userData.swept;delete existing.mesh.userData.approach;
    if(existing.kind!==kind){
@@ -1632,19 +1734,24 @@ class Game {
  }
  /** 小游戏入口：真实现见 campaign/qte.ts。失败的关闭面板，按 F 可以重来。 */
  openQte(id:QteId,step:StepDef,done:(ok:boolean)=>void){
+  if(id==='tug'){
+   this.spawnTugCrew();
+   const {x,y,z}=CAMPAIGN_PROPS.rope;
+   const station={x:x-6.4,y:y+.88,z};
+   this.tugMatch={pull:.32,presses:0,done,station};
+   this.player.setTranslation(station,true);this.player.setNextKinematicTranslation(station);
+   this.previousPosition.copy(station);this.keys.clear();this.speed.set(0,0,0);this.vy=0;
+   this.driving=false;this.yaw=-Math.PI/2;this.pitch=-.06;
+   this.toast('握住绳子了 · 连点空格，把中央红布拉回来');return;
+  }
   if(id==='skate'){this.startSkate(done);return;}
   const layer=$('qte-layer');
   this.closeQte(false);
   if(id==='fire'){this.startFire(step,done);return;}
   layer.classList.remove('hidden');
-  const strong=this.strengthActive||this.bag.has('strength-pill');
   if(id==='cpr'&&!this.casualty)this.spawnCasualty(step.x,step.z);
-  // 人数按实际存活算：先清人再拉，绳子上就轻松了；已经就位的不重复刷。
-  if(id==='tug'&&!this.npcs.some(n=>Game.TUG_IDS.includes(n.id)))this.spawnTugCrew();
-  const crew=id==='tug'?this.tugCrewAlive():undefined;
   this.activeQte=new Qte(layer,{
-   id,strong,crew,
-   onTug:pull=>{setTugPull(pull);this.updateTugCrewPose(pull);},
+   id,
    onDone:ok=>{
     this.closeQte(false);
     done(ok);
@@ -1654,6 +1761,7 @@ class Game {
  }
  /** 关掉小游戏的面板（不触发完成回调）。 */
  closeQte(notifyCampaign=true){
+  this.tugMatch=undefined;
   if(this.skate?.active)this.stopSkate(false);
   const canceled=!!this.activeQte;
   if(this.activeQte){this.activeQte.dispose();this.activeQte=undefined;}
@@ -1814,7 +1922,7 @@ class Game {
   this.stage=data?.stage??0;this.elapsed=data?.elapsed??0;this.health=data?.health??100;this.kills=data?.kills??0;this.medkits=0;this.collected=new Set(data?.looted??[]);this.stamina=100;
   this.armor=data?.armor??this.armor;this.weapon=data?.weapon??this.weapon;if(data){this.ammo={...this.ammo,...data.ammo};this.reserve={...this.reserve,...data.reserve};}
   if(this.weapon!=='fists'&&!this.loadout.includes(this.weapon))this.weapon=this.loadout[0];
-  this.rockets.clear();
+  this.clearBladeWaves();this.rockets.clear();
   this.holdTime=0;this.waveCount=0;this.waveTimer=0;this.driving=false;this.vehicleSpeed=0;
   const position=data?.position??{x:22,y:1,z:194};this.previousPosition.set(position.x,position.y,position.z);this.player.setTranslation(position,true);this.player.setNextKinematicTranslation(position);this.yaw=data?.yaw??0;this.pitch=data?.pitch??0;this.vy=0;this.speed.set(0,0,0);this.keys.clear();this.boardSpeed=0;this.extractHold=0;this.shotCooldown=0;this.reloadTime=0;this.autosaveTime=0;this.accumulator=0;this.finished=false;this.active=true;this.damageOpacity=0;this.landing.reset();this.grounded=false;
   for(const l of this.loot){l.collected=this.collected.has(l.id);l.mesh.visible=this.mode==='campaign'&&!l.collected;}
@@ -1830,6 +1938,7 @@ class Game {
    if(load&&this.readCampaignSave()){
     this.initPatrols();
    }else{
+    this.vehicleHealth=1000;this.vehicleDestroyed=false;this.vehicleChapter=-1;this.vehicleSmoke.visible=false;this.setVehicleWreckAppearance(false);this.vehicle.position.copy(this.vehicleSeat);this.vehicleBody.setTranslation({x:this.vehicleSeat.x,y:this.vehicleSeat.y+1,z:this.vehicleSeat.z},true);this.vehicleCollider.setEnabled(false);
     this.bag.reset();this.coins=0;this.journal.setNotes([]);setCoins(0);
     await this.chooseCharacter(randomCharacter());
     this.campaign.start();this.spawnStashes();this.initPatrols();
@@ -1839,8 +1948,8 @@ class Game {
   }
  }
  resume(){if(this.finished)return;for(const id of ['pause','map','inventory','settings'])$(id).classList.add('hidden');this.paused=false;this.keys.clear();this.firing=false;this.aim=false;this.clock.getDelta();void this.lock();this.sound.init();}
- pause(show=true){if(this.journal.stage>0)this.closeLetter();this.paused=true;this.keys.clear();this.firing=false;this.aim=false;document.exitPointerLock();if(show)$('pause').classList.remove('hidden');}
- home(){this.rockets.clear();this.dialogue.close();this.journal.close();this.pendingQte=undefined;$('qte-layer').classList.add('hidden');$('qte-layer').innerHTML='';showBoss(false);if(this.avatar)this.avatar.root.visible=false;if(this.active&&!this.finished)this.save(false);this.active=false;this.paused=true;this.finished=false;this.driving=false;document.exitPointerLock();this.equipment.root.visible=false;this.vehicle.visible=false;this.vehicleCollider.setEnabled(false);if(this.heli){this.scene.remove(this.heli);this.heli=undefined;}for(const id of ['hud','pause','ending','settings','map','inventory','select'])$(id).classList.add('hidden');$('menu').classList.remove('hidden');$('damage').style.opacity='0';$('frost').style.opacity='0';this.setWeather('sunset');this.checkSave();}
+ pause(show=true){this.bladeCharge=undefined;if(this.journal.stage>0)this.closeLetter();this.paused=true;this.keys.clear();this.firing=false;this.aim=false;document.exitPointerLock();if(show)$('pause').classList.remove('hidden');}
+  home(){this.clearBladeWaves();this.rockets.clear();this.dialogue.close();this.journal.close();this.pendingQte=undefined;$('qte-layer').classList.add('hidden');$('qte-layer').innerHTML='';showBoss(false);if(this.avatar)this.avatar.root.visible=false;if(this.active&&!this.finished)this.save(false);this.active=false;this.paused=true;this.finished=false;this.driving=false;this.minigunMounted=false;document.body.classList.remove('minigun-mounted');document.getElementById('minigun-hud')?.remove();document.exitPointerLock();this.equipment.root.visible=false;this.vehicle.visible=false;this.vehicleCollider.setEnabled(false);if(this.heli){this.scene.remove(this.heli);this.heli=undefined;}for(const id of ['hud','pause','ending','settings','map','inventory','select'])$(id).classList.add('hidden');$('menu').classList.remove('hidden');$('damage').style.opacity='0';$('frost').style.opacity='0';this.setWeather('sunset');this.checkSave();}
  openSettings(fromPause:boolean){this.settingsFromPause=fromPause;$('settings').classList.remove('hidden');if(fromPause)$('pause').classList.add('hidden');}
  closeOverlay(id:string){
   if(id==='shop'){this.closeShop();return;}$(id).classList.add('hidden');if(id==='map'&&!['pause','inventory','settings','ending'].some(o=>!$(o).classList.contains('hidden'))){this.resume();return;}if(id==='settings'&&this.settingsFromPause){$('pause').classList.remove('hidden');this.settingsFromPause=false;}else if(id==='map'||id==='inventory')this.resume();}
@@ -1922,11 +2031,21 @@ class Game {
    hub.rotation.z=Math.PI/2;hub.position.set(x,.44,z);g.add(hub);
    add(new THREE.BoxGeometry(.12,.20,1.06),dark,x*1.02,1.02,z);
   }
+  const smoke=new THREE.Group();smoke.name='vehicle-damage-smoke';smoke.visible=false;
+  const puffGeometry=new THREE.SphereGeometry(1,8,6);
+  for(let i=0;i<5;i++){
+   const material=new THREE.MeshStandardMaterial({color:i%2?'#454847':'#292f30',transparent:true,opacity:.24,depthWrite:false,roughness:1});
+   const puff=new THREE.Mesh(puffGeometry,material);puff.position.set((i%2?-.18:.18),1.9+i*.24,2.25);puff.scale.setScalar(.22+i*.055);puff.userData.smokeOffset=i*.8;smoke.add(puff);this.vehicleSmokePuffs.push(puff);
+  }
+  g.add(smoke);this.vehicleSmoke=smoke;
+  g.traverse(o=>{o.userData.vehicle=true;});
   g.position.copy(this.vehicleSeat);g.visible=false;this.scene.add(g);this.vehicle=g;
   // 第一人称引擎盖：挂在相机上，始终贴着画面下缘
   const hood=new THREE.Mesh(new THREE.BoxGeometry(1.9,.10,.95),paint);hood.position.set(0,-.66,-1.55);hood.name='vehicle-hood';hood.visible=false;this.camera.add(hood);this.vehicleHood=hood;
   this.vehicleBody=this.physics.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(this.vehicleSeat.x,this.vehicleSeat.y+1,this.vehicleSeat.z));
-  this.vehicleCollider=this.physics.createCollider(RAPIER.ColliderDesc.cuboid(1.02,.86,2.62),this.vehicleBody);
+  this.vehicleCollider=this.physics.createCollider(RAPIER.ColliderDesc.cuboid(1.30,.98,3.08),this.vehicleBody);
+  // Until chapter 4 this collider is disabled too: the hidden pickup must not leave an invisible wall.
+  this.vehicleCollider.setEnabled(false);
  }
  buildLoot(){const make=(id:string,name:string,x:number,z:number)=>{const group=new THREE.Group();const body=new THREE.Mesh(new THREE.BoxGeometry(1.5,.7,1),new THREE.MeshStandardMaterial({color:id.startsWith('supply')?'#718476':'#b3aa74',roughness:.65,metalness:.25}));body.position.y=.45;body.castShadow=true;group.add(body);for(const xx of [-.5,.5]){const band=new THREE.Mesh(new THREE.BoxGeometry(.09,.73,1.04),new THREE.MeshStandardMaterial({color:'#374944'}));band.position.set(xx,.45,0);group.add(band);}const lamp=new THREE.Mesh(new THREE.BoxGeometry(.35,.06,.04),new THREE.MeshBasicMaterial({color:'#e4f6ab'}));lamp.position.set(0,.55,.53);group.add(lamp);const ring=new THREE.Mesh(new THREE.RingGeometry(.8,.83,32),new THREE.MeshBasicMaterial({color:'#dce5ad',side:THREE.DoubleSide,transparent:true,opacity:.5}));ring.rotation.x=-Math.PI/2;ring.position.y=.1;group.add(ring);group.position.set(x,0,z);this.scene.add(group);group.visible=false;this.loot.push({mesh:group,id,name,collected:false});};
   for(const [i,x,z] of [[0,-90,48],[1,88,52],[2,-135,-63],[3,142,60],[4,-169,-115],[5,100,-247],[6,-40,-264],[7,211,110]])make(`supply${i}`,'战地补给箱',x,z);
@@ -1945,7 +2064,7 @@ class Game {
   }
  }
  remaining(){return this.drones.filter(d=>!d.ally&&d.stage===this.stage&&d.health>0).length;}
- switchWeapon(id:WeaponId){if(id!=='fists'&&this.loadout.includes(id)&&this.heldSlot!==undefined){this.heldSlot=undefined;this.clearHeldProp();}if(this.weapon===id)return;if(id!=='fists'&&!this.loadout.includes(id))return;if(this.mode==='explore'&&id!=='letter')return;if(id!=='letter'&&this.weapon==='letter'&&this.mode==='explore')return;this.weapon=id;this.reloadTime=0;this.aim=false;this.avatar?.setWeapon(id);this.equipment.build(id);this.equipment.root.visible=(this.mode==='campaign'||id==='letter')&&id!=='fists';this.sound.tone(240,.055,.07);if(id==='board')this.toast('单板已装备：雪地上按 Shift 加速滑行，左右移动转向，松开前进减速。');if(id==='fists')this.toast('空手 · 手上没有武器了。');}
+ switchWeapon(id:WeaponId){this.bladeCharge=undefined;if(id!=='fists'&&this.loadout.includes(id)&&this.heldSlot!==undefined){this.heldSlot=undefined;this.clearHeldProp();}if(this.weapon===id)return;if(id!=='fists'&&!this.loadout.includes(id))return;if(this.mode==='explore'&&id!=='letter')return;if(id!=='letter'&&this.weapon==='letter'&&this.mode==='explore')return;this.weapon=id;this.reloadTime=0;this.aim=false;this.avatar?.setWeapon(id);this.equipment.build(id);this.equipment.root.visible=(this.mode==='campaign'||id==='letter')&&id!=='fists';this.sound.tone(240,.055,.07);if(id==='board')this.toast('单板已装备：雪地上按 Shift 加速滑行，左右移动转向，松开前进减速。');if(id==='fists')this.toast('空手 · 手上没有武器了。');}
  /** 选中五格背包中的一格：枪切枪、急救包与食物左键即用、钥匙格切空手。 */
  selectSlot(index:number){
   if(this.mode!=='campaign'||!this.active||this.paused||this.driving)return;
@@ -2022,14 +2141,14 @@ class Game {
    const index=this.bag.indexOf('flare');
    if(index<0){this.toast('需要信号棒。');return false;}
    if(this.heldItem!=='flare'){this.toast('先选中信号棒，再按 F 放置。');return false;}
-   this.bag.removeAt(index);this.flarePlaced=true;this.releaseHeld();this.syncPlacedFlare();this.syncSlots();this.syncLoadout();
+   this.bag.takeAt(index);this.flarePlaced=true;this.releaseHeld();this.syncPlacedFlare();this.syncSlots();this.syncLoadout();
    this.toast('信号棒已放置 · 选中打火机后按 F 点燃');return false;
   }
   const target=new THREE.Vector3(-173,.5,-206).sub(this.firstPersonEye);
   if(this.camera.getWorldDirection(new THREE.Vector3()).dot(target.normalize())<.65){this.toast('面向已经放置的信号棒再点火。');return false;}
   const lighter=this.bag.indexOf('lighter');
   if(lighter<0||this.heldItem!=='lighter'){this.toast('选中打火机后按 F 点燃已放置的信号棒。');return false;}
-  this.bag.removeAt(lighter);this.flareLit=true;this.releaseHeld();this.syncPlacedFlare();this.spawnHeli();this.sound.tone(180,.9,.22,90);
+  this.bag.takeAt(lighter);this.flareLit=true;this.releaseHeld();this.syncPlacedFlare();this.spawnHeli();this.sound.tone(180,.9,.22,90);
   this.toast('信号已点燃 · 直升机正在进场');this.syncLoadout();this.syncSlots();return true;
  }
  /** 选中一个空格子：手空着，但这一格仍然是当前选中格。 */
@@ -2110,7 +2229,12 @@ class Game {
   return true;
  }
  reload(){if(this.mode==='explore')return;const w=WEAPONS[this.weapon];if(this.reloadTime>0||!w.capacity||this.ammo[this.weapon]>=w.capacity||this.reserve[this.weapon]<=0)return;this.reloadTime=w.reload;this.sound.reload(this.weapon==='ak'||this.weapon==='thompson'||this.weapon==='awp'?'rifle':this.weapon==='m72'?'shotgun':'pistol');}
- shoot(){if(this.skate?.active)return;if(this.mode==='explore'||this.weapon==='letter'||this.paused||!this.active||this.finished||this.shotCooldown>0||this.reloadTime>0)return;const w=WEAPONS[this.weapon];
+  private shotAimHit(origin:THREE.Vector3,direction:THREE.Vector3,range:number){
+   const endpoint=origin.clone().addScaledVector(direction,range),solids=this.campus.solidIndex.query(origin,endpoint,.12);
+   const targets=[...solids,...(this.vehicle.visible?[this.vehicle]:[]),...this.drones.filter(d=>d.health>0&&d.mesh.visible).map(d=>d.hitProxy??d.mesh)];
+   this.ray.set(origin,direction);this.ray.far=range;return this.ray.intersectObjects(targets,true)[0];
+  }
+ shoot(){if(this.minigunMounted||this.skate?.active)return;if(this.mode==='explore'||this.weapon==='letter'||this.paused||!this.active||this.finished||this.shotCooldown>0||this.reloadTime>0)return;const w=WEAPONS[this.weapon];
   if(isFirearm(this.weapon)){
     if(this.motion.sprint||this.equipment.obstruction>.58)return;
     const barrel=this.firingMuzzle.clone().sub(this.firstPersonEye),distance=barrel.length();
@@ -2119,15 +2243,15 @@ class Game {
   if(w.capacity&&this.ammo[this.weapon]<=0){this.reload();return;}if(w.capacity)this.ammo[this.weapon]--;this.shotCooldown=w.interval;this.equipment.fire();this.sound.shot(this.weapon);
   const direction=new THREE.Vector3();this.camera.getWorldDirection(direction);const origin=this.camera.position.clone();
   if(this.weapon==='m72'){
-    this.ray.set(origin,direction);this.ray.far=w.range;const hit=this.ray.intersectObjects([...this.campus.solids,...this.drones.filter(d=>d.health>0&&d.mesh.visible).map(d=>d.mesh)],true)[0];
+     const hit=this.shotAimHit(origin,direction,w.range);
     const muzzle=this.firingMuzzle,point=hit?.point??origin.clone().addScaledVector(direction,w.range);this.rockets.fire(muzzle,point.sub(muzzle).normalize());
   }else if(this.weapon==='bow'){const arrow=new THREE.Mesh(new THREE.CylinderGeometry(.012,.012,.85,5),new THREE.MeshStandardMaterial({color:'#b6a472'}));arrow.position.copy(origin).addScaledVector(direction,.8);arrow.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),direction);this.scene.add(arrow);this.arrows.push({mesh:arrow,velocity:direction.multiplyScalar(58),life:4});}
   else {if((this.weapon==='ak'||this.weapon==='thompson')&&!this.aimActive){direction.x+=(Math.random()-.5)*.015;direction.y+=(Math.random()-.5)*.015;direction.normalize();}
    if(isFirearm(this.weapon)){
-    this.ray.set(origin,direction);this.ray.far=w.range;const hit=this.ray.intersectObjects([...this.campus.solids,...this.drones.filter(d=>d.health>0&&d.mesh.visible).map(d=>d.mesh)],true)[0];
+     const hit=this.shotAimHit(origin,direction,w.range);
     const aimPoint=hit?.point??origin.clone().addScaledVector(direction,w.range),muzzle=this.firingMuzzle;
     this.castShot(muzzle,aimPoint.clone().sub(muzzle).normalize(),w.range,w.damage);
-   }else {this.ray.set(origin,direction);this.ray.far=100;const hit=this.ray.intersectObjects([...this.campus.solids,...this.drones.filter(d=>d.health>0&&d.mesh.visible).map(d=>d.mesh)],true)[0];const aimPoint=hit?.point??origin.clone().addScaledVector(direction,100);this.castShot(this.firstPersonEye,aimPoint.sub(this.firstPersonEye).normalize(),w.range,w.damage);}}
+    }else {const hit=this.shotAimHit(origin,direction,100),aimPoint=hit?.point??origin.clone().addScaledVector(direction,100);this.castShot(this.firstPersonEye,aimPoint.sub(this.firstPersonEye).normalize(),w.range,w.damage);}}
   if(w.capacity)this.pitch=THREE.MathUtils.clamp(this.pitch+(this.weapon==='deagle'?.018:this.weapon==='ak'?.007:.003),-1.48,1.48);
  }
  /** 射线与站桩 NPC 的圆柱求交：蒙皮网格的包围球不随动画刷新，缩放/趴下的人经常整枪打空，
@@ -2155,10 +2279,19 @@ class Game {
   return best;
  }
  castShot(origin:THREE.Vector3,direction:THREE.Vector3,range:number,damage:number){
-  this.ray.set(origin,direction);this.ray.far=range;
-  const targets=[...this.campus.solids,...this.drones.filter(d=>d.health>0&&d.mesh.visible).map(d=>d.mesh),...this.npcs.filter(n=>!n.dead).map(n=>n.group)];
+   const endpoint=origin.clone().addScaledVector(direction,range);
+   const solids=this.campus.solidIndex.query(origin,endpoint,.12);
+   const nearRay=(point:THREE.Vector3,radius:number)=>{const along=(point.x-origin.x)*direction.x+(point.y-origin.y)*direction.y+(point.z-origin.z)*direction.z;if(along<0||along>range)return false;const dx=origin.x+direction.x*along-point.x,dy=origin.y+direction.y*along-point.y,dz=origin.z+direction.z*along-point.z;return dx*dx+dy*dy+dz*dz<=radius*radius;};
+   const drones=this.drones.filter(d=>{
+    if(d.health<=0||!d.mesh.visible)return false;
+    const type=d.mesh.userData.bossType as string|undefined,center=d.mesh.position.clone().add(new THREE.Vector3(0,type==='tiger'?2.1:1,0));
+    return nearRay(center,type==='dragon'?6.2:type==='tiger'?4.8:1.6);
+   });
+   const npcGroups=this.npcs.filter(n=>!n.dead&&nearRay(n.group.position.clone().add(new THREE.Vector3(0,1,0)),1.05)).map(n=>n.group);
+   this.ray.set(origin,direction);this.ray.far=range;
+    const targets=[...solids,...(this.vehicle.visible?[this.vehicle]:[]),...drones.map(d=>d.hitProxy??d.mesh),...npcGroups];
   const hit=this.ray.intersectObjects(targets,true)[0];
-  const solidHit=this.ray.intersectObjects(this.campus.solids,true)[0];
+   const solidHit=this.ray.intersectObjects(solids,true)[0];
   const npcHit=this.npcAlongRay(origin,direction,Math.min(range,80));
   if(npcHit&&(!solidHit||solidHit.distance>npcHit.dist+.05)&&(!hit||hit.object.userData.npc!==undefined||hit.distance>npcHit.dist+.05)){
    const point=origin.clone().addScaledVector(direction,npcHit.dist);
@@ -2182,6 +2315,7 @@ class Game {
    }
    return true;
   }
+   if(hit.object.userData.vehicle){this.damageVehicle(damage);return true;}
   this.feedback.emit(hit);this.sound.impact(surfaceOf(hit.object,hit.face?.materialIndex));const index=hit.object.userData.drone;if(index!==undefined){const d=this.drones[index];if(d.ally)return true;const weakpoint=!!hit.object.userData.bossWeakpoint;const stagger=this.bossAI?.mode==='stagger'&&this.bossState?.index===index;d.health-=damage*(weakpoint?2:1)*(stagger?2.5:1);d.hit=.25;this.hitTime=.13;this.sound.tone(500,.035,.08);if(weakpoint)this.toast('命中 Boss 头部弱点 · 伤害翻倍');if(d.health<=0){this.kills++;d.health=0;d.dead=.001;this.toast(`敌方单位已击败 · ${this.kills}`);this.sound.noise(.4,.4,800);for(let i=0;i<7;i++)this.debris(hit.point);if(this.mode==='campaign'){this.coins+=35;setCoins(this.coins);}}}
   const body=hit.object.userData.body as RAPIER.RigidBody|undefined;if(body)body.applyImpulseAtPoint({x:direction.x*45,y:Math.max(8,direction.y*45),z:direction.z*45},{x:hit.point.x,y:hit.point.y,z:hit.point.z},true);return true;
  }
@@ -2203,13 +2337,61 @@ class Game {
    this.vehicle.position.set(this.vehiclePark.x,this.vehiclePark.y,this.vehiclePark.z);
    this.vehicleYaw=Math.PI*.5;this.vehicle.rotation.y=this.vehicleYaw;
    this.vehicleBody.setTranslation({x:this.vehiclePark.x,y:this.vehiclePark.y+1,z:this.vehiclePark.z},true);
+    this.vehicleBody.setRotation({x:0,y:Math.sin(this.vehicleYaw/2),z:0,w:Math.cos(this.vehicleYaw/2)},true);
   }
   const show=!!own;
   this.vehicle.visible=show;
   // 只有看得见的时候才参与碰撞，否则会变成一道看不见的墙
   if(this.vehicleCollider.isEnabled()!==show)this.vehicleCollider.setEnabled(show);
  }
- enterVehicle(){if(!this.vehicle.visible)return;this.driving=true;this.vehicleSpeed=0;this.vehicleYaw=this.yaw;this.aim=false;this.firing=false;this.equipment.root.visible=false;this.vehicleHood.visible=false;this.yaw=this.vehicleYaw;this.pitch=-.18;this.camera.rotation.set(this.pitch,this.yaw,0);this.sound.tone(220,.16,.2,140);this.boardPassengers();
+  private setVehicleWreckAppearance(destroyed:boolean){
+   const soot=new THREE.Color('#303434');
+   this.vehicle.traverse(o=>{const mesh=o as THREE.Mesh;if(!mesh.isMesh)return;for(const material of Array.isArray(mesh.material)?mesh.material:[mesh.material])if(material instanceof THREE.MeshStandardMaterial){
+    const saved=material.userData.vehicleOriginal as {color:THREE.Color;emissive:THREE.Color;intensity:number}|undefined;
+    if(!saved)material.userData.vehicleOriginal={color:material.color.clone(),emissive:material.emissive.clone(),intensity:material.emissiveIntensity};
+    const original=material.userData.vehicleOriginal as {color:THREE.Color;emissive:THREE.Color;intensity:number};
+    if(destroyed){material.color.copy(original.color).lerp(soot,.72);material.emissive.set('#1d100b');material.emissiveIntensity=.34;}
+    else{material.color.copy(original.color);material.emissive.copy(original.emissive);material.emissiveIntensity=original.intensity;}
+   }});
+  }
+  damageVehicle(amount:number){
+   if(!this.vehicle.visible||this.vehicleDestroyed||amount<=0)return;
+   const before=this.vehicleHealth;this.vehicleHealth=Math.max(0,before-amount);
+   if(before>100&&this.vehicleHealth<=100){this.vehicleSmoke.visible=true;this.toast('皮卡严重受损 · 引擎开始冒烟');}
+   if(this.vehicleHealth>0)return;
+   this.vehicleDestroyed=true;this.vehicleSpeed=0;this.vehicleSmoke.visible=false;
+   this.sound.noise(.72,.75,360,'lowpass');this.sound.tone(58,.48,.4,26);
+   const point=this.vehicle.position.clone().add(new THREE.Vector3(0,1,0));
+   const blast=new THREE.Mesh(new THREE.SphereGeometry(1,16,12),new THREE.MeshBasicMaterial({color:'#ff8c38',transparent:true,opacity:.88,depthWrite:false}));
+   blast.position.copy(point);blast.scale.setScalar(.35);this.scene.add(blast);this.effects.push({mesh:blast,life:.62,age:0,duration:.62,grow:3.4});
+   this.explode(point,6.5,190,90,0);
+   this.setVehicleWreckAppearance(true);
+   if(this.driving)this.exitVehicle();
+   this.toast('皮卡爆炸了 · 车辆已报废');
+  }
+  updateVehicleVisuals(){
+   if(this.vehicleSmoke.visible){
+    for(const puff of this.vehicleSmokePuffs){const phase=this.simTime*2+puff.userData.smokeOffset;puff.position.y=1.85+(phase%2.2)*.6;puff.position.x=Math.sin(phase*1.7)*.16;puff.scale.setScalar(.22+(phase%2.2)*.16);const material=puff.material as THREE.MeshStandardMaterial;material.opacity=.28*(1-(phase%2.2)/3.4);}
+   }
+   const panel=document.getElementById('vehicle-hud');
+   if(panel){const p=this.player.translation(),near=this.mode==='campaign'&&!this.minigunMounted&&this.vehicle.visible&&Math.hypot(p.x-this.vehicle.position.x,p.z-this.vehicle.position.z)<12;panel.classList.toggle('hidden',!near);const value=document.getElementById('vehicle-health-value'),fill=document.getElementById('vehicle-health-bar');if(value)value.textContent=`${Math.round(this.vehicleHealth)} / 1000`;if(fill)fill.style.width=`${this.vehicleHealth/10}%`;panel.classList.toggle('critical',this.vehicleHealth<=100&&this.vehicleHealth>0);panel.classList.toggle('destroyed',this.vehicleDestroyed);}
+  }
+  private ramEnemies(from:THREE.Vector3,to:THREE.Vector3){
+   if(this.vehicleDestroyed||Math.abs(this.vehicleSpeed)<3)return;
+   const travel=Math.hypot(to.x-from.x,to.z-from.z),samples=Math.max(1,Math.ceil(travel/.22));
+   for(const d of this.drones){if(d.ally||d.health<=0||!d.mesh.visible)continue;
+    let struck=false;
+    for(let i=1;i<=samples&&!struck;i++){
+     const t=i/samples,x=THREE.MathUtils.lerp(from.x,to.x,t),z=THREE.MathUtils.lerp(from.z,to.z,t),dx=d.mesh.position.x-x,dz=d.mesh.position.z-z;
+     const localX=dx*Math.cos(this.vehicleYaw)-dz*Math.sin(this.vehicleYaw),localZ=dx*Math.sin(this.vehicleYaw)+dz*Math.cos(this.vehicleYaw);
+     if(d.mesh.position.y<2.1&&Math.abs(localX)<1.65&&Math.abs(localZ)<3.45)struck=true;
+    }
+    if(!struck)continue;
+    d.health=0;d.dead=.001;this.kills++;this.coins+=35;setCoins(this.coins);this.toast(`皮卡撞倒敌军 · ${this.kills}`);this.sound.noise(.28,.24,180,'lowpass');
+    for(let i=0;i<5;i++)this.debris(d.mesh.position.clone().add(new THREE.Vector3(0,1.1,0)));
+   }
+  }
+  enterVehicle(){if(!this.vehicle.visible)return;if(this.vehicleDestroyed){this.toast('皮卡已经报废，无法驾驶。');return;}this.driving=true;this.vehicleSpeed=0;this.vehicleYaw=this.yaw;this.aim=false;this.firing=false;this.equipment.root.visible=false;this.vehicleHood.visible=false;this.yaw=this.vehicleYaw;this.pitch=-.18;this.camera.rotation.set(this.pitch,this.yaw,0);this.sound.tone(220,.16,.2,140);this.boardPassengers();
   this.toast(this.hasCarKey()?'上车：W/S 油门，A/D 转向，空格刹车，F 下车。后排还能坐 6 个人。':'上车了 · 但这车要皮卡钥匙才能开火（打火）。');}
  static readonly VEHICLE_SEATS=6;
  /** 车厢里第 i 个座位的局部坐标（皮卡货箱，站在车斗里）。 */
@@ -2233,7 +2415,7 @@ class Game {
  }
  /** 把坐在车斗里的 NPC 贴到座位上（车动它们跟着动）。 */
  syncPassengers(){const vp=this.vehicle.position,yaw=this.vehicleYaw;for(const n of this.npcs){if(n.seat===undefined)continue;const o=Game.seatOffset(n.seat);const wx=vp.x+o.x*Math.cos(yaw)+o.z*Math.sin(yaw),wz=vp.z-o.x*Math.sin(yaw)+o.z*Math.cos(yaw);n.group.position.set(wx,vp.y+o.y,wz);n.group.rotation.y=yaw+Math.PI;}}
- exitVehicle(){this.releasePassengers();this.driving=false;this.vehicleSpeed=0;this.vehicleHood.visible=false;this.equipment.root.visible=this.mode==='campaign';const vp=this.vehicle.position;const side=new THREE.Vector3(Math.cos(this.vehicleYaw),0,-Math.sin(this.vehicleYaw)).multiplyScalar(2.6);const spot={x:vp.x+side.x,y:1.2,z:vp.z+side.z};this.player.setTranslation(spot,true);this.player.setNextKinematicTranslation(spot);this.previousPosition.set(spot.x,spot.y,spot.z);this.toast('下车。');}
+  exitVehicle(){this.releasePassengers();this.driving=false;this.vehicleSpeed=0;this.vehicleHood.visible=false;this.equipment.root.visible=this.mode==='campaign';const vp=this.vehicle.position;const side=new THREE.Vector3(Math.cos(this.vehicleYaw),0,-Math.sin(this.vehicleYaw)).multiplyScalar(2.6);const spot={x:vp.x+side.x,y:1.2,z:vp.z+side.z};this.player.setTranslation(spot,true);this.player.setNextKinematicTranslation(spot);this.previousPosition.set(spot.x,spot.y,spot.z);this.toast('下车。');}
  interact(){
   if(this.mode==='explore')return;
   if(this.skate?.active){this.stopSkate(false);return;}
@@ -2250,7 +2432,7 @@ class Game {
   if(this.tryRelic())return;
   if(this.vehicle.visible&&Math.hypot(p.x-this.vehicle.position.x,p.z-this.vehicle.position.z)<6.2){this.enterVehicle();return;}
   if(this.minigunMounted){this.dismountMinigun();return;}
-  if(Math.hypot(p.x-Game.MINIGUN.x,p.z-Game.MINIGUN.z)<3.6&&this.campaign.chapter===13){this.mountMinigun();return;}
+  if(Math.hypot(p.x-Game.MINIGUN.x,p.z-Game.MINIGUN.z)<3.6&&this.campaign.stepDef.kind==='defend'){this.mountMinigun();return;}
   // 勤勉楼的老板：F 打开铺子，关店才算采购完
   if(this.campaign.stepDef?.id==='buy'){if(this.openShop())this.shopWaiting=true;return;}
   // AED：准星对准电极片 / 插头 / 绿键，再按 F
@@ -2290,15 +2472,33 @@ class Game {
   rotor.name='heli-rotor';
   const cabin=new THREE.Mesh(new THREE.BoxGeometry(1.5,.9,1.4),new THREE.MeshStandardMaterial({color:'#2c3833',roughness:.2,metalness:.5,transparent:true,opacity:.8}));cabin.position.set(-1.1,.1,0);g.add(cabin);
   for(const z of [-.7,.7]){const skid=new THREE.Mesh(new THREE.BoxGeometry(3.2,.12,.14),new THREE.MeshStandardMaterial({color:'#20282a'}));skid.position.set(0,-1.0,z);g.add(skid);}
-  const q=OBJECTIVES[OBJECTIVES.length-1];
-  g.position.set(q.x,26,q.z+6);this.scene.add(g);this.heli=g;this.heliStage=0;
+  void loadAsset('huey').then(ok=>{
+   if(!ok||this.heli!==g)return;
+   const model=copyAsset('huey')!.root;
+   const blades=model.getObjectByName('Rotor');
+   if(blades){
+    const pivot=new THREE.Group();pivot.position.z=1.22;model.add(pivot);pivot.attach(blades);pivot.name='heli-rotor';
+   }
+   g.clear();model.position.y=-1.06;g.add(model);
+  });
+  g.position.set(-169,26,-200);this.scene.add(g);this.heli=g;this.heliStage=0;
   this.toast('直升机进场：到跑道中央登机撤离。');
  }
  updateCampaign(dt:number){
-  this.elapsed+=dt;this.updateC4(dt);this.updateDrones(dt);this.updatePatrols(dt);this.updateMinigun(dt);this.updateDefendWaves(dt);
+  this.elapsed+=dt;this.updateC4(dt);this.updateDrones(dt);this.updatePatrols(dt);this.updateMinigun(dt);this.updateDefendWaves();
   this.syncVehicle();this.revealHiddenSpawns();this.syncQuestCard();
   // AED 是「本步骤才存在」的机关：每帧对齐一次，跳步/读档进来也不会缺机器
   const def=this.campaign.stepDef;
+  if(this.campaign.chapter===13&&(def.kind==='defend'||def.id==='board')){
+   this.spawnHeli();
+   const heli=this.heli!;
+   const rotor=heli.getObjectByName('heli-rotor');if(rotor)rotor.rotation.y+=dt*24;
+   if(def.id==='board'&&this.heliStage===0){
+    const ground=this.outdoorFloor(def.x,def.z)+1.06;
+    heli.position.y=Math.max(ground,heli.position.y-3.4*dt);
+    if(heli.position.y===ground){this.heliStage=1;this.toast('直升机已落地，靠近机舱按 F 登机。');}
+   }
+  }
   const skating=def.qte==='skate';
   if(skating&&!this.skate)this.skate=new SkateCourse(this.scene,this.physics);
   if(this.skate){if(this.skate.active&&this.skateToken!==this.campaign.stepToken)this.stopSkate(false);this.skate.setVisible(skating);}
@@ -2333,7 +2533,7 @@ class Game {
   if(this.c4Remaining<=0){
    this.c4Exploded=true;setC4Armed(false);
    this.toast('C4 起爆 · 明德楼 B 的异常信号源已摧毁。');
-   this.explode(new THREE.Vector3(CAMPAIGN_PROPS.c4.x,.8,CAMPAIGN_PROPS.c4.z));
+   this.explode(new THREE.Vector3(CAMPAIGN_PROPS.c4.x,.8,CAMPAIGN_PROPS.c4.z),6,180,100);
   }
  }
  private recordCampaignStep(step:StepDef){
@@ -2352,7 +2552,7 @@ class Game {
   if(alive.length||pool.length)this.toast(`第 ${this.waveCount} 波敌人从外圈压上来。`);
  }
  private probeShape?:RAPIER.Capsule;
- private solidFilter=(c:RAPIER.Collider)=>c.handle!==this.collider.handle&&c.handle!==this.vehicleCollider.handle;
+  private solidFilter=(c:RAPIER.Collider)=>c.handle!==this.collider.handle;
  /** 横向探墙：三档高度各打一条射线，返回最近的墙面距离（地面不参与，射线水平） */
  wallAhead(p:THREE.Vector3,dir:THREE.Vector3,max=3.2){
   let best=max;
@@ -2413,26 +2613,32 @@ class Game {
   * 半血后取消凝滞、蓄力缩到 0.55 s；四分之一血以后跳不动了，只能原地砸地。
   */
  /**
-  * 飞天恶龙：不贴地，靠高度差压迫玩家。
-  * hover 盘旋 2 s（悬在 14 m 高、绕玩家转）→ dive 俯冲 0.9 s（路过玩家 3 m 内 55 伤害，
+  * 飞天恶龙：在自己的巡逻区盘旋，不随玩家位移平移。
+  * hover 盘旋 2 s（悬在 8 m 左右、以固定速度绕出生区转）→ dive 俯冲 0.9 s（路过玩家 3 m 内造成伤害，
   * → sweep 尾扫（落地 1.2 s，8 m 内 30 伤害）→ 回到 hover。
   * 血量低于 25 % 时盘旋高度掉到 6 m、俯冲间隔减半——翅膀受伤，飞不稳了。
   */
  updateFlyingBoss(d:Drone,dt:number,phase:number,flat:THREE.Vector3,ai:{mode:'idle'|'telegraph'|'leap'|'stagger'|'slam';t:number;from:THREE.Vector3;to:THREE.Vector3;phase:number}){
   ai.t-=dt;
   const p=this.player.translation();
-  const hoverY=phase===3?6.5:14;
+   const hoverY=phase===3?5.2:8.2;
+  if(this.dragonFlight){
+   const {mixer,fly,dive}=this.dragonFlight;
+   const blend=THREE.MathUtils.damp(dive.getEffectiveWeight(),ai.mode==='leap'||ai.mode==='telegraph'?1:0,9,dt);
+   fly.setEffectiveWeight(1-blend);dive.setEffectiveWeight(blend);mixer.update(dt);
+  }
   const wingBeat=Math.sin(this.simTime*8)*(phase===3?.56:.42);
   const leftWing=d.mesh.getObjectByName('dragon-wing-left');if(leftWing)leftWing.rotation.z=wingBeat;
   const rightWing=d.mesh.getObjectByName('dragon-wing-right');if(rightWing)rightWing.rotation.z=-wingBeat;
   d.hit=Math.max(0,d.hit-dt);
   switch(ai.mode){
-   case 'idle':{
-    // 盘旋：绕着玩家画圈，同时慢慢抬高
-    const a=this.simTime*.9;
-    const target=new THREE.Vector3(flat.x+Math.cos(a)*13,hoverY,flat.z+Math.sin(a)*13);
-    d.mesh.position.lerp(target,Math.min(1,dt*1.6));
-    d.speed=3;d.mesh.lookAt(flat.x,hoverY,flat.z);
+    case 'idle':{
+     // 绕初始巡逻区自行盘旋；玩家移动不会拖着它一起平移。
+     const a=this.simTime*.34+d.phase,radius=phase===3?6.5:9;
+     const target=new THREE.Vector3(d.home.x+Math.cos(a)*radius,hoverY+Math.sin(this.simTime*1.2+d.phase)*.55,d.home.z+Math.sin(a)*radius);
+     const delta=target.sub(d.mesh.position),distance=delta.length(),step=Math.min(distance,4.2*dt);
+     if(distance>.001)d.mesh.position.addScaledVector(delta,step/distance);
+     d.speed=4.2;d.mesh.lookAt(d.home.x,hoverY,d.home.z);
     if(ai.t<=0){ai.from.copy(d.mesh.position);ai.to.copy(flat);ai.mode='telegraph';ai.t=phase===3?.35:.5;this.sound.tone(120,.4,.25,70,'sawtooth');}
     break;
    }
@@ -2475,15 +2681,15 @@ class Game {
     break;
    }
   }
-  animateActor(d.rig,dt,{speed:d.speed,aim:false,crouch:false,firing:0,hit:d.hit,dead:0,t:this.simTime*.5,obstruction:0});
  }
  animateTiger(state:string,dt:number,speed=1){
   const tiger=this.tigerParts;if(!tiger)return;
   if(tiger.state!==state){
    const clip=tiger.clips.find(c=>c.name===state||c.name.endsWith('_'+state)||c.name.includes(state));
-   if(clip){const next=tiger.mixer.clipAction(clip);next.reset();next.setLoop(state==='death'?THREE.LoopOnce:THREE.LoopRepeat,state==='death'?1:Infinity);next.clampWhenFinished=true;next.play();tiger.action?.fadeOut(.15);next.fadeIn(.15);tiger.action=next;tiger.state=state;}
+   if(clip){const next=tiger.mixer.clipAction(clip);next.reset();const loop=state==='walk'||state==='idle';next.setLoop(loop?THREE.LoopRepeat:THREE.LoopOnce,loop?Infinity:1);next.clampWhenFinished=true;next.play();tiger.action?.fadeOut(.15);next.fadeIn(.15);tiger.action=next;tiger.state=state;}
   }
-  tiger.action?.setEffectiveTimeScale(speed);tiger.mixer.update(dt);
+  const span=state==='leap'?1.1:state==='stagger'?2.5:state==='slam'?.7:state==='telegraph'?(this.bossAI?.phase===2?.55:.8):0;
+  tiger.action?.setEffectiveTimeScale(span?tiger.action.getClip().duration/span:speed);tiger.mixer.update(dt);
  }
  updateBossAI(d:Drone,dt:number){
   if(!this.bossFlying)this.animateTiger(this.bossAI?.mode==='idle'?(d.speed>.3?'walk':'idle'):this.bossAI!.mode,dt);
@@ -2527,7 +2733,7 @@ class Game {
     d.speed=THREE.MathUtils.damp(d.speed,0,8,dt);
     // 蓄力时整体抖一下，给玩家一个"它要跳了"的读秒
     const shake=Math.sin(this.simTime*34)*.05;
-    d.mesh.position.y=ai.from.y+Math.abs(shake);
+    d.mesh.position.y=ai.from.y+Math.abs(shake)*.25;
     if(ai.t<=0){ai.mode='leap';ai.t=1.1;this.sound.noise(.3,.4,320,'lowpass');}
     break;
    }
@@ -2575,7 +2781,7 @@ class Game {
     break;
    }
   }
-  animateActor(d.rig,dt,{speed:d.speed,aim:false,crouch:false,firing:0,hit:d.hit,dead:0,t:this.simTime*.4,obstruction:0});
+   if(d.mesh.userData.bossType==='humanoid')animateActor(d.rig,dt,{speed:d.speed,aim:false,crouch:false,firing:0,hit:d.hit,dead:0,t:this.simTime*.4,obstruction:0});
  }
  private integratedGraphics=false;
  private queryEnd=new THREE.Vector3();
@@ -2600,8 +2806,8 @@ class Game {
   for(const d of live){d.hit=Math.max(0,d.hit-dt);d.cooldown-=dt;
    if(this.bossAI&&this.bossState&&d===this.drones[this.bossState.index]){if(d.distant)d.distant.visible=false;d.rig.root.visible=!['tiger','dragon'].includes(String(d.mesh.userData.bossType));this.updateBossAI(d,dt);continue;}const origin=d.mesh.position.clone().add(new THREE.Vector3(0,1.4,0));let target:Drone|undefined;let targetPosition=this.camera.position;let distance=d.ally?Infinity:origin.distanceTo(targetPosition);
    for(const other of live){if(other.ally===d.ally)continue;const dist=d.mesh.position.distanceTo(other.mesh.position);if(dist<distance){distance=dist;target=other;targetPosition=other.mesh.position.clone().add(new THREE.Vector3(0,1.3,0));}}
-   const reach=Game.engagement(d.kind);let sees=false;if(distance<reach.max+8){this.ray.set(origin,targetPosition.clone().sub(origin).normalize());this.ray.far=distance;sees=this.ray.intersectObjects(this.campus.solidIndex.query(origin,this.ray.ray.at(distance,this.queryEnd),.01),false).length===0;}
-   let destination:THREE.Vector3;if(sees)destination=targetPosition.clone();else if(d.ally)destination=new THREE.Vector3(this.camera.position.x+(d.phase%4-2)*2,0,this.camera.position.z-7);else destination=d.home.clone().add(new THREE.Vector3(Math.sin(this.simTime*.35+d.phase)*5,0,Math.cos(this.simTime*.3+d.phase)*3));
+   const reach=Game.engagement(d.kind);let sees=false;const alert=!d.ally&&(this.c4Remaining>0||this.campaign.stepDef.kind==='defend'||this.campaign.stepDef.id==='board');if(distance<(alert?140:reach.max+8)){this.ray.set(origin,targetPosition.clone().sub(origin).normalize());this.ray.far=distance;sees=this.ray.intersectObjects(this.campus.solidIndex.query(origin,this.ray.ray.at(distance,this.queryEnd),.01),false).length===0;}
+   let destination:THREE.Vector3;if(sees)destination=targetPosition.clone();else if(alert&&distance<140)destination=targetPosition.clone();else if(d.ally)destination=new THREE.Vector3(this.camera.position.x+(d.phase%4-2)*2,0,this.camera.position.z-7);else destination=d.home.clone().add(new THREE.Vector3(Math.sin(this.simTime*.35+d.phase)*5,0,Math.cos(this.simTime*.3+d.phase)*3));
    // 近战兵：不问视线，直接贴着玩家走
    if(d.melee&&!d.ally)destination=new THREE.Vector3(this.camera.position.x,0,this.camera.position.z);
     // 侦察无人机：不管看不看得见，都一路低空朝楼顶的玩家靠过来，
@@ -2663,8 +2869,9 @@ class Game {
       const muzzle=d.rig.muzzle.getWorldPosition(new THREE.Vector3());
       const aimDir=targetPosition.clone().sub(muzzle);const aimSpan=Math.max(.01,aimDir.length());
       this.ray.set(muzzle,aimDir.normalize());this.ray.far=aimSpan;
-      const blocked=this.ray.intersectObjects(this.campus.solids,true)[0];
-      if(blocked)this.impact(blocked.point);
+       const blockers=[...this.campus.solidIndex.query(muzzle,this.ray.ray.at(aimSpan,this.queryEnd),.08),...(this.vehicle.visible?[this.vehicle]:[])];
+       const blocked=this.ray.intersectObjects(blockers,true)[0];
+       if(blocked){this.impact(blocked.point);if(blocked.object.userData.vehicle)this.damageVehicle(d.ally?9:6);}
       this.tracer(muzzle,blocked?blocked.point:targetPosition.clone(),'#e4b37a',.09);
       if(!blocked&&target){target.health-=d.ally?9:6;if(target.health<=0){target.health=0;target.dead=.001;for(let j=0;j<3;j++)this.debris(target.mesh.position.clone().add(new THREE.Vector3(0,1.2,0)));}}else if(!blocked&&!d.ally&&Math.random()>.3)this.damage(6,true,{x:d.mesh.position.x,z:d.mesh.position.z});if(distance<25)this.sound.tone(110,.045,.025,55);
     // 敌人的枪声按距离传过来，同时在小地图上留一圈声纹
@@ -2695,8 +2902,9 @@ class Game {
   this.sound.tone(70,.9,.22,40);
   this.closeQte(false);this.fireDone=undefined;this.campaign.cancelQte();this.firing=false;
   if(this.driving)this.releasePassengers();
-  this.driving=false;this.vehicleSpeed=0;this.vehicleHood.visible=false;this.minigunMounted=false;this.shopWaiting=false;
-  this.gunWaveTimer=0;this.waveIndex=40;this.defendPhase=-1;
+  this.driving=false;this.vehicleSpeed=0;this.vehicleHood.visible=false;this.minigunMounted=false;document.body.classList.remove('minigun-mounted');this.shopWaiting=false;
+  this.vehicleHealth=1000;this.vehicleDestroyed=false;this.vehicleSmoke.visible=false;this.setVehicleWreckAppearance(false);
+  this.defenseWaves=0;
   this.minigunBelt=200;this.minigunHeat=0;this.minigunOverheat=0;this.minigunReloadTime=0;this.minigunFireCd=0;
   this.stamina=this.maxStamina;this.sprintLocked=false;this.aim=false;
   $('shop').classList.add('hidden');
@@ -2721,6 +2929,7 @@ class Game {
   const target=throttle>0?17:throttle<0?-7:0;
   this.vehicleSpeed=THREE.MathUtils.damp(this.vehicleSpeed,brake?0:target,brake?7:1.7,dt);
   if(Math.abs(this.vehicleSpeed)>.4)this.vehicleYaw-=steer*dt*1.45*THREE.MathUtils.clamp(Math.abs(this.vehicleSpeed)/5,.18,1)*Math.sign(this.vehicleSpeed);
+  this.vehicleBody.setRotation({x:0,y:Math.sin(this.vehicleYaw/2),z:0,w:Math.cos(this.vehicleYaw/2)},true);
   const fx=-Math.sin(this.vehicleYaw),fz=-Math.cos(this.vehicleYaw);
   const delta={x:fx*this.vehicleSpeed*dt,y:0,z:fz*this.vehicleSpeed*dt};
   this.controller.computeColliderMovement(this.vehicleCollider,delta,undefined,undefined,c=>c.handle!==this.collider.handle);
@@ -2729,6 +2938,7 @@ class Game {
   if(blocked)this.vehicleSpeed*=.45;
   const vp=this.vehicleBody.translation();
   const next={x:vp.x+move.x,y:1,z:vp.z+move.z};
+  this.ramEnemies(this.vehicle.position,new THREE.Vector3(next.x,0,next.z));
   this.vehicleBody.setNextKinematicTranslation(next);
   this.vehicle.position.set(next.x,0,next.z);this.vehicle.rotation.y=this.vehicleYaw;
   this.player.setNextKinematicTranslation({x:next.x,y:next.y,z:next.z});
@@ -2747,8 +2957,8 @@ class Game {
   this.toast('已上滑板 · W 加速 / S 刹车 / A D 横向调整 / 空格跳跃 / F 下板');
  }
  resetSkatePosition(){
-  const checkpoint=this.skate?.progress.index??0;
-  const p={...SKATE_START,x:checkpoint?[-99,-93,-89,-85][checkpoint]:SKATE_START.x};
+  this.skate?.progress.reset();
+  const p=SKATE_START;
   this.player.setTranslation(p,true);this.player.setNextKinematicTranslation(p);this.previousPosition.set(p.x,p.y,p.z);this.speed.set(0,0,0);this.vy=0;this.yaw=-Math.PI/2;this.pitch=-.2;
   if(this.skate){this.skate.speed=0;this.skate.progress.crossed=false;}
  }
@@ -2764,6 +2974,7 @@ class Game {
   this.vy=Math.max(-20,this.vy-20*dt);const p=this.player.translation();
   const side=Number(this.keys.has('KeyD'))-Number(this.keys.has('KeyA'));
   this.controller.computeColliderMovement(this.collider,{x:skate.speed*dt,y:this.vy*dt,z:side*2*dt});
+  if(skate.hitObstacle(this.controller)){this.resetSkatePosition();this.toast('碰到障碍 · 从起点重来');return;}
   const delta=this.controller.computedMovement();this.grounded=this.controller.computedGrounded();
   const next={x:p.x+delta.x,y:p.y+delta.y,z:p.z+delta.z};
   this.previousPosition.set(p.x,p.y,p.z);this.player.setNextKinematicTranslation(next);this.physics.step();this.campus.update();this.speed.set(skate.speed,0,side*2);
@@ -2771,10 +2982,91 @@ class Game {
   if(this.grounded)this.vy=-1;
   skate.updateBoard(next,this.vy,dt);
   if(skate.progress.index!==before)this.toast(`越障 ${skate.progress.index} / 3`);
-  if(next.y<SKATE_FLOOR||Math.abs(next.z+140)>2.35||(skate.speed>1&&delta.x<skate.speed*dt*.15)){this.resetSkatePosition();this.toast('碰到障碍或越界 · 回到检查点，提前起跳');return;}
+  if(next.y<SKATE_FLOOR||Math.abs(next.z+140)>2.35||(skate.speed>1&&delta.x<skate.speed*dt*.15)){this.resetSkatePosition();this.toast('碰到障碍或越界 · 回到起点，提前起跳');return;}
   if(next.x>-83.5){if(skate.progress.index===3)this.stopSkate(true);else{this.resetSkatePosition();this.toast('需要依次起跳越过三个障碍。');}}
  }
+ private bladeCharge?:number;
+ private dashRemaining=0;
+ private dashHeading=new THREE.Vector3();
+ private dashWithBlade(){
+  if(this.driving||this.dashRemaining>0||this.shotCooldown>0)return;
+  this.dashHeading.set(-Math.sin(this.yaw),0,-Math.cos(this.yaw));
+  this.dashRemaining=50;this.shotCooldown=.85;this.sound.noise(.2,.22,1600,'highpass');
+ }
+ private releaseBladeWave(){
+  if(this.shotCooldown>0)return;
+  this.shotCooldown=.72;this.equipment.fire();this.sound.noise(.36,.35,900,'highpass');
+  const origin=this.firstPersonEye.clone();const forward=this.camera.getWorldDirection(new THREE.Vector3());
+  const right=new THREE.Vector3(Math.cos(this.yaw),0,-Math.sin(this.yaw));
+  const up=right.clone().cross(forward).normalize();
+  const strips=16,vertices=new Float32Array((strips+1)*6),indices:number[]=[],limits:number[]=[];
+  for(let i=0;i<=strips;i++){
+   const start=origin.clone().addScaledVector(right,(i/strips-.5)*8);
+   limits.push(this.sceneClearance(start,forward,42,0));
+   if(i<strips){const n=i*2;indices.push(n,n+1,n+2,n+1,n+3,n+2);}
+  }
+  const geometry=new THREE.BufferGeometry();
+  geometry.setAttribute('position',new THREE.BufferAttribute(vertices,3));geometry.setIndex(indices);
+  const mesh=new THREE.Mesh(geometry,new THREE.MeshBasicMaterial({color:0x9eefff,side:THREE.DoubleSide,transparent:true,opacity:.88,depthWrite:false}));
+  mesh.frustumCulled=false;mesh.position.copy(origin);this.scene.add(mesh);
+  this.bladeWaves.push({mesh,origin,forward,right,up,limits,depth:0,hit:new Set()});
+ }
+ private bladeWaves:{mesh:THREE.Mesh<THREE.BufferGeometry,THREE.MeshBasicMaterial>;origin:THREE.Vector3;forward:THREE.Vector3;right:THREE.Vector3;up:THREE.Vector3;limits:number[];depth:number;hit:Set<Drone>}[]=[];
+ private clearBladeWaves(){
+  for(const {mesh} of this.bladeWaves){mesh.removeFromParent();mesh.geometry.dispose();mesh.material.dispose();}
+  this.bladeWaves=[];this.bladeCharge=undefined;this.dashRemaining=0;
+ }
+ private updateBladeWaves(dt:number){
+  for(let k=this.bladeWaves.length-1;k>=0;k--){
+   const wave=this.bladeWaves[k],previous=wave.depth;
+   wave.depth+=dt*66;
+   const position=wave.mesh.geometry.getAttribute('position');
+   for(let i=0;i<wave.limits.length;i++){
+    const fraction=i/(wave.limits.length-1)*2-1;
+    const front=Math.max(0,wave.depth-1.4*fraction*fraction);
+    const tip=wave.right.clone().multiplyScalar(fraction*4).addScaledVector(wave.up,-.23+.16*fraction*fraction);
+    const lead=tip.clone().addScaledVector(wave.forward,Math.min(front,wave.limits[i]));
+    const tail=tip.addScaledVector(wave.forward,Math.min(Math.max(0,front-.65*(1-fraction*fraction)),wave.limits[i]));
+    if(front<wave.limits[i])tail.addScaledVector(wave.up,.13*(1-fraction*fraction));
+    position.setXYZ(i*2,lead.x,lead.y,lead.z);position.setXYZ(i*2+1,tail.x,tail.y,tail.z);
+   }
+   position.needsUpdate=true;
+   for(const d of this.drones){
+    if(d.ally||!d.mesh.visible||d.health<=0||wave.hit.has(d))continue;
+    const offset=d.mesh.position.clone().add(new THREE.Vector3(0,1,0)).sub(wave.origin);
+    const side=offset.dot(wave.right),depth=offset.dot(wave.forward);
+    if(depth<0||Math.abs(side)>4||Math.abs(offset.dot(wave.up))>2)continue;
+    const arrival=depth+1.4*(side/4)**2;
+    if(arrival<previous-.7||arrival>wave.depth+.3)continue;
+    const start=wave.origin.clone().addScaledVector(wave.right,side);
+    if(this.sceneClearance(start,wave.forward,depth,0)<depth-.05)continue;
+    wave.hit.add(d);d.health=Math.max(0,d.health-480);d.hit=.25;this.hitTime=.15;
+    if(!d.health){d.dead=.001;this.kills++;this.coins+=35;setCoins(this.coins);}
+   }
+   if(wave.depth>44){wave.mesh.removeFromParent();wave.mesh.geometry.dispose();wave.mesh.material.dispose();this.bladeWaves.splice(k,1);}
+  }
+ }
  movement(dt:number){
+  if(this.dashRemaining>0){
+   if(this.weapon!=='katana'||this.tugMatch||this.driving||this.skate?.active||this.minigunMounted)this.dashRemaining=0;
+   else{
+    const stride=Math.min(this.dashRemaining,85*dt),p=this.player.translation();
+    this.controller.computeColliderMovement(this.collider,{x:this.dashHeading.x*stride,y:-.03,z:this.dashHeading.z*stride},undefined,undefined,c=>c.handle!==this.collider.handle);
+    const delta=this.controller.computedMovement();
+    this.dashRemaining=delta.x*this.dashHeading.x+delta.z*this.dashHeading.z<stride-.03?0:this.dashRemaining-stride;
+    this.previousPosition.copy(p);this.player.setNextKinematicTranslation({x:p.x+delta.x,y:p.y+delta.y,z:p.z+delta.z});
+    this.physics.step();this.campus.update();return;
+   }
+  }
+  if(this.tugMatch){
+   this.player.setNextKinematicTranslation(this.tugMatch.station);this.previousPosition.copy(this.tugMatch.station);
+   this.physics.step();this.campus.update();this.advanceTug(dt);return;
+  }
+  if(this.minigunMounted){
+   const p=this.player.translation();
+   this.player.setNextKinematicTranslation({x:Game.MINIGUN.x,y:p.y,z:Game.MINIGUN.z});
+   this.previousPosition.copy(p);this.physics.step();this.campus.update();return;
+  }
   if(this.skate?.active){if(this.skateToken!==this.campaign.stepToken)this.stopSkate(false);else{this.skateMovement(dt);return;}}
   if(this.driving){this.drive(dt);this.syncPassengers();return;}
   const forward=Number(this.keys.has('KeyW'))-Number(this.keys.has('KeyS'));const strafe=Number(this.keys.has('KeyD'))-Number(this.keys.has('KeyA'));const moving=forward!==0||strafe!==0;const crouch=this.crouch&&!this.prone;
@@ -2790,10 +3082,14 @@ class Game {
   this.footTime-=dt;if(this.speed.length()> .3&&this.controller.computedGrounded()&&this.footTime<=0){this.footTime=this.motion.stepInterval;if(!boarding){this.surface=this.groundSurface();this.sound.foot(this.surface,this.motion.stepWeight);}}
  }
  groundSurface():SurfaceKind {if(this.weather==='snow')return 'snow';const p=this.player.translation();this.feedbackRay.set(new THREE.Vector3(p.x,p.y+.3,p.z),new THREE.Vector3(0,-1,0));this.feedbackRay.far=2;const hit=this.feedbackRay.intersectObjects(this.campus.groundSurfaces,false)[0];return hit?surfaceOf(hit.object,hit.face?.materialIndex):'grass';}
- update(dt:number){this.simTime+=dt;this.accumulator+=dt;while(this.accumulator>=1/60){this.movement(1/60);this.accumulator-=1/60;}
+ update(dt:number){this.simTime+=dt;this.accumulator+=dt;while(this.accumulator>=1/60){this.movement(1/60);this.accumulator-=1/60;}this.updateVehicleVisuals();
   this.settlePickups();
   const position=this.player.translation();this.camera.position.copy(this.previousPosition).lerp(new THREE.Vector3(position.x,position.y,position.z),this.accumulator*60);this.eyeHeight=THREE.MathUtils.damp(this.eyeHeight,this.prone?-.18:this.crouch?.14:.72,16,dt);this.camera.position.y+=this.eyeHeight+this.landing.update(dt);this.equipment.landing=this.landing.offset;this.feedback.update(dt);const frontView=this.frontView&&!this.thirdPerson&&!this.driving;this.camera.rotation.set(frontView?-.12-this.pitch*.4:this.pitch,frontView?this.yaw+Math.PI:this.yaw,0);
-  const intent=this.driving?0:leanIntent(this.keys.has('KeyQ'),this.keys.has('KeyE'),this.grounded,this.motion.sprint);
+  if(this.minigunMounted){
+   this.camera.position.set(Game.MINIGUN.x+Math.sin(this.yaw)*.92,1.83,Game.MINIGUN.z+Math.cos(this.yaw)*.92);
+   this.lean=0;
+  }
+  const intent=this.driving||this.minigunMounted?0:leanIntent(this.keys.has('KeyQ'),this.keys.has('KeyE'),this.grounded,this.motion.sprint);
   this.lean=THREE.MathUtils.damp(this.lean,intent,12,dt);
   if(Math.abs(this.lean)>.001){const side=new THREE.Vector3(Math.sign(this.lean),0,0).applyAxisAngle(new THREE.Vector3(0,1,0),this.yaw);const room=this.sceneClearance(this.camera.position,side,Math.abs(this.lean)*.34,.12);this.lean=Math.sign(this.lean)*Math.min(Math.abs(this.lean),room/.34);this.camera.position.addScaledVector(side,Math.abs(this.lean)*.34);this.camera.position.y-=Math.abs(this.lean)*.045;this.camera.rotation.z=-this.lean*.14;}
   if(this.driving){
@@ -2824,12 +3120,12 @@ class Game {
   }
   if(this.mode==='campaign')this.updateCampaign(dt);
   this.updateFire(dt);
-  this.pulseAed();setTugVisible(this.mode==='campaign'&&this.campaign.active&&(this.campaign.stepDef?.id==='lighter'||this.campaign.stepDef?.id==='tug'||this.campaign.stepDef?.id==='list'));if(this.activeQte){const q=this.activeQte;q.update(dt);if(q.id==='fire')q.onKey('KeyF',this.keys.has('KeyF'));}
+  this.pulseAed();setTugVisible(this.mode==='campaign'&&this.campaign.active&&(this.campaign.stepDef?.id==='lighter-prize'||this.campaign.stepDef?.id==='tug'||this.campaign.stepDef?.id==='list'));if(this.activeQte){const q=this.activeQte;q.update(dt);if(q.id==='fire')q.onKey('KeyF',this.keys.has('KeyF'));}
   this.shotCooldown=Math.max(0,this.shotCooldown-dt);if(this.reloadTime>0){this.reloadTime-=dt;if(this.reloadTime<=0){const need=WEAPONS[this.weapon].capacity-this.ammo[this.weapon],amount=Math.min(need,this.reserve[this.weapon]);this.ammo[this.weapon]+=amount;this.reserve[this.weapon]-=amount;this.sound.reload(this.weapon==='ak'||this.weapon==='thompson'?'rifle':this.weapon==='awp'?'rifle':this.weapon==='m72'?'shotgun':'pistol');}}
   if(this.firing&&(this.weapon==='ak'||this.weapon==='thompson'))this.shoot();
-  this.rockets.update(dt,[...this.campus.solids,...this.campus.groundSurfaces,...this.drones.filter(d=>d.health>0&&d.mesh.visible).map(d=>d.mesh)]);
-  for(let i=this.arrows.length-1;i>=0;i--){const a=this.arrows[i],old=a.mesh.position.clone();a.velocity.y-=9.81*dt;const step=a.velocity.clone().multiplyScalar(dt);this.ray.set(old,step.clone().normalize());this.ray.far=step.length();const hit=this.ray.intersectObjects([...this.campus.solids,...this.drones.filter(d=>d.health>0&&d.mesh.visible).map(d=>d.mesh)],true)[0];if(hit){this.castShot(old,step.clone().normalize(),step.length()+.02,WEAPONS.bow.damage);a.life=0;}a.mesh.position.add(step);a.mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),a.velocity.clone().normalize());a.life-=dt;if(a.life<=0||a.mesh.position.y<0){this.scene.remove(a.mesh);a.mesh.geometry.dispose();(a.mesh.material as THREE.Material).dispose();this.arrows.splice(i,1);}}
-  for(let i=this.effects.length-1;i>=0;i--){const e=this.effects[i];e.life-=dt;if(e.velocity){e.velocity.y-=20*dt;e.mesh.position.addScaledVector(e.velocity,dt);e.mesh.rotation.x+=dt*5;}if(e.life<=0){this.scene.remove(e.mesh);const m=e.mesh as THREE.Mesh;m.geometry.dispose();(m.material as THREE.Material).dispose();this.effects.splice(i,1);}}
+   this.updateBladeWaves(dt);this.rockets.update(dt,[...this.campus.solids,...this.campus.groundSurfaces,...(this.vehicle.visible?[this.vehicle]:[]),...this.drones.filter(d=>d.health>0&&d.mesh.visible).map(d=>d.hitProxy??d.mesh)]);
+   for(let i=this.arrows.length-1;i>=0;i--){const a=this.arrows[i],old=a.mesh.position.clone();a.velocity.y-=9.81*dt;const step=a.velocity.clone().multiplyScalar(dt),stepLength=step.length(),stepDirection=step.clone().normalize(),hit=this.shotAimHit(old,stepDirection,stepLength);if(hit){this.castShot(old,stepDirection,stepLength+.02,WEAPONS.bow.damage);a.life=0;}a.mesh.position.add(step);a.mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),a.velocity.clone().normalize());a.life-=dt;if(a.life<=0||a.mesh.position.y<0){this.scene.remove(a.mesh);a.mesh.geometry.dispose();(a.mesh.material as THREE.Material).dispose();this.arrows.splice(i,1);}}
+   for(let i=this.effects.length-1;i>=0;i--){const e=this.effects[i];e.life-=dt;if(e.velocity){e.velocity.y-=20*dt;e.mesh.position.addScaledVector(e.velocity,dt);e.mesh.rotation.x+=dt*5;}if(e.grow&&e.duration){e.age=(e.age??0)+dt;const t=THREE.MathUtils.clamp(e.age/e.duration,0,1);e.mesh.scale.setScalar(.35+e.grow*t);const material=(e.mesh as THREE.Mesh).material;if(material instanceof THREE.MeshBasicMaterial)material.opacity=.88*(1-t);}if(e.life<=0){this.scene.remove(e.mesh);const m=e.mesh as THREE.Mesh;m.geometry.dispose();(m.material as THREE.Material).dispose();this.effects.splice(i,1);}}
   if(this.mode==='campaign' || this.weapon==='letter') {
    const forward=this.camera.getWorldDirection(new THREE.Vector3()),nearest=this.sceneClearance(this.camera.position.clone().add(new THREE.Vector3(0,-.08,0).applyQuaternion(this.camera.quaternion)),forward,1.5,.10);
    const right=new THREE.Vector3(1,0,0).applyQuaternion(this.camera.quaternion),rightRoom=this.sceneClearance(this.camera.position,right,.38,.10),leftRoom=this.sceneClearance(this.camera.position,right.clone().negate(),.25,.10);
@@ -2937,9 +3233,10 @@ class Game {
    const talkReady=!!step.npc&&this.npcInteractable(step);
    const statueReady=step.id==='statue'&&this.npcInteractable(step);
    const pick=this.closestPickup();
-   if(this.driving)prompt=this.hasCarKey()?'<span class="key">W/S</span> 油门 <span class="key">A/D</span> 转向 <span class="key">空格</span> 刹车 <span class="key">F</span> 下车':'<span class="key">F</span> 下车 · 没有皮卡钥匙，这车打不着火';
-   else if(this.vehicle.visible&&Math.hypot(this.vehicle.position.x-p.x,this.vehicle.position.z-p.z)<6.2)prompt=this.hasCarKey()?'<span class="key">F</span> 上车（皮卡 · 可载 6 人）':'<span class="key">F</span> 上车（没有钥匙，只能坐坐）';
-   else if(Math.hypot(p.x-Game.RELIC_SPOT.x,p.z-Game.RELIC_SPOT.z)<3.6)prompt=this.relicTaken?'校徽后面空了':'<span class="key">F</span> 摸一摸校徽背面';
+   if(this.tugMatch)prompt=`对面 ${this.tugCrewAlive()} 人 · 连点空格拉绳`;
+   else if(this.driving)prompt=this.hasCarKey()?'<span class="key">W/S</span> 油门 <span class="key">A/D</span> 转向 <span class="key">空格</span> 刹车 <span class="key">F</span> 下车':'<span class="key">F</span> 下车 · 没有皮卡钥匙，这车打不着火';
+   else if(this.vehicle.visible&&Math.hypot(this.vehicle.position.x-p.x,this.vehicle.position.z-p.z)<6.2)prompt=this.vehicleDestroyed?'皮卡已报废':this.hasCarKey()?'<span class="key">F</span> 上车（皮卡 · 可载 6 人）':'<span class="key">F</span> 上车（没有钥匙，只能坐坐）';
+   else if(this.campus.nearMottoEmblem(p))prompt=this.relicTaken?'校徽后面空了':'<span class="key">F</span> 摸一摸校徽背面';
    else if(step.kind==='aed'&&this.aedGroup){
     const aim=this.aedAim();
     prompt=aim>=0?`<span class="key">F</span> ${this.aedTargets[aim].label}`:`准星对准「${this.aedTargets[this.aedStage]?.label??'目标'}」再按 F`;
@@ -2947,6 +3244,7 @@ class Game {
    else if(pick)prompt=`<span class="key">C</span> 拾取 ${ITEMS[pick.item].name}`;
    else if(step.qte==='fire'&&this.fire?.active)prompt=this.heldItem==='extinguisher'?'对准标记火根 · 26 米内按住左键喷射':'拾取灭火器，用数字键装备';
    else if(reach&&step.kind==='install')prompt=step.id==='plant'&&!this.bag.has('c4')?'需要先取得 C4':`按住 <span class="key">F</span> ${step.id==='plant'?'安装 C4':'操作'}`;
+   else if(this.minigunMounted)prompt='<span class="key">F</span> 下炮';
    else if(step.kind==='defend'&&Math.hypot(Game.MINIGUN.x-p.x,Game.MINIGUN.z-p.z)<3.6)prompt=this.minigunMounted?'<span class="key">F</span> 下炮':'<span class="key">F</span> 上加特林';
    else if(reach&&step.id==='signal')prompt=this.flarePlaced?'<span class="key">F</span> 使用打火机点燃':'<span class="key">F</span> 放置信号棒';
    else if(reach&&step.id==='statue')prompt=statueReady?'<span class="key">F</span> 检查石虎雕像':'走到石虎前并面向它';
@@ -2954,8 +3252,10 @@ class Game {
    else if(reach&&step.kind==='talk'&&step.npc&&!talkReady)prompt='走到人物面前并面向目标';
    else if(reach&&step.kind==='qte'&&step.npc&&!talkReady)prompt='走到人物面前并面向目标';
    else if(talkReady)prompt=step.kind==='qte'?'<span class="key">F</span> 开始':'<span class="key">F</span> 交谈';
-   else if(reach&&(step.kind==='qte'||step.kind==='extract'||step.kind==='clear'))prompt=`<span class="key">F</span> ${step.kind==='clear'?`确认（剩余 ${this.campaignRemaining()}）`:step.kind==='qte'?'开始':step.kind==='extract'?(step.id==='board'&&!this.c4Exploded?'等待 C4 起爆':'登机撤离'):step.title}`;
+   else if(reach&&(step.kind==='qte'||step.kind==='extract'||step.kind==='clear'))prompt=`<span class="key">F</span> ${step.kind==='clear'?`确认（剩余 ${this.campaignRemaining()}）`:step.kind==='qte'?'开始':step.kind==='extract'?(step.id==='board'&&!this.c4Exploded?'等待 C4 起爆':this.heliStage!==1?'等待直升机落地':'登机撤离'):step.title}`;
   }
+  if(this.bladeCharge!==undefined)prompt=this.simTime-this.bladeCharge>=.65?'剑气已蓄满 · 松开左键释放':'剑气蓄力中';
+  if(this.mode==='explore'&&this.campus.nearMottoEmblem(p))prompt='<span class="key">F</span> 查看校徽背面的刻字';
   $('interaction').innerHTML=prompt;$('interaction').classList.toggle('hidden',!prompt);this.drawMap($<HTMLCanvasElement>('minimap'),false);
  }
  drawMap(canvas:HTMLCanvasElement,full:boolean){const ctx=canvas.getContext('2d')!,w=canvas.width,h=canvas.height;ctx.clearRect(0,0,w,h);ctx.fillStyle='#1c302b';ctx.fillRect(0,0,w,h);const px=(x:number)=>(x+245)/490*w,pz=(z:number)=>(z+325)/605*h;

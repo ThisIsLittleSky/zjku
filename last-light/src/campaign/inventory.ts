@@ -24,7 +24,7 @@ export const ITEMS:Record<ItemId, ItemDef>={
  flare:{id:'flare',name:'信号棒',kind:'key',slot:true,droppable:false,note:'任务物品；在操场起降点使用'},
  lighter:{id:'lighter',name:'打火机',kind:'key',slot:true,droppable:false,note:'任务物品；用于点燃信号棒'},
  c4:{id:'c4',name:'C4 炸弹',kind:'key',slot:true,droppable:false,note:'任务物品；在明德楼 B 安装'},
- 'strength-pill':{id:'strength-pill',name:'大力丸',kind:'heal',slot:true,droppable:true,heal:0,note:'永久提高耐力上限；拔河发力更强'},
+ 'strength-pill':{id:'strength-pill',name:'大力丸',kind:'heal',slot:true,droppable:true,heal:0,note:'永久提高耐力上限；是否服用不影响拔河'},
  /** 校徽后的隐藏奖励：随时可按 F 取，取一次就够。 */
  relic:{id:'relic',name:'神器 · 明湖之眼',kind:'key',slot:true,droppable:true,note:'校徽后面刻着它：长夜里也不熄的东西'},
  'ammo-pistol':{id:'ammo-pistol',name:'手枪弹 50 发',kind:'ammo',slot:false,droppable:false,ammo:{id:'deagle',n:50}},
@@ -80,6 +80,12 @@ export class Inventory {
   const id=this.slots[index];
   if(!id)return null;
   if(!ITEMS[id].droppable)return null;
+  return this.takeAt(index);
+ }
+ /** 任务结算可以交出不可丢弃物品。手动丢弃仍通过 removeAt。 */
+ takeAt(index:number){
+  const id=this.at(index);
+  if(!id)return null;
   this.slots[index]=null;
   this.counts[index]=0;
   return id;

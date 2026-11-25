@@ -35,6 +35,9 @@ export function glass(c:Campus,color='#426273'){
 
 export function railing(s:LocalSite,x:number,z:number,width:number,y=1.1){
  const steel=s.c.mat('#798580',.35);
+ const mid=s.point(x,z);
+ // At balconies the rail is authored in building coordinates, with the deck just below its lower bar.
+ s.c.collider(mid.x,s.y0+y-.5,mid.z,width,1,.08,s.angle);
  s.batch(x,y,z,width,.045,.045,steel);s.batch(x,y-.55,z,width,.035,.035,steel);
  for(let u=-width/2;u<=width/2;u+=1.2)s.batch(x+u,y/2,z,.045,y,.045,steel);
 }
@@ -83,7 +86,7 @@ export function curtain(s:LocalSite,width:number,height:number,options:{fins?:bo
  const c=s.c,white=c.mat('#d6d9d2'),dark=c.mat('#344948',.42),frame=c.mat('#81918b',.3);
  const groundGlass=glass(c,'#3d5b68');
  const floorH=3.55,base=options.ground===false?0:3.8;
- s.box(0,height/2,-.24,width,height,.35,dark);
+ s.box(0,height/2,-.24,width,height,.35,dark,true);
  if(base){s.box(0,1.8,.02,width-1,3.5,.08,groundGlass);for(let x=-width/2+.7;x<width/2;x+=1.8){s.batch(x,1.8,.1,.065,3.6,.14,frame);}s.batch(0,3.75,.36,width,.45,.8,c.mat('#e1e2d9'));}
  const pitch=.95, positions:number[]=[], uv:number[]=[], indices:number[]=[];
  for(let floor=0,y=base+.22;y<height-1.2;y+=floorH,floor++){
@@ -113,7 +116,7 @@ export function curtain(s:LocalSite,width:number,height:number,options:{fins?:bo
 function endElevation(c:Campus,x:number,z:number,depth:number,height:number,angle:number){
  const s=new LocalSite(c,x,z,angle),white=c.mat('#d9dcd3'),grey=c.mat('#59666a'),blue=glass(c,'#517887');
  const inset=depth*.64;
- s.box(0,height/2,0,depth,height,.25,white);s.box(0,height/2-.5,.15,inset,height-4,.1,blue);
+ s.box(0,height/2,0,depth,height,.25,white,true);s.box(0,height/2-.5,.15,inset,height-4,.1,blue);
  for(let y=3.8;y<height-1;y+=3.55){
   s.batch(0,y,.75,inset+1,.85,1.4,grey);
   for(let x=-inset/2+.25;x<inset/2;x+=1.3)s.batch(x,y+1.8,.23,.07,2.6,.12,c.mat('#9baaa8'));
@@ -263,7 +266,10 @@ export function buildMottoWall(c:Campus){
  // plane's local +X runs south on screen, so the source reads left-to-right as
  // authored and needs no u mirroring—unlike the north-facing original build.
  original.repeat.set(540/1184,70/884);original.offset.set(560/1184,.1516);
- wall.texture(original,2.5,1.38,.411,22.1,2.15).name='motto-west-face';
+ const face=wall.texture(original,2.5,1.38,.411,22.1,2.15);
+ face.name='motto-west-face';
+ // The emblem is centered at source pixel 586 in the 560..1100 texture crop.
+ face.localToWorld(c.mottoEmblem.set(((586-560)/540-.5)*22.1,0,0));
 
  for(let x=-9.8;x<15;x+=1.2)wall.batch(x,1.3,.407,.014,2.1,.01,c.mat('#919e97'));
 }

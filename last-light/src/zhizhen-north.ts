@@ -53,6 +53,8 @@ export function buildZhizhenNorth(c:Campus,b:Landmark){
  const pane=glass(c,'#4a6a74'),palePane=glass(c,'#6c828a');
  const gold='#e8d29a';
 
+ const skin=site.point(0,wall);
+ c.collider(skin.x,b.h/2,skin.z,b.w,b.h,.3,site.angle);
  // Entrance portal: piers and lintel stand 0.9 m proud, so the doors read deep.
  const doorW=10.2,doorX=-9.4,pOut=.9;
  site.batch(doorX,2.6,wall+pOut/2,doorW+1.0,5.2,pOut,trimBrick);

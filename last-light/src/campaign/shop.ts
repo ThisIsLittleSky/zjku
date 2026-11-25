@@ -18,6 +18,7 @@ export const SHOP_ENTRIES: ShopEntry[] = [
  { id: 'medkit', name: '急救包', price: 60, kind: 'item', item: 'medkit', note: '一次回 50 点血，可堆叠' },
  { id: 'ammo-pistol', name: '手枪弹 ×50', price: 40, kind: 'ammo', weapon: 'deagle', n: 50 },
  { id: 'ammo-rifle', name: '步枪弹 ×60', price: 60, kind: 'ammo', weapon: 'ak', n: 60 },
+ { id: 'ammo-rocket', name: '火箭弹 ×1', price: 180, kind: 'ammo', weapon: 'm72', n: 1 },
  { id: 'food-burger', name: '汉堡', price: 25, kind: 'item', item: 'food-burger', note: '回 25 点血，占一格' },
  { id: 'thompson', name: '汤普森冲锋枪', price: 320, kind: 'weapon', weapon: 'thompson' },
  { id: 'ak', name: 'AK47', price: 460, kind: 'weapon', weapon: 'ak' },
@@ -30,31 +31,52 @@ export const SHOP_ENTRIES: ShopEntry[] = [
 export interface ShopHost {
  coins(): number;
  owned(id: string): boolean;
- buy(entry: ShopEntry): boolean;
+ checkout(items: {entry: ShopEntry; quantity: number}[]): boolean;
  toast(message: string): void;
 }
 
-/** 商店只做一件事：把 10 行货摆出来，点得动、买得起就买。 */
+/** 商店只收集采购清单；库存与金币都在明确结算时一次性提交。 */
 export function renderShop(el: HTMLElement, host: ShopHost) {
- const rows = SHOP_ENTRIES.map(entry => {
-  const owned = host.owned(entry.id);
-  const afford = host.coins() >= entry.price;
-  const state = owned ? '已持有' : afford ? '购买' : '金币不足';
-  return `<button class="shop-row${owned || !afford ? ' dim' : ''}" data-buy="${entry.id}">
-   <span class="shop-name">${entry.name}<em>${entry.note ?? ''}</em></span>
-   <span class="shop-price">${entry.price} 金</span>
-   <span class="shop-state">${state}</span>
-  </button>`;
- }).join('');
- el.innerHTML = `<div class="shop-wallet">金币 <b>${host.coins()}</b> · 击杀敌人和答对校园题都能赚</div>${rows}`;
- el.querySelectorAll<HTMLButtonElement>('[data-buy]').forEach(button => {
-  button.onclick = () => {
-   const entry = SHOP_ENTRIES.find(item => item.id === button.dataset.buy);
-   if (!entry) return;
-   if (host.owned(entry.id)) { host.toast('这个已经在你身上了。'); return; }
-   if (host.coins() < entry.price) { host.toast('金币不够。'); return; }
-   if (!host.buy(entry)) return;
-   renderShop(el, host);
+ const cart = new Map<string, number>();
+ const draw = () => {
+  const items = [...cart].map(([id, quantity]) => ({entry: SHOP_ENTRIES.find(entry => entry.id === id)!, quantity}));
+  const total = items.reduce((sum, item) => sum + item.entry.price * item.quantity, 0);
+  const rows = SHOP_ENTRIES.map(entry => {
+   const owned = host.owned(entry.id);
+   const quantity = cart.get(entry.id) ?? 0;
+   const unique = entry.kind === 'weapon';
+   const disabled = owned || (unique && quantity > 0) || total + entry.price > host.coins();
+   const state = owned ? '已持有' : unique && quantity > 0 ? '清单中' : total + entry.price > host.coins() ? '金币不足' : '加入清单';
+   return `<button class="shop-row${disabled ? ' dim' : ''}" data-add="${entry.id}"${disabled ? ' disabled' : ''}>
+    <span class="shop-name">${entry.name}<em>${entry.note ?? ''}</em></span>
+    <span class="shop-price">${entry.price} 金</span>
+    <span class="shop-state">${quantity ? `清单 ×${quantity}` : state}</span>
+   </button>`;
+  }).join('');
+  const cartRows = items.length ? items.map(({entry, quantity}) => `<div class="shop-cart-row"><span>${entry.name} × ${quantity}</span><button data-remove="${entry.id}" aria-label="从清单移除一件">−</button></div>`).join('') : '<p class="shop-cart-empty">还没有选购商品</p>';
+  el.innerHTML = `<div class="shop-wallet">金币 <b>${host.coins()}</b> · 先加入采购清单，再点击结算</div>${rows}<section class="shop-cart"><div class="shop-cart-title">采购清单 <span>${total} 金</span></div>${cartRows}<button class="shop-checkout" data-checkout${total <= host.coins() ? '' : ' disabled'}>结算</button></section>`;
+  el.querySelectorAll<HTMLButtonElement>('[data-add]').forEach(button => {
+   button.onclick = () => {
+    const entry = SHOP_ENTRIES.find(item => item.id === button.dataset.add);
+    if (!entry) return;
+    if (host.owned(entry.id)) { host.toast('这个已经在你身上了。'); return; }
+    if ((cart.get(entry.id) ?? 0) > 0 && entry.kind === 'weapon') return;
+    if (total + entry.price > host.coins()) { host.toast('金币不够。'); return; }
+    cart.set(entry.id, (cart.get(entry.id) ?? 0) + 1);
+    draw();
+   };
+  });
+  el.querySelectorAll<HTMLButtonElement>('[data-remove]').forEach(button => {
+   button.onclick = () => {
+    const id = button.dataset.remove!;
+    const quantity = (cart.get(id) ?? 0) - 1;
+    if (quantity > 0) cart.set(id, quantity); else cart.delete(id);
+    draw();
+   };
+  });
+  el.querySelector<HTMLButtonElement>('[data-checkout]')!.onclick = () => {
+   if (host.checkout(items)) { cart.clear(); draw(); }
   };
- });
+ };
+ draw();
 }

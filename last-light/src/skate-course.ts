@@ -39,6 +39,13 @@ export class SkateCourse {
   }
   for(const z of [-142.5,-137.5]){const line=new THREE.Mesh(new THREE.BoxGeometry(17,.012,.06),wood);line.position.set(-91,SKATE_FLOOR+.02,z);this.root.add(line);}
  }
+ hitObstacle(controller:RAPIER.KinematicCharacterController){
+  for(let i=0;i<controller.numComputedCollisions();i++){
+   const hit=controller.computedCollision(i)?.collider;
+   if(hit&&this.colliders.some(c=>c.handle===hit.handle))return true;
+  }
+  return false;
+ }
  setVisible(on:boolean){this.root.visible=on;for(const c of this.colliders)c.setEnabled(on);}
  start(){this.active=true;this.speed=0;this.progress.reset();}
  stop(){this.active=false;this.speed=0;this.board.position.set(SKATE_START.x,SKATE_FLOOR+.14,SKATE_START.z);this.board.rotation.set(0,0,0);}

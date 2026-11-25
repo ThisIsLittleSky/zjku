@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import {GLTFLoader, type GLTF} from 'three/addons/loaders/GLTFLoader.js';
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
 import {clone} from 'three/addons/utils/SkeletonUtils.js';
-import {COLLECTION_IDS, COLLECTION_WEAPONS} from './collection';
+import {COLLECTION_IDS, COLLECTION_WEAPONS} from './collection.ts';
 
 const assets = new Map<string, GLTF>();
 let pending: Promise<void> | undefined;
@@ -10,7 +10,7 @@ const requests = new Map<string, Promise<boolean>>();
 export const assetStatus = {ready: false, failed: [] as string[]};
 /** 少数资产不在 models/ 根目录：虎先锋的模型单独收在 models/boss/ 下。
  *  漏了这张表就会 404 —— 石虎雕像和虎先锋都只剩程序化的占位兵，看起来像「模型没显示」。 */
-const SUBFOLDER: Record<string, string> = {tiger_parts: 'boss/',tiger_rigged:'boss/'};
+const SUBFOLDER: Record<string, string> = {red_dragon:'boss/',tiger_parts: 'boss/',tiger_rigged:'boss/'};
 export function hasAsset(id: string) { return assets.has(id); }
 export function loadAsset(id: string): Promise<boolean> {
   if (assets.has(id)) return Promise.resolve(true);
@@ -38,7 +38,7 @@ export function loadAsset(id: string): Promise<boolean> {
 }
 export function loadGameAssets() {
   return pending ??= (async () => {
-    await Promise.all(['soldier','soldier-tactical','ak','awp','deagle','tiger_parts', ...COLLECTION_WEAPONS].map(loadAsset));
+    await Promise.all(['soldier','soldier-tactical','ak','awp','deagle','tiger_parts','gatling', ...COLLECTION_WEAPONS].map(loadAsset));
     assetStatus.ready = true;
   })();
 }

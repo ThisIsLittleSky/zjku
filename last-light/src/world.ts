@@ -65,7 +65,13 @@ class FixedScenery extends THREE.Group {
  }
 }
 
-export class Campus { scene:THREE.Scene; physics:RAPIER.World; solids:THREE.Object3D[]=[]; groundSurfaces:THREE.Object3D[]=[]; bodies:{mesh:THREE.Object3D;body:RAPIER.RigidBody}[]=[];
+export class Campus {
+ readonly mottoEmblem=new THREE.Vector3();
+ nearMottoEmblem(p:{x:number;y:number;z:number}){
+  const emblem=this.mottoEmblem;
+  return Math.abs(p.y-emblem.y)<=2.4&&Math.hypot(p.x-emblem.x,p.z-emblem.z)<=3.6;
+ }
+ scene:THREE.Scene; physics:RAPIER.World; solids:THREE.Object3D[]=[]; groundSurfaces:THREE.Object3D[]=[]; bodies:{mesh:THREE.Object3D;body:RAPIER.RigidBody}[]=[];
  snowMaterials:THREE.MeshStandardMaterial[]=[]; windows!:THREE.InstancedMesh; lamps:THREE.Mesh[]=[]; lawns:Lawn[]=[];
  private boxGeo=new THREE.BoxGeometry(1,1,1); private proxyMaterial=new THREE.MeshBasicMaterial({color:'#000000',visible:false,transparent:true,opacity:0}); private materials=new Map<string,THREE.MeshStandardMaterial>();
  readonly solidIndex=new SolidIndex();

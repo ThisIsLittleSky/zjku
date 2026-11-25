@@ -32,6 +32,12 @@ export function railAlong(c:Campus,path:THREE.Vector3[],width:number){
   });
   rail.forEach((p,i)=>{
    beam(c,p,p.clone().add(new THREE.Vector3(0,1.03,0)),.045,metal);
+   if(i){
+    const a=rail[i-1],b=p;
+    const lowA=a.clone(),lowB=b.clone(),highA=a.clone(),highB=b.clone();highA.y+=1.03;highB.y+=1.03;
+    const vertices=new Float32Array([...lowA.toArray(),...lowB.toArray(),...highA.toArray(),...highB.toArray()]);
+    c.physics.createCollider(RAPIER.ColliderDesc.trimesh(vertices,new Uint32Array([0,1,2,1,3,2])));
+   }
    if(i)for(const height of [.22,.46,.72,1.03])beam(c,rail[i-1].clone().add(new THREE.Vector3(0,height,0)),p.clone().add(new THREE.Vector3(0,height,0)),height===1.03?.047:.028,metal);
   });
  }

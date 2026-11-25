@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 
-export function explosionDamage(distance:number,blocked=false){
-  if(blocked||!Number.isFinite(distance)||distance<0||distance>=6)return 0;
-  return 180*Math.pow(1-distance/6,1.2);
+export const ROCKET_RADIUS=28;
+export function explosionDamage(distance:number,blocked=false,radius=ROCKET_RADIUS,peak=900){
+  if(blocked||!Number.isFinite(distance)||distance<0||distance>=radius)return 0;
+  return peak*Math.pow(1-distance/radius,1.2);
 }
 export class Rockets {
   private shots:{mesh:THREE.Mesh;velocity:THREE.Vector3;life:number}[]=[];
@@ -30,7 +31,7 @@ export class Rockets {
         shot.mesh.removeFromParent();shot.mesh.geometry.dispose();(shot.mesh.material as THREE.Material).dispose();this.shots.splice(i,1);
       }
     }
-    for(let i=this.flashes.length-1;i>=0;i--){const fx=this.flashes[i];fx.life-=dt;const t=1-fx.life/.65;fx.mesh.scale.setScalar(.2+2.5*t);const material=fx.mesh.material as THREE.MeshBasicMaterial;material.opacity=(1-t)*.7;material.color.setHSL(.09,.8,.65-t*.4);if(fx.life<=0){fx.mesh.removeFromParent();fx.mesh.geometry.dispose();material.dispose();this.flashes.splice(i,1);}}
+    for(let i=this.flashes.length-1;i>=0;i--){const fx=this.flashes[i];fx.life-=dt;const t=1-fx.life/.65;fx.mesh.scale.setScalar(.2+ROCKET_RADIUS*t);const material=fx.mesh.material as THREE.MeshBasicMaterial;material.opacity=(1-t)*.7;material.color.setHSL(.09,.8,.65-t*.4);if(fx.life<=0){fx.mesh.removeFromParent();fx.mesh.geometry.dispose();material.dispose();this.flashes.splice(i,1);}}
   }
   clear(){for(const item of [...this.shots,...this.flashes]){item.mesh.removeFromParent();item.mesh.geometry.dispose();(item.mesh.material as THREE.Material).dispose();}this.shots=[];this.flashes=[];}
 }

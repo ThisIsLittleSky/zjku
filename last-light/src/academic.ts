@@ -31,6 +31,16 @@ export function campusBrick(c:Campus,color='#ffffff'){
 /** Actual masonry between recessed windows, with sills, jambs and metal frames. */
 function brickElevation(s:LocalSite,w:number,h:number,brick:THREE.Material,entryWidth=0,ribbon?:number,entryCenter=0){
  const c=s.c,frame=c.mat('#394c50',.38),sill=c.mat('#92796b'),pane=glass(c,'#496872');
+ // Match the masonry skin. Leave the authored entrance recess open at ground level.
+ const panel=(left:number,right:number,bottom:number,top:number)=>{
+  if(right<=left||top<=bottom)return;
+  const p=s.point((left+right)/2,0);
+  c.collider(p.x,s.y0+(bottom+top)/2,p.z,right-left,top-bottom,.78,s.angle);
+ };
+ if(entryWidth){
+  panel(-w/2,entryCenter-entryWidth/2,0,h);panel(entryCenter+entryWidth/2,w/2,0,h);
+  panel(entryCenter-entryWidth/2,entryCenter+entryWidth/2,3.65,h);
+ }else panel(-w/2,w/2,0,h);
  const pitch=1.95,count=Math.floor((w-3)/pitch),start=-(count-1)*pitch/2,opening=.9;
  s.batch(0,.375,0,w,.75,.78,c.mat('#726c62'));
  for(let floor=0;floor<Math.floor(h/3.65);floor++){

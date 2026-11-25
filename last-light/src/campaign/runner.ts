@@ -196,7 +196,7 @@ export class Campaign {
   if(!this.active||this.done)return false;
   if(!this.inside(step,this.host.playerPos()))return false;
   if(step.kind==='extract'&&this.host.extractReady?.(step)===false){
-   this.host.toast('C4 还在倒计时；确认信号源被摧毁后再登机。');
+   this.host.toast('等待信号源起爆和直升机落地，再按 F 登机。');
    return true;
   }
   if(step.npc&&!this.host.hasLiveNpc(step.npc)){

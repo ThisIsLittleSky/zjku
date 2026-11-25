@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {clone as cloneSkeleton} from 'three/addons/utils/SkeletonUtils.js';
 import type {ItemId} from './campaign/types.ts';
@@ -47,7 +48,7 @@ export const PICKUP_MODELS: Partial<Record<ItemId, PickupModelSpec>> = {
 const ROOT = import.meta.env?.BASE_URL ?? '/';
 const templates = new Map<string, THREE.Object3D>();
 const inflight = new Map<string, Promise<THREE.Object3D | null>>();
-const loader = new GLTFLoader();
+const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 
 function loadTemplate(file: string) {
   const cached = templates.get(file);
@@ -84,6 +85,10 @@ export async function buildPickupModel(spec: PickupModelSpec): Promise<THREE.Obj
   // 蒙皮矩阵全是零矩阵，模型量出来是 0 尺寸、贴图也不出来 —— 地上那把 AWP 就是这么“消失”的。
   // 骨骼模型必须走 SkeletonUtils.clone。
   const root = cloneSkeleton(template);
+  if(spec.file==='ak.glb'){
+    for(const name of ['FPArms','FPRig','SpareMagazine'])root.getObjectByName(name)?.removeFromParent();
+    root.rotation.z=Math.PI/2;
+  }
   const holder = new THREE.Group();
   holder.add(root);
   holder.updateMatrixWorld(true);

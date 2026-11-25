@@ -91,7 +91,7 @@ export function buildZhixing(c:Campus,b:Landmark){
  const path=Array.from({length:41},(_,i)=>{const a=2.9-i/40*2.55;return new THREE.Vector3(center.x-Math.cos(a)*12.05,.16+i/40*3.25,center.z+Math.sin(a)*12.05);});
  rampDeck(c,'zhixing-east-curved-ramp',path,2.1,speckledStone('#aeb5b0',10,4));
  for(const r of [11.0,13.1])for(let i=0;i<40;i++){
-  const a=2.9-(i+.5)/40*2.55,y=.16+(i+.5)/40*3.25,seg=11.0*2.55/40+.04;
+  const a=2.9-(i+.5)/40*2.55,y=.16+(i+.5)/40*3.25,seg=r*2.55/40+.04;
   c.box(center.x-Math.cos(a)*r,y+.43,center.z+Math.sin(a)*r,.2,.86,seg,edge,true,true,a);
   c.batch(center.x-Math.cos(a)*r,y+.89,center.z+Math.sin(a)*r,.28,.1,seg,c.mat('#dee0d4'),a);
   c.batch(center.x-Math.cos(a)*r,y+1.03,center.z+Math.sin(a)*r,.09,.06,seg,steel,a);

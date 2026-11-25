@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-let gun:{yaw:THREE.Group;pitch:THREE.Group;rotor:THREE.Group;muzzle:THREE.Object3D;metal:THREE.MeshStandardMaterial;velocity:number}|undefined;
+import {copyAsset,loadAsset} from './asset-library.ts';
+let gun:{yaw:THREE.Group;pitch:THREE.Group;rotor:THREE.Group;muzzle:THREE.Object3D;metal:THREE.MeshStandardMaterial;flash:THREE.Mesh;velocity:number}|undefined;
 export function buildEmplacedMinigun(scene:THREE.Scene,x:number,z:number){
  const root=new THREE.Group();root.name='emplaced-six-barrel-minigun';root.position.set(x,0,z);scene.add(root);
  const dark=new THREE.MeshStandardMaterial({color:'#343d43',metalness:.85,roughness:.38});
@@ -25,13 +26,35 @@ export function buildEmplacedMinigun(scene:THREE.Scene,x:number,z:number){
  box(root,.8,.65,.6,1.05,.68,.35);box(root,.84,.07,.64,1.05,1.03,.35,steel);
  for(let i=0;i<18;i++){const t=i/17;cylinder(pitch,.032,.23,.3+t*.75,-.1-Math.sin(t*Math.PI)*.4,.22,brass);}
  const muzzle=new THREE.Object3D();muzzle.position.set(0,0,-1.65);pitch.add(muzzle);
- gun={yaw,pitch,rotor,muzzle,metal:hot,velocity:0};
+ const flash=new THREE.Mesh(new THREE.OctahedronGeometry(.17),new THREE.MeshBasicMaterial({color:0xffdc79,depthWrite:false}));
+ flash.scale.z=2.4;flash.position.z=-.23;flash.visible=false;muzzle.add(flash);
+ const mount={yaw,pitch,rotor,muzzle,metal:hot,flash,velocity:0};gun=mount;
+ if(typeof document!=='undefined')void loadAsset('gatling').then(ok=>{
+  if(!ok)return;
+  const model=copyAsset('gatling')!.root;
+  const body=model.getObjectByName('Body'),barrels=model.getObjectByName('Rotor') as THREE.Mesh;
+  if(!body||!barrels){
+   model.rotation.y=-Math.PI/2;model.scale.setScalar(1.25);model.position.set(0,.1,0);
+   pitch.clear();pitch.add(model,muzzle);muzzle.position.z=-1.25;
+   return;
+  }
+  pitch.clear();rotor.clear();pitch.add(rotor,muzzle);
+  // Blender 导出的模型沿 -X 开火，转台局部前方是 -Z。
+  for(const part of [body,barrels]){
+   part.rotation.y=-Math.PI/2;part.scale.setScalar(1.35);
+   part.position.y=.105;
+  }
+  pitch.add(body);rotor.add(barrels);muzzle.position.z=-1.32;
+  const material=Array.isArray(barrels.material)?barrels.material[0]:barrels.material;
+  if(material instanceof THREE.MeshStandardMaterial){mount.metal=material.clone();barrels.material=mount.metal;}
+ });
  return root;
 }
 export function updateEmplacedMinigun(dt:number,yaw:number,pitch:number,mounted:boolean,firing:boolean,heat:number){
  if(!gun)return;
  if(mounted){gun.yaw.rotation.y=yaw;gun.pitch.rotation.x=pitch;}
  gun.velocity=THREE.MathUtils.damp(gun.velocity,firing?45:0,firing?9:3,dt);gun.rotor.rotation.z+=gun.velocity*dt;
+ gun.flash.visible=firing&&Math.sin(gun.rotor.rotation.z*6)>.1;
  gun.metal.emissive.setRGB(heat*.55,heat*.045,0);
 }
 export function minigunMuzzle(){return gun?.muzzle.getWorldPosition(new THREE.Vector3());}

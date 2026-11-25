@@ -153,6 +153,7 @@ export function buildCampaignProps(c: Campus) {
    for (let i = 0; i < steps; i++) {
     const zz = up ? zA + (i + .5) * tread : zB - (i + .5) * tread;
     c.box(lane, y + riser / 2, zz, 1.7, riser, tread + .02, concrete, true);
+    c.box(lane+(up?-.89:.89),y+.55,zz,.08,.95,tread+.02,steel,true);
     y += riser;
    }
    // 折返平台：横跨两条梯段，接下一段
@@ -162,9 +163,9 @@ export function buildCampaignProps(c: Campus) {
   }
   // 顶层平台（与 roofDeck 同高），外沿一圈栏杆
   c.box(x, y + .12, z + .4, 3.6, .24, 3.6, concrete, true);
-  c.box(x, y + .78, z + 2.2, 3.6, .06, .08, steel, false);
-  c.box(x + 1.8, y + .78, z + .4, .08, .06, 3.6, steel, false);
-  c.box(x - 1.8, y + .78, z + .4, .08, .06, 3.6, steel, false);
+  c.box(x, y + .78, z + 2.2, 3.6, .06, .08, steel, true);
+  c.box(x + 1.8, y + .78, z + .4, .08, .06, 3.6, steel, true);
+  c.box(x - 1.8, y + .78, z + .4, .08, .06, 3.6, steel, true);
  }
 
 const light = new THREE.PointLight('#ffe6b8', 3, 8, 2);

@@ -26,6 +26,7 @@ test('real capsule clears all three course obstacles with timed jumps',async()=>
   if(grounded&&gate!==undefined&&gate-p.x<1.35&&!jumped.has(gate)){vy=5.8;jumped.add(gate);}
   vy=Math.max(-20,vy-20*dt);
   controller.computeColliderMovement(collider,{x:3.5*dt,y:vy*dt,z:0});
+  assert.equal(course.hitObstacle(controller),false);
   const d=controller.computedMovement();grounded=controller.computedGrounded();
   const next={x:p.x+d.x,y:p.y+d.y,z:p.z};body.setNextKinematicTranslation(next);world.step();
   course.progress.sample(p.x,next.x,next.z,next.y-.85,grounded);

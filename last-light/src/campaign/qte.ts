@@ -6,20 +6,13 @@ import {TEACHER_QUESTIONS,SHOP_QUESTIONS,pickQuestions,shuffleOptions,type Quest
  * 通过调用 onDone(true)，失败/放弃调用 onDone(false)（放弃由调用方决定要不要算失败）。
  */
 export interface QteOptions{
- id:QteId;
- /** 吃了大力丸：拔河省力 */
- strong?:boolean;
- /** 拔河对面还站着几个人（每死一个就少一分力） */
- crew?:number;
- /** 拔河时红线位置回调：0 在对面那头，1 在玩家这头 */
- onTug?:(pull:number)=>void;
+ id:Exclude<QteId,'tug'>;
  onDone:(ok:boolean)=>void;
 }
 
 const TITLES:Record<string,string>={
  cpr:'心肺复苏 · 跟随节拍完成 30 次按压',
  aed:'AED 除颤',
- tug:'拔河 · 把红线拽过来',
  skate:'滑板过障碍',
  fire:'灭火器 · 对准火根',
  minigun:'加特林 · 守住操场',
@@ -28,7 +21,7 @@ const TITLES:Record<string,string>={
 };
 
 export class Qte{
- readonly id:QteId;
+ readonly id:Exclude<QteId,'tug'>;
  private el:HTMLElement;
  private options:QteOptions;
  private finished=false;
@@ -38,8 +31,6 @@ export class Qte{
 
  // aed
  private aedStep=0;
- // tug
- private pull=0;
  // fire
  private fireFuel=0;
  private fire=1;
@@ -48,8 +39,6 @@ export class Qte{
  private skateAir=0;
  private skateClock=0;
  private skateLane:'left'|'right'='left';
- private tugHeld=false;
- private tugPressedCycle=-1;
  // quiz
  private questions:Question[]=[];
  private quizIndex=0;
@@ -70,7 +59,6 @@ export class Qte{
   switch(this.id){
    case 'cpr':return this.buildCpr();
    case 'aed':return this.buildAed();
-   case 'tug':return this.buildTug();
    case 'fire':return this.buildFire();
    case 'skate':return this.buildSkate();
    case 'quiz-teacher':return this.buildQuiz(TEACHER_QUESTIONS,1);
@@ -147,41 +135,6 @@ export class Qte{
   this.aedStep++;
   if(this.aedStep>=3){this.body().classList.add('zap');this.finish(true);return;}
   this.markAed();
- }
-
- // ————— 拔河：对面人数决定回拉速度；绿灯按空格快速发力，长按是慢速替代 —————
- private buildTug(){
-  this.tugCrew=Math.max(0,Math.min(5,this.options.crew??5));
-  this.bar(this.tugCrew>0?`对面 ${this.tugCrew} 个人在拉 · 看绿灯发力`:'对面没人了 · 看绿灯发力','32%');
-  this.body().innerHTML+='<div class="qte-steps"><div class="qte-step on" id="tug-cue">等待发力窗口</div></div><p class="qte-note">绿灯亮时按空格，拉力更强；按住空格也能慢慢拉回红线。</p>';
-  this.hint('绿灯时按空格 · 按住可持续发力 · Esc 退出');
-  this.pull=.32;
- }
- private tugCrew=5;
- private updateTug(dt:number){
-  // 绿灯节拍能快速推进；长按是较慢但可用的替代输入。对面人数越多，红线回退越快。
-  const decay=(.01+.015*this.tugCrew)*(this.options.strong?.7:1);
-  this.pull=Math.max(0,this.pull-dt*decay);
-  if(this.tugHeld)this.pull=Math.min(1,this.pull+dt*.11*(this.options.strong?1.15:1));
-  const ready=this.t%1.3<.38;
-  const cue=this.el.querySelector('#tug-cue') as HTMLElement|null;
-  if(cue){cue.textContent=ready?'发力！现在按空格':'等待发力窗口';cue.classList.toggle('on',ready);}
-  this.setFill(this.pull);
-  this.meter(this.tugCrew>0?`红线 ${Math.round(this.pull*100)}% · 对面 ${this.tugCrew} 人`:`红线 ${Math.round(this.pull*100)}%`);
-  this.options.onTug?.(this.pull);
-  if(this.pull>=1)this.finish(true);
- }
- private pressTug(){
-  const cycle=Math.floor(this.t/1.3);
-  if(cycle===this.tugPressedCycle)return;
-  this.tugPressedCycle=cycle;
-  const ready=this.t%1.3<.38;
-  this.pull=Math.min(1,this.pull+(ready?.18:.035)*(this.options.strong?1.15:1));
-  this.setFill(this.pull);
-  this.options.onTug?.(this.pull);
-  // 拉满就当场结算：以前只在下一帧的衰减之后再判，顶到 100% 会立刻被拽回 99%，
-  // 于是永远差一点点过不了。
-  if(this.pull>=1)this.finish(true);
  }
 
  // ————— 灭火：按住 F 退火，火势自己会涨 —————
@@ -280,7 +233,6 @@ export class Qte{
   this.t+=dt;
   switch(this.id){
    case 'cpr':this.updateCpr(dt);break;
-   case 'tug':this.updateTug(dt);break;
    case 'fire':this.updateFire(dt);break;
    case 'skate':this.updateSkate(dt);break;
    default:break;
@@ -290,11 +242,10 @@ export class Qte{
  onKey(code:string,down:boolean):boolean{
   if(this.finished)return false;
   if(this.id==='fire'&&code==='KeyF'){this.holdFire(down);return true;}
-  if(!down){if(this.id==='tug'&&code==='Space')this.tugHeld=false;return code==='Space'||code==='KeyF';}
+  if(!down)return code==='Space'||code==='KeyF';
   switch(this.id){
    case 'cpr':if(code==='Space'||code==='KeyF'){this.pressCpr();return true;}break;
    case 'aed':if(/^Digit[1-3]$/.test(code)){this.keyAed(Number(code.slice(5)));return true;}break;
-   case 'tug':if(code==='Space'){if(this.tugHeld)return true;this.tugHeld=true;this.pressTug();return true;}break;
    case 'skate':
     if(code==='KeyA'||code==='ArrowLeft'){this.skateLane='left';return true;}
     if(code==='KeyD'||code==='ArrowRight'){this.skateLane='right';return true;}

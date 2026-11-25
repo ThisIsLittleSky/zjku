@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
-import {Campus} from '../src/world.ts';
+import {Campus,LANDMARKS} from '../src/world.ts';
 
 // Geometry/physics checks need no WebGL or browser. This intentionally stubs
 // only texture authoring, so it does not claim to validate rendered pixels.
@@ -35,6 +35,32 @@ test('motto and Shiyuan face west, Shifang faces north',()=>{
  const motto=scene.getObjectByName('motto-west-face')!.position;
  assert.ok(motto.x<-70&&motto.x>-100,'motto wall sits on the plaza approach');
  assert.ok(motto.z<-85&&motto.z>-110,'motto wall stands beside the sunken plaza');
+});
+
+test('motto interaction reaches the emblem from either side of the wall',()=>{
+ const face=scene.getObjectByName('motto-west-face')!;
+ const emblem=face.localToWorld(new THREE.Vector3(-10,0,0));
+ for(const dx of [-2,2])assert.ok(campus.nearMottoEmblem({x:emblem.x+dx,y:1,z:emblem.z}));
+ assert.equal(campus.nearMottoEmblem(face.position),false);
+ assert.equal(campus.nearMottoEmblem({...emblem,y:12}),false);
+});
+
+test('all campus building wings have solid exterior approaches on all four sides',()=>{
+ for(const b of LANDMARKS.filter(b=>b.h>0)){
+  for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]]){
+   const depth=dx?b.w:b.d,span=dx?b.d:b.w;
+   for(const y of [1.1,b.h*.45]){
+    // Sample off-axis so a courtyard entrance may stay open.
+    let blocked=0;
+    for(const u of [-.4,-.25,-.1,.1,.25,.4]){
+     const start={x:b.x+dx*(depth/2+3)+dz*u*span,y,z:b.z+dz*(depth/2+3)+dx*u*span};
+     const hit=physics.castRay(new RAPIER.Ray(start,{x:-dx,y:0,z:-dz}),depth/2+3,true);
+     if(hit)blocked++;
+    }
+    assert.ok(blocked>=2,`${b.name} side ${dx},${dz} height ${y}: ${blocked} solid samples`);
+   }
+  }
+ }
 });
 
 test('academic entrances have their distinct references and the axis remains open',()=>{

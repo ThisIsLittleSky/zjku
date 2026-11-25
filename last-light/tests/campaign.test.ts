@@ -110,6 +110,15 @@ test('supplies require a local pickup before the keeper, fire and senior',()=>{
  assert.equal(campaign.stepDef.id,'quiz');
 });
 
+test('tug locks the lighter behind a victory and cannot be skipped',()=>{
+ const f=fakeHost(),c=new Campaign(f.host);let finish:((ok:boolean)=>void)|undefined;
+ f.host.startQte=(_id,_step,done)=>{finish=done;};
+ c.enterChapter(8);f.moveTo(-28,-120);c.skip();assert.equal(c.stepDef.id,'tug');
+ c.interact();assert.ok(finish);assert.ok(!f.log.some(e=>e.kind==='drops'&&e.text==='1'));
+ finish(false);assert.equal(c.stepDef.id,'tug');
+ c.interact();finish(true);assert.equal(c.stepDef.item,'lighter');assert.equal(c.stepDef.drops?.[0].item,'lighter');
+});
+
 test('optional challenges wait for the player to skip them',()=>{
  const rig=fakeHost(),campaign=new Campaign(rig.host);
  const chapter=CHAPTERS.find(c=>c.steps.some(s=>s.optional))!;

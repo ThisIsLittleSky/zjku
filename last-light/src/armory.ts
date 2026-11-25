@@ -57,7 +57,7 @@ export function buildArmory(c: Campus) {
    c.box(x + 1.55 + k * .42, .55 + i * .62 + hh / 2 + .03, z - .9, .12, hh, .12, brass, false);
   }
  }
- // 靠北墙的两口长箱，放武士刀
+ // 靠北墙的储物箱
  c.box(x - 2.35, .3, z - 1.5, .5, .6, 1.5, crate, true);
 
  // 门内的空地留一盏壁灯
