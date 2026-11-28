@@ -162,8 +162,12 @@ test('weapons carry their own slot and food restores health',()=>{
  const bag=new Inventory();
  bag.reset();
  bag.clear();
- assert.equal(bag.add('deagle'),0);
+ assert.equal(bag.add('deagle',{clip:7}),0);
+ assert.equal(bag.clipAt(0),7);
  assert.equal(ITEMS.deagle.weapon,'deagle');
+ assert.equal(bag.add('deagle',{clip:3}),1,'同型号枪各占一格');
+ assert.equal(bag.clipAt(1),3);
+ assert.equal(bag.clipAt(0),7,'另一把沙鹰的弹匣互不影响');
  const slot=bag.add('food-burger');
  const eaten=bag.removeAt(slot);
  assert.equal(ITEMS[eaten!].kind,'food');

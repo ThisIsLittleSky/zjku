@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>明湖生存赛 · 多人大逃杀</title></head>
+<body>
+<div id="world"></div>
+<main id="lobby" class="desk">
+  <header><a href="./">← 返回主菜单</a><span>明湖校区　/　多人对战</span></header>
+  <div class="lobby-grid">
+    <section class="brief"><small>MINGHU　/　BATTLE ROYALE</small><h1>明湖生存赛</h1>
+      <p>在空中集结，标记你的落点。搜集物资，搭建掩体，带队进入最后的安全区。</p>
+      <canvas id="overview-map" width="650" height="650" aria-label="校园物资分布"></canvas>
+    </section>
+    <section class="panel" id="entry"><small>ROOM ACCESS</small><h2>进入房间</h2>
+      <form id="access"><label>玩家名<input id="nickname" maxlength="12" required placeholder="输入你的名字" autocomplete="nickname"></label>
+        <button class="primary" type="submit" value="create">创建房间</button>
+        <label>六位房间码<input id="code" maxlength="6" placeholder="输入房主分享的房间码" autocomplete="off" spellcheck="false"></label>
+        <button type="submit" value="join">通过房间码加入</button>
+      </form>
+    </section>
+    <section class="panel" id="room" hidden>
+      <small>TEAM ROOM</small>
+      <div class="room-code-row"><h2>房间 <strong id="room-code"></strong></h2><button id="copy-code" type="button">复制房间码</button></div>
+      <p id="start-hint" class="start-hint">开赛条件：至少两支队伍各有一人</p>
+      <label>我的队伍<select id="team"></select></label>
+      <div id="roster" class="roster-teams"></div>
+      <button id="start-match" class="primary">开始比赛</button>
+      <button class="leave">离开房间</button>
+    </section>
+  </div>
+</main>
+<section id="hud" hidden>
+  <div class="hud-top">
+    <div><small id="phase-label"></small><strong id="clock"></strong></div>
+    <span id="survivors"></span>
+    <button id="show-map">战术地图 M</button>
+    <button id="help-open" type="button">操作指南</button>
+    <button class="leave">离开</button>
+  </div>
+  <div id="quest-panel" class="quest-panel"><i class="quest-bar"></i><div class="quest-count" id="quest-count">FIELD OBJECTIVE</div><h3 id="quest-title">选择出生点</h3><p id="quest-text">点击地图确认落点</p></div>
+  <div id="quest-banner-stack" class="quest-banner-stack"></div>
+  <div id="spectate-bar" class="spectate-bar hidden"><span id="spectate-label">正在观战</span><button id="spectate-prev" type="button">上一名</button><button id="spectate-next" type="button">下一名</button></div>
+  <div id="zone-mark" class="zone-mark hidden" aria-hidden="true"><b>◇</b><span id="zone-mark-label"></span></div>
+  <div id="reticle" class="reticle">＋</div>
+  <div id="hitmarker" class="hitmarker" aria-hidden="true"></div>
+  <div id="hitmarker-elim" class="hitmarker elim" aria-hidden="true"></div>
+  <div id="hit-dir" class="hit-dir" aria-hidden="true"><i data-side="front"></i><i data-side="back"></i><i data-side="left"></i><i data-side="right"></i></div>
+  <div id="zone-hurt" class="zone-hurt hidden" aria-hidden="true"></div>
+  <div id="interaction" class="interaction hidden"></div>
+  <div id="loot-tip" class="loot-tip hidden"></div>
+  <div id="zone-guide" class="zone-guide hidden"></div>
+  <div id="death-card" class="death-card hidden"></div>
+  <div id="build-hud" class="build-hud hidden">
+    <div class="build-head"><strong>建造模式</strong><span id="build-wood">建材 0</span><span id="build-count">0 / 3</span></div>
+    <div id="build-options" class="build-options"></div>
+    <p id="build-status" class="build-status"></p>
+  </div>
+  <div class="hud-bottom">
+    <div class="minimap-wrap"><span class="mm-n">N</span><canvas id="minimap" width="220" height="220" aria-label="小地图"></canvas></div>
+    <div class="combat-vitals">
+      <div class="vital"><div><span>生命</span><span id="health-value">100</span></div><div class="bar"><i id="health-bar"></i></div></div>
+      <div class="supply-row"><span id="meds-chip">医疗 0</span><span id="wood-chip">建材 0</span></div>
+    </div>
+    <div class="combat-gear">
+      <div id="weapon-label" class="weapon-label">匕首</div>
+      <div id="ammo" class="ammo">00 <small>/ 0</small></div>
+      <div id="slot-bar" class="slot-bar" aria-label="物品栏"></div>
+    </div>
+  </div>
+</section>
+<section id="chart" class="overlay" hidden><article><header><div><small>FIELD MAP</small><h2>战术地图</h2></div><button id="close-map">关闭 M</button></header>
+  <div id="map-status"></div><div id="pick-status" class="pick-status" hidden></div>
+  <div id="theater-label" class="theater-label"></div>
+  <div class="chart-grid"><canvas id="field-map" width="800" height="800" aria-label="点击校园地图选择出生点"></canvas>
+  <aside><h3>物资分布</h3><div id="sites"></div>
+    <button id="follow-mate" type="button" hidden>跟随队友落区</button>
+    <button id="prep-lock" type="button" hidden>准备接管视角</button>
+    <button id="enter-battle" class="primary enter-battle" hidden>进入战斗</button>
+    <p>实线为当前安全区，虚线为下一安全区。三角为自己朝向，同色点为队友。打开地图时比赛继续计时。单击地图标点，双击标危险。</p>
+  </aside></div>
+</article></section>
+<section id="help" class="overlay" hidden><article class="panel help-panel"><header><div><small>CONTROLS</small><h2>操作指南</h2></div><button id="help-close" type="button">关闭</button></header>
+  <div class="help-grid">
+    <div><b>移动与视角</b><p>WASD 移动 · Shift 冲刺 · 空格跳跃<br>点击场景接管视角 · 右键瞄准 · Esc 释放鼠标</p></div>
+    <div><b>战斗与补给</b><p>左键开火 · R 换弹 · AWP 开镜后 T 变倍<br>F 搜索可及物资箱 · H 使用医疗包<br>1–5 切换五格物品栏（同枪分槽，弹匣独立）</p></div>
+    <div><b>建造与地图</b><p>B 进入建造 · 1/2/3 选屋型 · Q/E 旋转 · 左键放置<br>M 战术地图 · 单击标点 / 双击危险</p></div>
+    <div><b>观战</b><p>淘汰后跟随队友 · Q / E 或空格切换存活队友</p></div>
+  </div>
+</article></section>
+<section id="result" class="overlay" hidden><article class="panel result-panel"><small>MATCH RESULT</small><h1 id="result-title"></h1><p id="summary"></p>
+  <p id="ready-list" class="ready-list"></p>
+  <p id="result-wait" class="result-wait" hidden>等待房主带全员返回房间</p>
+  <button id="ready-again" type="button">再来一局 · 就绪</button>
+  <button id="again" class="primary">全员返回房间</button><button class="leave">离开房间</button>
+</article></section>
+<div id="status" role="status" aria-live="polite"></div>
+<script type="module" src="/src/royale/client.ts"></script></body></html>

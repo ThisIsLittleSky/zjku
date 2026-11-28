@@ -1,0 +1,176 @@
+export type Point = {x:number; y:number; z:number};
+export type Circle = {x:number; z:number; r:number};
+export type Grade = 'S'|'A'|'B'|'C'|'D';
+export type Gun = 'deagle'|'thompson'|'ak'|'awp';
+export type Weapon = Gun|'knife';
+export type House = 'shelter'|'hut'|'hall';
+export type Phase = 'lobby'|'prepare'|'battle'|'finished';
+export type Rot = 0|90|180|270;
+export const CENTER = {x:0,z:-58};
+export const BOUNDS = {west:-233,east:233,north:-306,south:190};
+export const PREP_MS = 30_000;
+export const MIN_PREP_MS = 3_000;
+export const DURATIONS = [90,60,30,15,10];
+export const RADII = [355,208,124,68,33,10];
+export const FINALE_HOLD_MS = 22_000;
+export const FINALE_MOVE_MS = 35_000;
+export const LAG_COMP_MS = 100;
+export const ACTION_STALE_MS = 800;
+export const TEAMS = ['青松','琥珀','海蓝','紫藤'];
+export const TEAM_COLORS = ['#70dab1','#ffbb69','#77bdff','#d2a4ff'];
+export const COLORS:Record<Grade,string> = {S:'#ffac6d',A:'#d6a6ff',B:'#7bbfff',C:'#96d5a4',D:'#c8cec6'};
+export const ARMS = {
+  knife:{name:'匕首',damage:30,range:2.6,delay:570,capacity:0},
+  deagle:{name:'沙鹰',damage:22,range:72,delay:400,capacity:7},
+  thompson:{name:'汤姆逊',damage:16,range:85,delay:145,capacity:30},
+  ak:{name:'AK-47',damage:27,range:145,delay:205,capacity:30},
+  awp:{name:'AWP',damage:75,range:240,delay:1150,capacity:5},
+};
+export const SUPPLIES:Record<Grade,{weapon:Weapon;ammo:number;meds:number;wood:number}> = {
+  S:{weapon:'awp',ammo:16,meds:3,wood:3}, A:{weapon:'ak',ammo:45,meds:2,wood:3},
+  B:{weapon:'thompson',ammo:36,meds:2,wood:2}, C:{weapon:'deagle',ammo:24,meds:1,wood:2},
+  D:{weapon:'knife',ammo:10,meds:0,wood:1},
+};
+/** 大逃杀五格背包：同型号枪各占一格，弹匣与备弹按格独立。 */
+export const BAG_SLOTS = 5;
+export type BagSlot =
+  | {kind:'weapon';id:Weapon;clip:number;reserve:number}
+  | {kind:'medkit';count:number};
+export function emptyBag():(BagSlot|null)[]{
+  const bag=Array.from({length:BAG_SLOTS},()=>null as BagSlot|null);
+  bag[0]={kind:'weapon',id:'knife',clip:0,reserve:0};
+  return bag;
+}
+export function medCount(bag:(BagSlot|null)[]){
+  return bag.reduce((n,slot)=>n+(slot?.kind==='medkit'?slot.count:0),0);
+}
+export function liveWeapon(bag:(BagSlot|null)[],hand:number):Weapon{
+  const slot=bag[hand];
+  if(!slot||slot.kind!=='weapon')return 'knife';
+  if(slot.id==='knife')return 'knife';
+  return slot.clip>0?slot.id:'knife';
+}
+export function fillMagazine(slot:Extract<BagSlot,{kind:'weapon'}>){
+  const cap=ARMS[slot.id].capacity;
+  if(!cap||slot.clip>=cap||slot.reserve<=0)return false;
+  const take=Math.min(cap-slot.clip,slot.reserve);
+  slot.clip+=take;slot.reserve-=take;
+  return take>0;
+}
+export const HOUSES = {
+  shelter:{name:'敞棚',w:4,d:4,cost:1}, hut:{name:'小屋',w:5,d:5,cost:2},
+  hall:{name:'长屋',w:8,d:5,cost:3},
+};
+export interface Box extends Point {w:number;h:number;d:number}
+export interface Building extends Point {id:number;kind:House;owner:number;born:number;rot:Rot}
+export function normRot(rot:number):Rot{
+  const r=((Math.round(rot/90)*90)%360+360)%360;
+  return (r===90||r===180||r===270?r:0) as Rot;
+}
+function spin(dx:number,dz:number,rot:Rot){
+  if(rot===90)return {x:dz,z:-dx};
+  if(rot===180)return {x:-dx,z:-dz};
+  if(rot===270)return {x:-dz,z:dx};
+  return {x:dx,z:dz};
+}
+export function houseParts(b: Building):Box[] {
+  const rot=normRot(b.rot??0), {w,d}=HOUSES[b.kind], h=2.9;
+  const box=(ldx:number,ldy:number,ldz:number,lw:number,lh:number,ld:number)=>{
+    const p=spin(ldx,ldz,rot);
+    const size=spin(lw,ld,rot);
+    return {x:b.x+p.x,y:b.y+ldy,z:b.z+p.z,w:Math.abs(size.x),h:lh,d:Math.abs(size.z)};
+  };
+  const parts=[box(0,h,0,w+.25,.24,d+.25),box(0,h/2,-d/2,w,h,.2)];
+  for(const sign of [-1,1]){
+    if(b.kind==='shelter') parts.push(box(sign*(w/2-.1),h/2,d/2,.2,h,.2));
+    else {
+      parts.push(box(sign*w/2,h/2,0,.2,h,d));
+      const flank=(w-1.8)/2;
+      parts.push(box(sign*(w-flank)/2,h/2,d/2,flank,h,.2));
+    }
+  }
+  return parts;
+}
+export interface Site {name:string;grade:Grade;x:number;z:number;y:number}
+const site=(name:string,grade:Grade,x:number,z:number,y=0):Site=>({name,grade,x,z,y});
+export const SITES:Site[]=[
+  site('明德楼前广场','S',-27,-108),site('至臻楼 A 顶','S',76,22,25),site('至臻楼 B 顶','S',36,22,25),
+  site('行政楼一楼','A',55,104),site('知行楼','A',-46,104),
+  site('西南角广场','B',-180,150),site('试验田','B',161,105),
+  site('西北跑道','C',-168,-206),site('北路','D',-111,-276),site('北门步道','C',4,-251),
+  site('公寓北区','D',140,-198),site('食苑路口','C',175,-70),site('勤勉楼东','D',-113,-112),
+  site('文萃楼北','C',-58,-55),site('食坊路口','D',-200,59),site('东区宿舍','C',154,3),
+  site('中央步道','D',10,50),site('南门','C',22,165),site('东停车场','D',159,150),
+  site('北运动场东','D',-109,-206),site('西区花园','C',-156,104),site('东环路','D',225,-125),
+];
+/** 小房间优先南侧教学区；中型覆盖南半校园；全图用全部物资点。 */
+export const THEATER_SMALL_NAMES = ['行政楼一楼','知行楼','中央步道','南门','西区花园','试验田'];
+export const THEATER_MEDIUM_NAMES = [
+  '行政楼一楼','知行楼','中央步道','南门','西区花园','试验田','明德楼前广场',
+  '至臻楼 A 顶','至臻楼 B 顶','文萃楼北','东停车场','食苑路口','勤勉楼东',
+];
+export type Theater = {r:number;sites:Site[];label:string};
+export function theaterFor(count:number):Theater{
+  if(count<=4){
+    const sites=SITES.filter(s=>THEATER_SMALL_NAMES.includes(s.name));
+    return {r:155,sites,label:'小战区 · 南侧教学片区'};
+  }
+  if(count<=8){
+    const sites=SITES.filter(s=>THEATER_MEDIUM_NAMES.includes(s.name));
+    return {r:240,sites,label:'中型战区'};
+  }
+  return {r:RADII[0],sites:SITES,label:'全校区'};
+}
+export function placeLabel(p:Point){
+  if(p.y>20){
+    if(Math.hypot(p.x-76,p.z-22)<20)return '至臻楼 A · 屋顶';
+    if(Math.hypot(p.x-36,p.z-22)<20)return '至臻楼 B · 屋顶';
+    return '屋顶';
+  }
+  let best:Site|undefined,dist=Infinity;
+  for(const s of SITES){
+    const d=Math.hypot(s.x-p.x,s.z-p.z);
+    if(d<dist){dist=d;best=s;}
+  }
+  if(!best||dist>45)return p.y>3?'楼层':'地面';
+  const floor=best.y>10?'屋顶':p.y>4?'二楼':'一楼';
+  return `${best.name.replace(/顶$/,'')} · ${floor}`.replace(' · 屋顶 · 屋顶',' · 屋顶');
+}
+export interface Member extends Point {
+  id:number;name:string;team:number;hp:number;yaw:number;weapon:Weapon;shots:number;kills:number;
+  pick?:Point|null;ready?:boolean;
+}
+export interface Cache extends Point {id:number;grade:Grade}
+export interface Zone {
+  index:number;from:Circle;target:Circle;current:Circle;warnEnd:number;end:number;
+  finale?:boolean;finaleFrom?:Circle;finaleStart?:number;
+}
+export interface HitEvent {id:number;kind:'hit'|'elim';at:number}
+export interface HurtEvent {id:number;source:'gun'|'zone';dx:number;dz:number;amount:number;at:number;weapon?:Weapon}
+export interface DeathCard {
+  killer:string|null;weapon:Weapon|'zone'|null;wounds:{source:string;amount:number}[];
+}
+export interface Ping {id:number;team:number;x:number;y:number;z:number;danger:boolean;label:string;until:number}
+export interface Wound {source:string;weapon:Weapon|'zone';amount:number;at:number;from?:Point}
+export interface Input {forward:number;side:number;yaw:number;pitch:number;fire:boolean;sprint:boolean}
+export const IDLE:Input={forward:0,side:0,yaw:0,pitch:0,fire:false,sprint:false};
+export type Action =
+  | {type:'start'|'heal'|'jump'|'lobby'|'trigger'|'reload'|'ready'}
+  | {type:'loot';cacheId?:number}
+  | {type:'team';team:number}
+  | {type:'pick';x:number;z:number}
+  | {type:'build';kind:House;x?:number;z?:number;yaw?:number;rot?:Rot}
+  | {type:'equip';slot:number}
+  | {type:'ping';x:number;z:number;y?:number;danger?:boolean};
+export interface View {
+  code:string;host:number;self:number;phase:Phase;now:number;deadline:number;winner:number|null;
+  players:Member[];caches:Cache[];buildings:Building[];zone:Zone|null;
+  pick:Point|null;lootable:Cache|null;bag:(BagSlot|null)[];hand:number;
+  ammo:number;reserve:number;wood:number;meds:number;healAt:number;built:number;
+  buildable:Record<House,string|null>;notice:string;ack:number;
+  hits:HitEvent[];hurts:HurtEvent[];pings:Ping[];
+  theater:Theater;death:DeathCard|null;ready:boolean;
+}
+export const distance=(a:Point,b:Point)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z);
+/** 到当前安全区边界的平面距离：正值在圈外，负值在圈内。 */
+export const zoneGap=(p:{x:number;z:number},c:Circle)=>Math.hypot(p.x-c.x,p.z-c.z)-c.r;

@@ -31,7 +31,7 @@ import {clearance} from './handling-collision';
 import {Campaign} from './campaign/runner.ts';
 import {Dialogue} from './campaign/dialogue.ts';
 import {Journal} from './campaign/journal.ts';
-import {Inventory,ITEMS} from './campaign/inventory.ts';
+import {Inventory,ITEMS,SLOTS} from './campaign/inventory.ts';
 import {Qte} from './campaign/qte.ts';
 import {renderShop,SHOP_ENTRIES,type ShopEntry} from './campaign/shop.ts';
 import {playCredits,CREDITS} from './campaign/credits.ts';
@@ -78,12 +78,12 @@ interface BossAIState {mode:BossMode;t:number;from:THREE.Vector3;to:THREE.Vector
 type CampaignUnitSave={kind:'rifle'|'sniper'|'pistol'|'melee';health:number;dead:number;visible:boolean;position:{x:number;y:number;z:number};home:{x:number;y:number;z:number};cooldown:number;fire:number;speed:number;stuck:number;phase:number;aimBlend:number;};
 interface CampaignSaveData {
  name?:string;chapter?:number;step?:number;stepId?:string;legacyFireCompleted?:boolean;notes?:{chapter:number;text:string}[];
- bag?:{slots:(ItemId|null)[];counts?:number[]}|(ItemId|null)[];coins?:number;health?:number;
+ bag?:{slots:(ItemId|null)[];counts?:number[];clips?:number[]}|(ItemId|null)[];coins?:number;health?:number;reserve?:Record<string,number>;weapon?:WeaponId;heldSlot?:number;
  position?:{x:number;y:number;z:number};yaw?:number;pitch?:number;elapsed?:number;time?:number;stepTime?:number;install?:number;
  strengthActive?:boolean;flarePlaced?:boolean;flareLit?:boolean;c4Remaining?:number;c4Exploded?:boolean;relicTaken?:boolean;coverCharges?:number;
  vehicleHealth?:number;vehicleDestroyed?:boolean;vehiclePosition?:{x:number;y:number;z:number};vehicleYaw?:number;vehicleChapter?:number;
  covers?:{x:number;z:number;rot:number;hp:number}[];rescuedNpcIds?:string[];npcCasualties?:number;tugDownIds?:string[];
- pickups?:{item:ItemId;x:number;z:number;count:number}[];campaignUnits?:CampaignUnitSave[];
+ pickups?:{item:ItemId;x:number;z:number;count:number;clip?:number}[];campaignUnits?:CampaignUnitSave[];
  bossAI?:{mode:BossMode;t:number;from:{x:number;y:number;z:number};to:{x:number;y:number;z:number};phase:number};
  defenseWaves?:number;fireHeat?:number[];
 }
@@ -106,8 +106,8 @@ class Game {
  settingsFromPause=false;mapFromPlay=false;lastWeatherStage=-1;previousPosition=new THREE.Vector3(22,1,194);shadowAnchor=new THREE.Vector3(999,999,999);shadowTime=0;eyeHeight=.72;lookInput=new LookInput();locking=false;
  cls:ClassId='assault';armor=0;loadout:WeaponId[]=['ak','deagle','knife','letter'];
  starting=false;campaign!:Campaign;dialogue=new Dialogue();journal=new Journal();bag=new Inventory();
- coins=0;playerName='新生';crouch=false;pickups:{mesh:THREE.Group;item:ItemId;count?:number}[]=[];/** 物理查询管线是否已跑过至少一次 step；没跑过时 castRay 一律落空。 */physicsWarm=false;previousWeapon?:WeaponId;
- /** 手上拿着的物品格（急救包/ 食物 / 钥匙 / 工具）：选中不等于用掉，左键才用。*/
+ coins=0;playerName='新生';crouch=false;pickups:{mesh:THREE.Group;item:ItemId;count?:number;clip?:number}[]=[];/** 物理查询管线是否已跑过至少一次 step；没跑过时 castRay 一律落空。 */physicsWarm=false;previousWeapon?:WeaponId;
+ /** 手上拿着的格子：武器格也记在这里，同型号枪才能各自保留弹匣。耗材左键才用。*/
  heldSlot?:number;heldItem?:ItemId;heldProp?:THREE.Group;sprayTime=0;
  startCount=0;
  /** 操场加特林：200 发弹链、过热 30 s、换弹 4 s，靠射速控制。 */
@@ -536,6 +536,9 @@ class Game {
    if(typeof data.chapter!=='number')return false;
    if(data.name){this.playerName=data.name;this.journal.setPlayerName(data.name);}
    if(Array.isArray(data.bag))this.bag.load({slots:data.bag});else if(data.bag&&Array.isArray(data.bag.slots))this.bag.load(data.bag);
+   if(data.reserve&&typeof data.reserve==='object')this.reserve={...this.reserve,...data.reserve};
+   if(data.weapon&&Object.hasOwn(WEAPONS,data.weapon))this.weapon=data.weapon;
+   if(Number.isInteger(data.heldSlot)&&data.heldSlot!>=0&&data.heldSlot!<SLOTS)this.heldSlot=data.heldSlot;
    this.coins=data.coins??0;setCoins(this.coins);
    this.strengthActive=!!data.strengthActive;this.maxStamina=this.strengthActive?500:100;
    this.flareLit=!!data.flareLit;this.flarePlaced=!!data.flarePlaced;this.syncPlacedFlare();
@@ -570,7 +573,7 @@ class Game {
    if(waitingForTug)for(const [i,item] of this.bag.items.entries())if(item==='lighter')this.bag.takeAt(i);
    // campaign.restore 会重进当前步骤、把 pickup 步骤的道具先摆一遍（runner.ts:86），
    // 这里再按存档摆一次就会叠成两份（小刀变成两把）。同一件东西 1.2 m 内已经有就跳过。
-   for(const pick of data.pickups??[])if(!(waitingForTug&&pick.item==='lighter')&&(pick.item!=='katana'||this.relicTaken)&&Object.hasOwn(ITEMS,pick.item)&&Number.isFinite(pick.x)&&Number.isFinite(pick.z)&&!this.pickups.some(p=>p.item===pick.item&&Math.hypot(p.mesh.position.x-pick.x,p.mesh.position.z-pick.z)<1.2))this.spawnPickup(pick.item,pick.x,pick.z,pick.count);
+   for(const pick of data.pickups??[])if(!(waitingForTug&&pick.item==='lighter')&&(pick.item!=='katana'||this.relicTaken)&&Object.hasOwn(ITEMS,pick.item)&&Number.isFinite(pick.x)&&Number.isFinite(pick.z)&&!this.pickups.some(p=>p.item===pick.item&&Math.hypot(p.mesh.position.x-pick.x,p.mesh.position.z-pick.z)<1.2))this.spawnPickup(pick.item,pick.x,pick.z,pick.count,(pick as {clip?:number}).clip);
    for(const cover of (data.covers??[]).slice(0,20))if([cover.x,cover.z,cover.rot,cover.hp].every(Number.isFinite))this.addCover(cover.x,cover.z,cover.rot,Math.max(1,cover.hp));
    this.recoverLegacyCampaignItems(data);
    return true;
@@ -630,16 +633,38 @@ class Game {
   const campaignUnits=this.drones.filter(d=>d.stage===Game.CAMPAIGN_STAGE).map(d=>({kind:d.kind??'rifle',health:d.health,dead:d.dead,visible:d.mesh.visible,position:{x:d.mesh.position.x,y:d.mesh.position.y,z:d.mesh.position.z},home:{x:d.home.x,y:d.home.y,z:d.home.z},cooldown:d.cooldown,fire:d.fire,speed:d.speed,stuck:d.stuck,phase:d.phase,aimBlend:d.aimBlend}));
   const bossAI=this.bossAI?{mode:this.bossAI.mode,t:this.bossAI.t,from:{x:this.bossAI.from.x,y:this.bossAI.from.y,z:this.bossAI.from.z},to:{x:this.bossAI.to.x,y:this.bossAI.to.y,z:this.bossAI.to.z},phase:this.bossAI.phase}:undefined;
   const vp=this.vehicle.position;
-  const data={name:this.playerName,...this.campaign.snapshot(),bag:this.bag.toJSON(),coins:this.coins,health:this.health,position:{x:p.x,y:p.y,z:p.z},yaw:this.yaw,pitch:this.pitch,elapsed:this.elapsed,strengthActive:this.strengthActive,flareLit:this.flareLit,flarePlaced:this.flarePlaced,c4Remaining:this.c4Remaining,c4Exploded:this.c4Exploded,relicTaken:this.relicTaken,coverCharges:this.coverCharges,vehicleHealth:this.vehicleHealth,vehicleDestroyed:this.vehicleDestroyed,vehiclePosition:this.vehicleChapter>=0?{x:vp.x,y:vp.y,z:vp.z}:undefined,vehicleYaw:this.vehicleYaw,vehicleChapter:this.vehicleChapter,covers:this.covers.map(v=>({x:v.mesh.position.x,z:v.mesh.position.z,rot:v.mesh.rotation.y,hp:v.hp})),rescuedNpcIds:[...this.rescuedNpcIds],npcCasualties:this.npcCasualties,tugDownIds:[...this.tugDownIds],pickups:this.pickups.map(v=>({item:v.item,x:v.mesh.position.x,z:v.mesh.position.z,count:v.count??1})),campaignUnits,bossAI,defenseWaves:this.defenseWaves,fireHeat:this.fire?.snapshot()};
+  const data={name:this.playerName,...this.campaign.snapshot(),bag:this.bag.toJSON(),reserve:{...this.reserve},weapon:this.weapon,heldSlot:this.heldSlot,coins:this.coins,health:this.health,position:{x:p.x,y:p.y,z:p.z},yaw:this.yaw,pitch:this.pitch,elapsed:this.elapsed,strengthActive:this.strengthActive,flareLit:this.flareLit,flarePlaced:this.flarePlaced,c4Remaining:this.c4Remaining,c4Exploded:this.c4Exploded,relicTaken:this.relicTaken,coverCharges:this.coverCharges,vehicleHealth:this.vehicleHealth,vehicleDestroyed:this.vehicleDestroyed,vehiclePosition:this.vehicleChapter>=0?{x:vp.x,y:vp.y,z:vp.z}:undefined,vehicleYaw:this.vehicleYaw,vehicleChapter:this.vehicleChapter,covers:this.covers.map(v=>({x:v.mesh.position.x,z:v.mesh.position.z,rot:v.mesh.rotation.y,hp:v.hp})),rescuedNpcIds:[...this.rescuedNpcIds],npcCasualties:this.npcCasualties,tugDownIds:[...this.tugDownIds],pickups:this.pickups.map(v=>({item:v.item,x:v.mesh.position.x,z:v.mesh.position.z,count:v.count??1,clip:v.clip??0})),campaignUnits,bossAI,defenseWaves:this.defenseWaves,fireHeat:this.fire?.snapshot()};
   try{localStorage.setItem(CAMPAIGN_KEY,JSON.stringify(data));}catch{}
+ }
+ /** 当前开火用的背包格：优先 heldSlot，否则找第一把同型号枪。 */
+ weaponSlot(){
+  if(this.heldSlot!==undefined){
+   const id=this.bag.at(this.heldSlot);
+   if(id&&ITEMS[id].weapon===this.weapon)return this.heldSlot;
+  }
+  return this.bag.items.findIndex(id=>!!id&&ITEMS[id].weapon===this.weapon);
+ }
+ clipAmmo(){
+  const slot=this.weaponSlot();
+  if(slot>=0)return this.bag.clipAt(slot);
+  return this.ammo[this.weapon]??0;
+ }
+ setClipAmmo(n:number){
+  const slot=this.weaponSlot();
+  if(slot>=0)this.bag.setClip(slot,n);
+  this.ammo[this.weapon]=Math.max(0,Math.round(n));
  }
  syncLoadout(){
   const weapons=this.bag.items.map(id=>id?ITEMS[id].weapon:undefined).filter((w):w is WeaponId=>!!w);
   this.loadout=[...new Set(weapons),'letter'];
   if(!this.loadout.includes(this.weapon)&&this.weapon!=='fists'){
    this.weapon=this.loadout[0];this.reloadTime=0;
+   const slot=this.bag.items.findIndex(id=>!!id&&ITEMS[id].weapon===this.weapon);
+   if(slot>=0)this.heldSlot=slot;
    this.avatar?.setWeapon(this.weapon);this.equipment.build(this.weapon);
   }
+  const live=this.weaponSlot();
+  if(live>=0)this.ammo[this.weapon]=this.bag.clipAt(live);
  }
  syncSlots(){
   const items=this.bag.items;
@@ -687,7 +712,7 @@ class Game {
   }
   let slot=-1;
   for(let i=0;i<n;i++){
-   slot=this.bag.add(pick.item);
+   slot=this.bag.add(pick.item,{clip:i===0?(pick.clip??0):0});
    if(slot<0)break;
   }
   if(slot<0){this.toast('十个格子都满了 · 按 G 丢掉一件再来。');return;}
@@ -696,7 +721,7 @@ class Game {
   this.toast(`拾取：${ITEMS[pick.item].name}`);
   this.syncLoadout();this.syncSlots();this.campaign.completePickup(pick.item);
   const weapon=ITEMS[pick.item].weapon;
-  if(weapon)this.switchWeapon(weapon);
+  if(weapon){this.heldSlot=slot;this.heldItem=undefined;this.clearHeldProp();this.switchWeapon(weapon);}
  }
  private pickupReachable(mesh:THREE.Object3D,maxDistance=4.2){
   const p=this.player.translation(),from=this.camera.position.clone();
@@ -710,21 +735,22 @@ class Game {
  dropActive(){
   if(this.mode!=='campaign'||!this.active||this.paused||this.driving)return;
   // 手上正拿着东西就丢拿着的；否则丢当前武器那一格
-  const index=this.heldSlot!==undefined?this.heldSlot:this.bag.items.findIndex(id=>!!id&&!!ITEMS[id].weapon&&ITEMS[id].weapon===this.weapon);
+  const index=this.heldSlot!==undefined?this.heldSlot:this.weaponSlot();
   if(index<0){this.toast('这一格不能丢。');return;}
   const holding=this.bag.at(index);
   if(!holding||!ITEMS[holding].droppable){this.toast('这一格不能丢。');return;}
   const count=this.bag.countAt(index);
+  const clip=this.bag.clipAt(index);
   const id=this.bag.removeAt(index);
   if(!id){this.toast('这一格不能丢。');return;}
-  if(this.heldSlot===index)this.clearHeldProp();
+  if(this.heldSlot===index){this.heldSlot=undefined;this.heldItem=undefined;this.clearHeldProp();}
   const p=this.player.translation();
   const forward=new THREE.Vector3(-Math.sin(this.yaw),0,-Math.cos(this.yaw)).multiplyScalar(1.1);
-  this.spawnPickup(id,p.x+forward.x,p.z+forward.z,count);
+  this.spawnPickup(id,p.x+forward.x,p.z+forward.z,count,ITEMS[id].kind==='weapon'?clip:0);
   this.toast(`丢弃：${ITEMS[id].name}`);
   this.syncLoadout();this.syncSlots();
  }
- spawnPickup(item:ItemId,x:number,z:number,count=1){
+ spawnPickup(item:ItemId,x:number,z:number,count=1,clip=0){
   const def=ITEMS[item];
   const group=new THREE.Group();
   const color=def.kind==='weapon'?'#8fa89a':def.kind==='food'?'#c79a5a':def.kind==='heal'?'#cfdcc4':def.kind==='ammo'?'#b7c3a3':'#d8c489';
@@ -745,7 +771,7 @@ class Game {
   // dropHeight 的射线全部落空、退回 y=0，东西于是陷进楼板。打上标记，等第一帧物理跑完再贴一次地。
   group.userData.needsGroundY=true;
   this.scene.add(group);
-  this.pickups.push({mesh:group,item,count:Math.max(1,count)});
+  this.pickups.push({mesh:group,item,count:Math.max(1,count),clip:ITEMS[item].kind==='weapon'?Math.max(0,Math.round(clip)):0});
   // 有模型的物品使用实物模型；缺少资源时才显示占位块。
   dressPickup(group,item);
  }
@@ -868,7 +894,7 @@ class Game {
     if(step.boss&&cursor===1){
      // Boss：一只，体积更大、血更厚、近战更痛
      drone.health=step.boss.hp;
-      drone.mesh.scale.setScalar(/龙/.test(step.boss.name)?1.25:2.4);
+      drone.mesh.scale.setScalar(/龙/.test(step.boss.name) ? .72 : 2.4);
      drone.power=24;
      drone.cooldown=1.6;
      this.bossState={name:step.boss.name,max:step.boss.hp,index:this.drones.indexOf(drone),phase:0};
@@ -1087,18 +1113,18 @@ class Game {
     coins:()=>this.coins,
     owned:(id:string)=>{
      const entry=SHOP_ENTRIES.find(e=>e.id===id);
-     if(!entry||entry.kind!=='weapon'||!entry.weapon)return false;
-     return this.bag.has(entry.weapon as ItemId);
+     // 同型号枪可再买一把，各占一格；商店不再用「已拥有」锁死武器。
+     if(!entry||entry.kind!=='weapon')return false;
+     return false;
     },
      checkout:(items:{entry:ShopEntry;quantity:number}[])=>{
       const total=items.reduce((sum,item)=>sum+item.entry.price*item.quantity,0);
       if(total>this.coins){this.toast('金币不够，清理采购清单后再结算。');return false;}
-      const inventory=new Inventory(),weapons=new Set<string>();inventory.load(this.bag.toJSON());
+      const inventory=new Inventory();inventory.load(this.bag.toJSON());
       for(const {entry,quantity} of items){
        if(quantity<1||!Number.isInteger(quantity))return false;
        if(entry.kind==='weapon'&&entry.weapon){
-        if(quantity!==1||weapons.has(entry.id)||this.bag.has(entry.weapon as ItemId)){this.toast(`${entry.name} 已经拥有，不能重复购买。`);return false;}
-        weapons.add(entry.id);
+        if(quantity!==1){this.toast('武器一次只能买一把。');return false;}
         if(inventory.add(entry.weapon as ItemId)<0){this.toast('背包满了，先按 G 丢掉一样。');return false;}
        }else if(entry.kind==='item'&&entry.item){
         for(let n=0;n<quantity;n++)if(inventory.add(entry.item)<0){this.toast('背包满了，先按 G 丢掉一样。');return false;}
@@ -1107,7 +1133,7 @@ class Game {
       this.coins-=total;
       for(const {entry,quantity} of items)for(let n=0;n<quantity;n++){
        if(entry.kind==='ammo'&&entry.weapon)this.reserve[entry.weapon]=(this.reserve[entry.weapon]??0)+(entry.n??60);
-       else if(entry.kind==='weapon'&&entry.weapon)this.bag.add(entry.weapon as ItemId);
+       else if(entry.kind==='weapon'&&entry.weapon)this.bag.add(entry.weapon as ItemId,{clip:0});
        else if(entry.id==='cover')this.coverCharges++;
        else if(entry.item)this.bag.add(entry.item);
       }
@@ -1725,8 +1751,9 @@ class Game {
   }
   for(const [item,count] of piles)lay(item,count);
   for(const gun of reward.weapons??[]){
-   lay(gun.id as ItemId);
-   this.ammo[gun.id]=gun.ammo;this.reserve[gun.id]=(this.reserve[gun.id]??0)+gun.reserve;
+   const spot=scatterSpot(at.x,at.z,n++);
+   this.spawnPickup(gun.id as ItemId,spot.x,spot.z,1,gun.ammo);
+   this.reserve[gun.id]=(this.reserve[gun.id]??0)+gun.reserve;
   }
   for(const box of reward.ammo??[])this.reserve[box.id]=(this.reserve[box.id]??0)+box.n;
   if(piles.size||reward.weapons?.length)this.toast('战利品已经放在地上了 · 按 C 自己捡');
@@ -1960,7 +1987,7 @@ class Game {
   $('inventory-grid').innerHTML=this.bag.items.map((id,i)=>{
    const def=id?ITEMS[id]:undefined;
    const n=this.bag.countAt(i);
-   const detail=!def?'空格':def.kind==='weapon'?(def.weapon?`${WEAPONS[def.weapon as WeaponId].name} · ${this.ammo[def.weapon]} / ${this.reserve[def.weapon]}`:'近战装备'):def.kind==='heal'||def.kind==='food'?`回血 ${def.heal??0}${n>1?` · 叠 ${n}`:''}`:def.kind==='key'?(def.note??'任务物品'):def.name;
+   const detail=!def?'空格':def.kind==='weapon'?(def.weapon?`${WEAPONS[def.weapon as WeaponId].name} · ${this.bag.clipAt(i)} / ${this.reserve[def.weapon]??0}`:'近战装备'):def.kind==='heal'||def.kind==='food'?`回血 ${def.heal??0}${n>1?` · 叠 ${n}`:''}`:def.kind==='key'?(def.note??'任务物品'):def.name;
    return `<button class="inventory-item" data-slot="${i}">${i+1} / ${def?def.name:'空'}<small>${detail}</small></button>`;
   }).join('');
   $('supplies').textContent=`护甲 ${Math.round(this.armor)} · 选中物品格后按左键使用；枪械切换到手上即可。`;
@@ -2064,8 +2091,27 @@ class Game {
   }
  }
  remaining(){return this.drones.filter(d=>!d.ally&&d.stage===this.stage&&d.health>0).length;}
- switchWeapon(id:WeaponId){this.bladeCharge=undefined;if(id!=='fists'&&this.loadout.includes(id)&&this.heldSlot!==undefined){this.heldSlot=undefined;this.clearHeldProp();}if(this.weapon===id)return;if(id!=='fists'&&!this.loadout.includes(id))return;if(this.mode==='explore'&&id!=='letter')return;if(id!=='letter'&&this.weapon==='letter'&&this.mode==='explore')return;this.weapon=id;this.reloadTime=0;this.aim=false;this.avatar?.setWeapon(id);this.equipment.build(id);this.equipment.root.visible=(this.mode==='campaign'||id==='letter')&&id!=='fists';this.sound.tone(240,.055,.07);if(id==='board')this.toast('单板已装备：雪地上按 Shift 加速滑行，左右移动转向，松开前进减速。');if(id==='fists')this.toast('空手 · 手上没有武器了。');}
- /** 选中五格背包中的一格：枪切枪、急救包与食物左键即用、钥匙格切空手。 */
+ switchWeapon(id:WeaponId){
+  this.bladeCharge=undefined;
+  if(id!=='fists'&&this.loadout.includes(id)&&this.heldSlot!==undefined){
+   const held=this.bag.at(this.heldSlot);
+   // 切枪时保留武器格；只清掉手上的耗材/工具。
+   if(held&&ITEMS[held].kind!=='weapon'){this.heldSlot=undefined;this.clearHeldProp();}
+  }
+  if(this.weapon===id){
+   if(WEAPONS[id].capacity)this.ammo[id]=this.clipAmmo();
+   return;
+  }
+  if(id!=='fists'&&!this.loadout.includes(id))return;
+  if(this.mode==='explore'&&id!=='letter')return;
+  if(id!=='letter'&&this.weapon==='letter'&&this.mode==='explore')return;
+  this.weapon=id;this.reloadTime=0;this.aim=false;
+  if(WEAPONS[id].capacity)this.ammo[id]=this.clipAmmo();
+  this.avatar?.setWeapon(id);this.equipment.build(id);this.equipment.root.visible=(this.mode==='campaign'||id==='letter')&&id!=='fists';this.sound.tone(240,.055,.07);
+  if(id==='board')this.toast('单板已装备：雪地上按 Shift 加速滑行，左右移动转向，松开前进减速。');
+  if(id==='fists')this.toast('空手 · 手上没有武器了。');
+ }
+ /** 选中十格背包中的一格：枪切枪并记住弹匣格、耗材拿到手上、钥匙格切空手。 */
  selectSlot(index:number){
   if(this.mode!=='campaign'||!this.active||this.paused||this.driving)return;
   const id=this.bag.at(index);
@@ -2076,7 +2122,13 @@ class Game {
   // 耗材、钥匙、工具都不再“一切就后用”：先拿到手上，左键才动手。
   if(def&&(def.kind==='heal'||def.kind==='food'||def.kind==='key'||def.kind==='tool')){this.holdItem(index);return;}
   const weapon=def?.weapon;
-  if(weapon){this.switchWeapon(weapon);return;}
+  if(weapon){
+   this.heldItem=undefined;this.clearHeldProp();
+   this.heldSlot=index;
+   this.switchWeapon(weapon);
+   this.syncSlots();
+   return;
+  }
   this.releaseHeld();this.switchWeapon('fists');
  }
  /** 拿在手上：右手模型换成物件本身，左键才触发使用。*/
@@ -2228,7 +2280,7 @@ class Game {
   this.syncLoadout();this.syncSlots();
   return true;
  }
- reload(){if(this.mode==='explore')return;const w=WEAPONS[this.weapon];if(this.reloadTime>0||!w.capacity||this.ammo[this.weapon]>=w.capacity||this.reserve[this.weapon]<=0)return;this.reloadTime=w.reload;this.sound.reload(this.weapon==='ak'||this.weapon==='thompson'||this.weapon==='awp'?'rifle':this.weapon==='m72'?'shotgun':'pistol');}
+ reload(){if(this.mode==='explore')return;const w=WEAPONS[this.weapon];const clip=this.clipAmmo();if(this.reloadTime>0||!w.capacity||clip>=w.capacity||(this.reserve[this.weapon]??0)<=0)return;this.reloadTime=w.reload;this.sound.reload(this.weapon==='ak'||this.weapon==='thompson'||this.weapon==='awp'?'rifle':this.weapon==='m72'?'shotgun':'pistol');}
   private shotAimHit(origin:THREE.Vector3,direction:THREE.Vector3,range:number){
    const endpoint=origin.clone().addScaledVector(direction,range),solids=this.campus.solidIndex.query(origin,endpoint,.12);
    const targets=[...solids,...(this.vehicle.visible?[this.vehicle]:[]),...this.drones.filter(d=>d.health>0&&d.mesh.visible).map(d=>d.hitProxy??d.mesh)];
@@ -2240,7 +2292,7 @@ class Game {
     const barrel=this.firingMuzzle.clone().sub(this.firstPersonEye),distance=barrel.length();
     if(this.sceneClearance(this.firstPersonEye,barrel,distance,.035)<distance-.01)return;
   }
-  if(w.capacity&&this.ammo[this.weapon]<=0){this.reload();return;}if(w.capacity)this.ammo[this.weapon]--;this.shotCooldown=w.interval;this.equipment.fire();this.sound.shot(this.weapon);
+  if(w.capacity&&this.clipAmmo()<=0){this.reload();return;}if(w.capacity)this.setClipAmmo(this.clipAmmo()-1);this.shotCooldown=w.interval;this.equipment.fire();this.sound.shot(this.weapon);
   const direction=new THREE.Vector3();this.camera.getWorldDirection(direction);const origin=this.camera.position.clone();
   if(this.weapon==='m72'){
      const hit=this.shotAimHit(origin,direction,w.range);
@@ -2614,9 +2666,9 @@ class Game {
   */
  /**
   * 飞天恶龙：在自己的巡逻区盘旋，不随玩家位移平移。
-  * hover 盘旋 2 s（悬在 8 m 左右、以固定速度绕出生区转）→ dive 俯冲 0.9 s（路过玩家 3 m 内造成伤害，
-  * → sweep 尾扫（落地 1.2 s，8 m 内 30 伤害）→ 回到 hover。
-  * 血量低于 25 % 时盘旋高度掉到 6 m、俯冲间隔减半——翅膀受伤，飞不稳了。
+  * hover 盘旋约 4–5 s（悬在 8 m 左右、以固定速度绕出生区转）→ telegraph 蓄势 → dive 俯冲约 1.1 s（掠过玩家附近后继续飞离，
+  * 3 m 内造成伤害）→ sweep 尾扫（落地 1.1 s，8 m 内造成伤害）→ 回到 hover。
+  * 血量低于 25 % 时盘旋半径缩到 11 m、高度降到 5.2 m，俯冲间隔缩短。
   */
  updateFlyingBoss(d:Drone,dt:number,phase:number,flat:THREE.Vector3,ai:{mode:'idle'|'telegraph'|'leap'|'stagger'|'slam';t:number;from:THREE.Vector3;to:THREE.Vector3;phase:number}){
   ai.t-=dt;
@@ -2634,22 +2686,28 @@ class Game {
   switch(ai.mode){
     case 'idle':{
      // 绕初始巡逻区自行盘旋；玩家移动不会拖着它一起平移。
-     const a=this.simTime*.34+d.phase,radius=phase===3?6.5:9;
+      const a=this.simTime*.27+d.phase,radius=phase===3?11:14;
      const target=new THREE.Vector3(d.home.x+Math.cos(a)*radius,hoverY+Math.sin(this.simTime*1.2+d.phase)*.55,d.home.z+Math.sin(a)*radius);
      const delta=target.sub(d.mesh.position),distance=delta.length(),step=Math.min(distance,4.2*dt);
      if(distance>.001)d.mesh.position.addScaledVector(delta,step/distance);
      d.speed=4.2;d.mesh.lookAt(d.home.x,hoverY,d.home.z);
-    if(ai.t<=0){ai.from.copy(d.mesh.position);ai.to.copy(flat);ai.mode='telegraph';ai.t=phase===3?.35:.5;this.sound.tone(120,.4,.25,70,'sawtooth');}
+     if(ai.t<=0){
+      ai.from.copy(d.mesh.position);
+      const towardPlayer=new THREE.Vector3(flat.x-d.mesh.position.x,0,flat.z-d.mesh.position.z);
+      if(towardPlayer.lengthSq()<.001)towardPlayer.set(0,0,-1).applyAxisAngle(new THREE.Vector3(0,1,0),d.mesh.rotation.y);
+      ai.to.copy(flat).addScaledVector(towardPlayer.normalize(),5);
+      ai.mode='telegraph';ai.t=phase===3?.7:.95;this.sound.tone(120,.4,.25,70,'sawtooth');
+     }
     break;
    }
    case 'telegraph':{
     d.speed=0;
     d.mesh.position.y+=Math.sin(this.simTime*22)*.06;
-    if(ai.t<=0){ai.mode='leap';ai.t=phase===3?.55:.9;this.sound.noise(.4,.5,900,'highpass');}
+     if(ai.t<=0){ai.mode='leap';ai.t=phase===3?.75:1.15;this.sound.noise(.4,.5,900,'highpass');}
     break;
    }
    case 'leap':{
-    const span=phase===3?.55:.9;
+     const span=phase===3?.75:1.15;
     const u=1-Math.max(0,ai.t)/span;
     const pos=ai.from.clone().lerp(ai.to,u);
     pos.y=THREE.MathUtils.lerp(ai.from.y,2.4,u);
@@ -2660,7 +2718,7 @@ class Game {
     if(near<3&&!d.mesh.userData.diveHit){d.mesh.userData.diveHit=true;this.damage(32);}
     if(ai.t<=0){
      this.debris(ai.to.clone().setY(.6));this.sound.noise(.5,.5,320,'lowpass');
-     ai.mode='slam';ai.t=1.2;
+      ai.mode='slam';ai.t=1.1;
     }
     break;
    }
@@ -2669,7 +2727,7 @@ class Game {
     d.speed=0;
     if(!d.mesh.userData.swept&&Math.hypot(p.x-d.mesh.position.x,p.z-d.mesh.position.z)<8){d.mesh.userData.swept=true;this.damage(18);this.toast('龙尾扫过来了。');}
     if(ai.t<=0){
-     ai.mode='idle';ai.t=phase===3?1.6:2.6;
+      ai.mode='idle';ai.t=phase===3?2.8:4.4+Math.sin(this.simTime*.31+d.phase)*.8;
      d.mesh.userData.diveHit=false;d.mesh.userData.swept=false;
      ai.from.copy(d.mesh.position);
      this.debris(d.mesh.position.clone().setY(.5));
@@ -3121,7 +3179,7 @@ class Game {
   if(this.mode==='campaign')this.updateCampaign(dt);
   this.updateFire(dt);
   this.pulseAed();setTugVisible(this.mode==='campaign'&&this.campaign.active&&(this.campaign.stepDef?.id==='lighter-prize'||this.campaign.stepDef?.id==='tug'||this.campaign.stepDef?.id==='list'));if(this.activeQte){const q=this.activeQte;q.update(dt);if(q.id==='fire')q.onKey('KeyF',this.keys.has('KeyF'));}
-  this.shotCooldown=Math.max(0,this.shotCooldown-dt);if(this.reloadTime>0){this.reloadTime-=dt;if(this.reloadTime<=0){const need=WEAPONS[this.weapon].capacity-this.ammo[this.weapon],amount=Math.min(need,this.reserve[this.weapon]);this.ammo[this.weapon]+=amount;this.reserve[this.weapon]-=amount;this.sound.reload(this.weapon==='ak'||this.weapon==='thompson'?'rifle':this.weapon==='awp'?'rifle':this.weapon==='m72'?'shotgun':'pistol');}}
+  this.shotCooldown=Math.max(0,this.shotCooldown-dt);if(this.reloadTime>0){this.reloadTime-=dt;if(this.reloadTime<=0){const need=WEAPONS[this.weapon].capacity-this.clipAmmo(),amount=Math.min(need,this.reserve[this.weapon]??0);this.setClipAmmo(this.clipAmmo()+amount);this.reserve[this.weapon]=(this.reserve[this.weapon]??0)-amount;this.sound.reload(this.weapon==='ak'||this.weapon==='thompson'?'rifle':this.weapon==='awp'?'rifle':this.weapon==='m72'?'shotgun':'pistol');}}
   if(this.firing&&(this.weapon==='ak'||this.weapon==='thompson'))this.shoot();
    this.updateBladeWaves(dt);this.rockets.update(dt,[...this.campus.solids,...this.campus.groundSurfaces,...(this.vehicle.visible?[this.vehicle]:[]),...this.drones.filter(d=>d.health>0&&d.mesh.visible).map(d=>d.hitProxy??d.mesh)]);
    for(let i=this.arrows.length-1;i>=0;i--){const a=this.arrows[i],old=a.mesh.position.clone();a.velocity.y-=9.81*dt;const step=a.velocity.clone().multiplyScalar(dt),stepLength=step.length(),stepDirection=step.clone().normalize(),hit=this.shotAimHit(old,stepDirection,stepLength);if(hit){this.castShot(old,stepDirection,stepLength+.02,WEAPONS.bow.damage);a.life=0;}a.mesh.position.add(step);a.mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),a.velocity.clone().normalize());a.life-=dt;if(a.life<=0||a.mesh.position.y<0){this.scene.remove(a.mesh);a.mesh.geometry.dispose();(a.mesh.material as THREE.Material).dispose();this.arrows.splice(i,1);}}
@@ -3160,12 +3218,13 @@ class Game {
   // 手上拿着急救包/食物/工具箱时，右下角就写这个物件的名字，不再一律显示“空手”。
   const heldName=this.heldItem?ITEMS[this.heldItem].name:undefined;
   $('weapon-label').textContent=WEAPONS[this.weapon].name;
-  const mag=heldName?-1:WEAPONS[this.weapon].capacity?this.ammo[this.weapon]:-1;if(mag!==this.lastAmmo){if(this.lastAmmo>=0&&mag>=0){const box=$('ammo');box.classList.remove('bump');void box.offsetWidth;box.classList.add('bump');}this.lastAmmo=mag;}
- if(WEAPONS[this.weapon].capacity)$('hud').classList.toggle('low-ammo',this.ammo[this.weapon]<=Math.max(1,Math.round(WEAPONS[this.weapon].capacity*.25))&&this.reloadTime<=0);else $('hud').classList.remove('low-ammo');
+  const liveClip=this.clipAmmo();
+  const mag=heldName?-1:WEAPONS[this.weapon].capacity?liveClip:-1;if(mag!==this.lastAmmo){if(this.lastAmmo>=0&&mag>=0){const box=$('ammo');box.classList.remove('bump');void box.offsetWidth;box.classList.add('bump');}this.lastAmmo=mag;}
+ if(WEAPONS[this.weapon].capacity)$('hud').classList.toggle('low-ammo',liveClip<=Math.max(1,Math.round(WEAPONS[this.weapon].capacity*.25))&&this.reloadTime<=0);else $('hud').classList.remove('low-ammo');
  $('hud').classList.toggle('low-health',this.health<=35);$('hud').classList.toggle('hurt-mid',this.health<=65&&this.health>35);$('hud').classList.toggle('hurt-low',this.health<=35);$('hud').classList.toggle('firing',this.firing);$('hud').classList.toggle('reloading',this.reloadTime>0);
- $('ammo').innerHTML=WEAPONS[this.weapon].capacity?`${String(this.ammo[this.weapon]).padStart(2,'0')} <small>/ ${this.reserve[this.weapon]}</small>`:`${this.weapon==='board'&&this.weather==='snow'?Math.round(this.boardSpeed*3.6):'—'} <small>${this.weapon==='board'&&this.weather==='snow'?'km/h':'近战'}</small>`;
+ $('ammo').innerHTML=WEAPONS[this.weapon].capacity?`${String(liveClip).padStart(2,'0')} <small>/ ${this.reserve[this.weapon]??0}</small>`:`${this.weapon==='board'&&this.weather==='snow'?Math.round(this.boardSpeed*3.6):'—'} <small>${this.weapon==='board'&&this.weather==='snow'?'km/h':'近战'}</small>`;
   if(heldName)$('ammo').innerHTML=`<span class="held-item">${ITEMS[this.heldItem!].name}</span><small>拿在手上 · 左键使用</small>`;
-  const bar=$('slot-bar').querySelectorAll<HTMLElement>('.slot');bar.forEach((el,i)=>{const id=this.bag.items[i];el.classList.toggle('active',i===(this.heldSlot!==undefined?this.heldSlot:this.bag.items.findIndex(x=>!!x&&ITEMS[x].weapon===this.weapon)));const n=this.bag.countAt(i);const tag=el.querySelector<HTMLElement>('i');if(tag)tag.textContent=n>1?`×${n}`:'';});$('crosshair').classList.toggle('aim',this.aimActive);$('reticle-label').textContent=this.reloadTime>0?(this.weapon==='m72'?'正在更换发射筒':'正在换弹'):this.equipment.obstruction>.58?'枪口受阻':'';
+  const bar=$('slot-bar').querySelectorAll<HTMLElement>('.slot');bar.forEach((el,i)=>{const id=this.bag.items[i];el.classList.toggle('active',i===(this.heldSlot!==undefined?this.heldSlot:this.weaponSlot()));const n=this.bag.countAt(i);const tag=el.querySelector<HTMLElement>('i');if(tag)tag.textContent=n>1?`×${n}`:'';});$('crosshair').classList.toggle('aim',this.aimActive);$('reticle-label').textContent=this.reloadTime>0?(this.weapon==='m72'?'正在更换发射筒':'正在换弹'):this.equipment.obstruction>.58?'枪口受阻':'';
   $('movement-label').textContent=({idle:'',quiet:'静步',walk:'行走',sprint:'奔跑',crouch:'蹲行',prone:'匍匐',air:this.vy>0?'起跳':'腾空'}[this.motion.gait])+(Math.abs(this.lean)>.1?this.lean<0?' · 左探头':' · 右探头':'');
    const q=OBJECTIVES[this.stage];
    const fire=this.mode==='campaign'&&this.campaign.stepDef.qte==='fire'?this.fire:undefined;

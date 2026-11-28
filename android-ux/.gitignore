@@ -1,0 +1,4 @@
+.build/
+dist/*
+!dist/minghu-inventory.apk
+.debug.keystore

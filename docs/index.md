@@ -16,6 +16,8 @@ docs/
 │   ├── design-history.md            战役重制历史设计稿（仅作讨论记录）
 │   └── implementation-plan-history.md  已完成的历史施工计划
 ├── design/
+│   ├── battle-royale.md             多人房间、按人数战区、选点、物资、建造、决赛圈与标点
+│   ├── android-inventory.md         安卓 FPS 竞品调研、触屏背包设计与独立演练
 │   ├── character-realism.md         人物与装备写实化设计记录
 │   ├── bugfix-plan.md               2026-11-20 历史缺陷台账与施工记录
 │   ├── bugfix-round4.md             2026-11-21 第四轮历史缺陷台账
@@ -33,6 +35,9 @@ docs/
 
 ## 按任务阅读
 
+- **开房与组队比赛**见[明湖生存赛玩法与运行](design/battle-royale.md)，包含局域网加入方式、材料消耗和缩圈时间表。
+
+- **体验安卓装备切换**：打开[竞品调研与安卓背包设计](design/android-inventory.md)，可安装独立 APK 或在浏览器体验同一套横屏界面。
 - **首次运行项目**：先看 [`项目概览`](project/overview.md)，再从 [`应用入口`](../last-light/README.md)启动开发服务器。
 - **了解或修改单人战役**：看 [`当前玩法`](campaign/current-gameplay.md)；改章节时以 `last-light/src/campaign/script.ts`、`runner.ts` 为准。
 - **安排滑板、C4、操场点火与模型动作改造**：看 [`2026-11-24 专项调研与计划`](campaign/gameplay-upgrade-plan-2026-11-24.md)，包含北楼北侧点位、交互顺序、Blender 制作与验收；含首轮实现与待验收差异。

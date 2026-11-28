@@ -33,9 +33,9 @@ export const ITEMS:Record<ItemId, ItemDef>={
  'ammo-rocket':{id:'ammo-rocket',name:'火箭弹 1 发',kind:'ammo',slot:false,droppable:false,ammo:{id:'m72',n:1}},
 };
 
-export interface InventorySave {slots:(ItemId|null)[];counts?:number[];}
+export interface InventorySave {slots:(ItemId|null)[];counts?:number[];clips?:number[];}
 
-/** 能叠的：急救包与所有回血食物。其它东西一格一个。 */
+/** 能叠的：急救包与所有回血食物。其它东西一格一个；同型号枪各占一格。 */
 export function stackable(id:ItemId){
  const kind=ITEMS[id].kind;
  return kind==='heal'||kind==='food';
@@ -45,11 +45,18 @@ export function stackable(id:ItemId){
 export class Inventory {
  private slots:(ItemId|null)[]=Array(SLOTS).fill(null);
  private counts:number[]=Array(SLOTS).fill(0);
+ /** 枪械当前弹匣；非枪格保持 0。 */
+ private clips:number[]=Array(SLOTS).fill(0);
 
  get items(){return this.slots.slice();}
  at(index:number){return this.slots[index]??null;}
  /** 这一格叠了几个（空格返回 0）。 */
  countAt(index:number){return this.slots[index]?this.counts[index]:0;}
+ clipAt(index:number){return this.slots[index]?this.clips[index]:0;}
+ setClip(index:number,n:number){
+  if(index<0||index>=SLOTS||!this.slots[index])return;
+  this.clips[index]=Math.max(0,Math.round(n));
+ }
  filled(){return this.slots.filter(Boolean).length;}
  free(){return this.slots.findIndex(s=>s===null);}
  isFull(){return this.free()===-1;}
@@ -58,8 +65,9 @@ export class Inventory {
  count(){return this.slots.filter(Boolean).length;}
 
  /** 返回落到的格子号，满则 -1；弹药类不占格返回 -2（直接进备弹），
-  *  不占格的非弹药物品（录取通知书）返回 -3，由调用方走自己的展示逻辑。 */
- add(id:ItemId):number{
+  *  不占格的非弹药物品（录取通知书）返回 -3，由调用方走自己的展示逻辑。
+  *  同型号枪、钥匙等各占一格；只有医疗与食物才叠。 */
+ add(id:ItemId,opts?:{clip?:number}):number{
   const def=ITEMS[id];
   if(def.kind==='ammo')return -2;
   if(!def.slot)return -3;
@@ -68,11 +76,11 @@ export class Inventory {
    this.counts[existing]++;
    return existing;
   }
-  if(existing>=0)return existing;
   const free=this.free();
   if(free<0)return -1;
   this.slots[free]=id;
   this.counts[free]=1;
+  this.clips[free]=def.kind==='weapon'?Math.max(0,Math.round(opts?.clip??0)):0;
   return free;
  }
  removeAt(index:number){
@@ -88,6 +96,7 @@ export class Inventory {
   if(!id)return null;
   this.slots[index]=null;
   this.counts[index]=0;
+  this.clips[index]=0;
   return id;
  }
  /** 用掉一格里的一个：叠着的只减数量，用完才清格。 */
@@ -98,11 +107,11 @@ export class Inventory {
   const def=ITEMS[id];
   if(def.kind!=='heal'&&def.kind!=='food')return null;
   this.counts[index]=Math.max(0,this.counts[index]-1);
-  if(this.counts[index]===0)this.slots[index]=null;
+  if(this.counts[index]===0){this.slots[index]=null;this.clips[index]=0;}
   return id;
  }
- clear(){this.slots=Array(SLOTS).fill(null);this.counts=Array(SLOTS).fill(0);}
- toJSON():InventorySave{return {slots:this.slots.slice(),counts:this.counts.slice()};}
+ clear(){this.slots=Array(SLOTS).fill(null);this.counts=Array(SLOTS).fill(0);this.clips=Array(SLOTS).fill(0);}
+ toJSON():InventorySave{return {slots:this.slots.slice(),counts:this.counts.slice(),clips:this.clips.slice()};}
  load(data:InventorySave|undefined){
   this.clear();
   const list=data?.slots;
@@ -113,6 +122,8 @@ export class Inventory {
     this.slots[i]=id as ItemId;
     const n=data?.counts?.[i];
     this.counts[i]=typeof n==='number'&&n>0?Math.round(n):1;
+    const clip=data?.clips?.[i];
+    this.clips[i]=ITEMS[id].kind==='weapon'&&typeof clip==='number'&&clip>=0?Math.round(clip):0;
    }
   }
  }
