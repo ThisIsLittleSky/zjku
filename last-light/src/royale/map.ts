@@ -38,9 +38,6 @@ export function drawMap(canvas:HTMLCanvasElement,view?:View,focus?:Site,options?
     ctx!.beginPath();ctx!.setLineDash(dash);ctx!.strokeStyle=color;ctx!.lineWidth=2;
     ctx!.arc(c.x,c.z,c.r,0,Math.PI*2);ctx!.stroke();ctx!.setLineDash([]);
   }
-  if(view?.phase==='prepare'&&view.theater){
-    ring({x:CENTER.x,z:CENTER.z,r:view.theater.r},'#9ec4ff',[6,4]);
-  }
   if(view?.zone){
     const c=view.zone.current;
     ctx.save();ctx.beginPath();ctx.rect(-270,CENTER.z-270,540,540);ctx.arc(c.x,c.z,c.r,0,Math.PI*2,true);

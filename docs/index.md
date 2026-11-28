@@ -16,7 +16,7 @@ docs/
 │   ├── design-history.md            战役重制历史设计稿（仅作讨论记录）
 │   └── implementation-plan-history.md  已完成的历史施工计划
 ├── design/
-│   ├── battle-royale.md             多人房间、按人数战区、选点、物资、建造、决赛圈与标点
+│   ├── battle-royale.md             多人房间、全校区物资、选点、建造、毒圈与决赛圈
 │   ├── android-inventory.md         安卓 FPS 竞品调研、触屏背包设计与独立演练
 │   ├── character-realism.md         人物与装备写实化设计记录
 │   ├── bugfix-plan.md               2026-11-20 历史缺陷台账与施工记录

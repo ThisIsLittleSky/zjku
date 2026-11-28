@@ -468,6 +468,15 @@ function updateHints(){
       else if(warnedZone!==z.index)setQuest('BATTLE / FIGHT','争夺安全区','搜箱补给，留意队友与下一圈');
     }
     display('map-status',clock+'　·　白色实线为当前边界，绿色虚线为预告边界');
+  }else if(v.phase==='battle'){
+    display('phase-label','搜刮阶段');
+    clock=v.zoneAt?'毒圈 '+seconds(v.zoneAt):'毒圈即将出现';
+    if(p.hp>0&&!field?.blueprint&&!lootBusy){
+      if(v.lootable)interaction=`<span class="key">F</span> 搜索 ${v.lootable.grade} 级物资箱`;
+      setQuest('BATTLE / LOOT','落地搜刮',v.zoneAt?`毒圈将在 ${seconds(v.zoneAt)} 后出现`:'抓紧搜箱与转移');
+    }
+    display('map-status',clock+'　·　全校区物资已开放 · 毒圈尚未出现');
+    setZoneGuide('');el('zone-mark').classList.add('hidden');
   }
   if(!controls()&&!mapOpen&&p.hp>0&&!interaction&&!field?.blueprint)interaction='点击场景控制视角';
   setInteraction(interaction);display('clock',clock);

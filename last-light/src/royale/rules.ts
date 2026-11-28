@@ -10,6 +10,8 @@ export const CENTER = {x:0,z:-58};
 export const BOUNDS = {west:-233,east:233,north:-306,south:190};
 export const PREP_MS = 30_000;
 export const MIN_PREP_MS = 3_000;
+/** 部署后毒圈出现前的搜刮缓冲（毫秒）。 */
+export const ZONE_GRACE_MS = 30_000;
 export const DURATIONS = [90,60,30,15,10];
 export const RADII = [355,208,124,68,33,10];
 export const FINALE_HOLD_MS = 22_000;
@@ -95,32 +97,23 @@ export interface Site {name:string;grade:Grade;x:number;z:number;y:number}
 const site=(name:string,grade:Grade,x:number,z:number,y=0):Site=>({name,grade,x,z,y});
 export const SITES:Site[]=[
   site('明德楼前广场','S',-27,-108),site('至臻楼 A 顶','S',76,22,25),site('至臻楼 B 顶','S',36,22,25),
-  site('行政楼一楼','A',55,104),site('知行楼','A',-46,104),
-  site('西南角广场','B',-180,150),site('试验田','B',161,105),
+  site('行政楼一楼','A',55,104),site('知行楼','A',-46,104),site('行政南坪','A',48,78),site('知行南坪','A',-38,78),
+  site('西南角广场','B',-180,150),site('试验田','B',161,105),site('明德西侧','B',-72,-98),site('校训广场','B',18,138),
+  site('图书馆前','B',-88,-42),site('喷泉步道','C',6,-18),
   site('西北跑道','C',-168,-206),site('北路','D',-111,-276),site('北门步道','C',4,-251),
   site('公寓北区','D',140,-198),site('食苑路口','C',175,-70),site('勤勉楼东','D',-113,-112),
-  site('文萃楼北','C',-58,-55),site('食坊路口','D',-200,59),site('东区宿舍','C',154,3),
-  site('中央步道','D',10,50),site('南门','C',22,165),site('东停车场','D',159,150),
+  site('文萃楼北','C',-58,-55),site('文萃楼东','C',-28,-48),site('食坊路口','D',-200,59),site('东区宿舍','C',154,3),
+  site('中央步道','D',10,50),site('步道北口','D',8,12),site('南门','C',22,165),site('东停车场','D',159,150),
   site('北运动场东','D',-109,-206),site('西区花园','C',-156,104),site('东环路','D',225,-125),
+  site('操场南口','C',-140,-168),site('公寓南门','D',148,-152),site('石坊路口','C',-18,-148),
+  site('勤勉楼西','D',-140,-100),site('食坊东口','D',-165,35),
 ];
-/** 小房间优先南侧教学区；中型覆盖南半校园；全图用全部物资点。 */
-export const THEATER_SMALL_NAMES = ['行政楼一楼','知行楼','中央步道','南门','西区花园','试验田'];
-export const THEATER_MEDIUM_NAMES = [
-  '行政楼一楼','知行楼','中央步道','南门','西区花园','试验田','明德楼前广场',
-  '至臻楼 A 顶','至臻楼 B 顶','文萃楼北','东停车场','食苑路口','勤勉楼东',
-];
+/** 每级物资点开局刷箱数量（多箱点便于搜刮与争夺）。 */
+export const CACHE_COUNTS:Record<Grade,number>={S:6,A:5,B:4,C:3,D:3};
+/** 地图与物资固定全校区，不随房间人数缩放。 */
 export type Theater = {r:number;sites:Site[];label:string};
-export function theaterFor(count:number):Theater{
-  if(count<=4){
-    const sites=SITES.filter(s=>THEATER_SMALL_NAMES.includes(s.name));
-    return {r:155,sites,label:'小战区 · 南侧教学片区'};
-  }
-  if(count<=8){
-    const sites=SITES.filter(s=>THEATER_MEDIUM_NAMES.includes(s.name));
-    return {r:240,sites,label:'中型战区'};
-  }
-  return {r:RADII[0],sites:SITES,label:'全校区'};
-}
+export const FULL_THEATER:Theater={r:RADII[0],sites:SITES,label:'全校区'};
+export function theaterFor(_count=16):Theater{return FULL_THEATER;}
 export function placeLabel(p:Point){
   if(p.y>20){
     if(Math.hypot(p.x-76,p.z-22)<20)return '至臻楼 A · 屋顶';
@@ -169,7 +162,7 @@ export interface View {
   ammo:number;reserve:number;wood:number;meds:number;healAt:number;built:number;
   buildable:Record<House,string|null>;notice:string;ack:number;
   hits:HitEvent[];hurts:HurtEvent[];pings:Ping[];
-  theater:Theater;death:DeathCard|null;ready:boolean;
+  theater:Theater;zoneAt:number;death:DeathCard|null;ready:boolean;
 }
 export const distance=(a:Point,b:Point)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z);
 /** 到当前安全区边界的平面距离：正值在圈外，负值在圈内。 */

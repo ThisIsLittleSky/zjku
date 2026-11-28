@@ -1,6 +1,6 @@
 import {Arena} from './arena.ts';
-import {ARMS,BAG_SLOTS,BOUNDS,CENTER,DURATIONS,FINALE_HOLD_MS,FINALE_MOVE_MS,HOUSES,IDLE,LAG_COMP_MS,
-  MIN_PREP_MS,PREP_MS,RADII,SUPPLIES,TEAMS,distance,emptyBag,fillMagazine,liveWeapon,medCount,normRot,placeLabel,theaterFor,
+import {ARMS,BAG_SLOTS,BOUNDS,CACHE_COUNTS,CENTER,DURATIONS,FINALE_HOLD_MS,FINALE_MOVE_MS,FULL_THEATER,HOUSES,IDLE,LAG_COMP_MS,
+  MIN_PREP_MS,PREP_MS,RADII,SUPPLIES,TEAMS,ZONE_GRACE_MS,distance,emptyBag,fillMagazine,liveWeapon,medCount,normRot,placeLabel,
   type Action,type BagSlot,type Building,type Cache,type Circle,type DeathCard,type HitEvent,type HurtEvent,
   type Input,type Member,type Phase,type Ping,type Point,type Rot,type Theater,type View,type Weapon,type Wound,type Zone} from '../src/royale/rules.ts';
 
@@ -61,9 +61,9 @@ function feedAmmo(bag:(BagSlot|null)[],weapon:Weapon,ammo:number){
 }
 export class Room {
   code:string;host=0;nextId=1;phase:Phase='lobby';deadline=0;winner:number|null=null;
-  players=new Map<number,Player>();zone:Zone|null=null;buildings:Building[]=[];caches:Cache[]=[];
+  players=new Map<number,Player>();zone:Zone|null=null;zoneAt=0;buildings:Building[]=[];caches:Cache[]=[];
   arena?:Arena;lastTick:number;snapshot:Uint8Array;
-  theater:Theater=theaterFor(16);pings:Ping[]=[];pingId=0;
+  theater:Theater=FULL_THEATER;pings:Ping[]=[];pingId=0;
   constructor(code:string,snapshot:Uint8Array,now:number){this.code=code;this.snapshot=snapshot;this.lastTick=now;}
   join(name:string,now:number){
     if(this.phase!=='lobby')throw Error('对局已经开始');
@@ -88,7 +88,7 @@ export class Room {
   }
   private begin(now:number){
     this.arena=new Arena(this.snapshot);
-    this.theater=theaterFor(this.players.size);
+    this.theater=FULL_THEATER;this.zone=null;this.zoneAt=0;
     this.phase='prepare';this.deadline=now+PREP_MS;this.lastTick=now;
     this.pings=[];this.buildings=[];
     let i=0;
@@ -98,14 +98,14 @@ export class Room {
       p.bag=emptyBag();p.hand=0;p.wood=1;p.state.hp=100;p.state.kills=0;p.state.shots=0;syncWeapon(p);
     }
     this.caches=[];
-    for(const site of this.theater.sites){
-      const count=({S:4,A:4,B:3,C:2,D:2})[site.grade];
+    for(const site of FULL_THEATER.sites){
+      const count=CACHE_COUNTS[site.grade];
       for(let i=0;i<count;i++){
-        for(let attempt=0;attempt<22;attempt++){
-          const spread=site.y?6:9;
+        for(let attempt=0;attempt<40;attempt++){
+          const spread=site.y?8:12;
           const atMarker=i===0&&attempt===0;
           const q=this.arena.landing(site.x+(atMarker?0:(Math.random()-.5)*spread*2),site.z+(atMarker?0:(Math.random()-.5)*spread*2),3);
-          if(!q||Math.abs(q.y-site.y)>2||this.caches.some(c=>distance(c,q)<2.2))continue;
+          if(!q||Math.abs(q.y-site.y)>2.4||this.caches.some(c=>distance(c,q)<1.7))continue;
           this.caches.push({...q,id:this.caches.length+1,grade:site.grade});break;
         }
       }
@@ -141,11 +141,10 @@ export class Room {
       syncWeapon(p);arena.record(p.state.id,q,now);
     }
     arena.world.step();this.phase='battle';
-    this.newZone(0,{...CENTER,r:this.theater.r},now);
+    this.zone=null;this.zoneAt=now+ZONE_GRACE_MS;
   }
   private newZone(index:number,from:Circle,start:number){
-    const scale=this.theater.r/RADII[0];
-    const r=RADII[index+1]*scale,limit=from.r-r;
+    const r=RADII[index+1],limit=from.r-r;
     let target={x:from.x,z:from.z,r};
     for(let i=0;i<80;i++){
       const angle=Math.random()*2*Math.PI,travel=Math.random()**.5*limit*.95;
@@ -171,7 +170,11 @@ export class Room {
     z.from={...z.current};z.target={...dest,r:z.current.r};z.warnEnd=now;z.end=now+FINALE_MOVE_MS;
   }
   private updateZone(now:number){
-    let z=this.zone!;
+    if(!this.zone){
+      if(this.zoneAt&&now>=this.zoneAt)this.newZone(0,{...CENTER,r:RADII[0]},this.zoneAt);
+      return;
+    }
+    let z=this.zone;
     while(now>=z.end&&z.index<DURATIONS.length-1){
       this.newZone(z.index+1,z.target,z.end);z=this.zone!;
     }
@@ -234,12 +237,14 @@ export class Room {
       }else{
         Object.assign(s,this.arena!.move(id,input,dt));
         this.arena!.record(id,s,now);
-        const circle=this.zone!.current;
-        if(Math.hypot(s.x-circle.x,s.z-circle.z)>circle.r){
-          const dmg=dt*[1,2,4,8,15][Math.min(this.zone!.index,4)];
-          this.noteHurt(p,'zone',dmg,undefined,'zone',now);
-          s.hp=Math.max(0,s.hp-dmg);
-          if(!s.hp)this.kill(p,null,'zone',now);
+        if(this.zone){
+          const circle=this.zone.current;
+          if(Math.hypot(s.x-circle.x,s.z-circle.z)>circle.r){
+            const dmg=dt*[1,2,4,8,15][Math.min(this.zone.index,4)];
+            this.noteHurt(p,'zone',dmg,undefined,'zone',now);
+            s.hp=Math.max(0,s.hp-dmg);
+            if(!s.hp)this.kill(p,null,'zone',now);
+          }
         }
       }
     }
@@ -277,8 +282,8 @@ export class Room {
   act(id:number,action:Action,now:number){
     const p=this.players.get(id)!,s=p.state;
     if(action.type==='lobby'&&this.phase==='finished'&&id===this.host){
-      this.dispose();this.phase='lobby';this.winner=null;this.zone=null;this.buildings=[];this.caches=[];this.pings=[];
-      this.theater=theaterFor(16);
+      this.dispose();this.phase='lobby';this.winner=null;this.zone=null;this.zoneAt=0;this.buildings=[];this.caches=[];this.pings=[];
+      this.theater=FULL_THEATER;
       for(const [key,old] of this.players)this.players.set(key,{...participant(key,old.state.name,old.state.team,old.seen),ack:old.ack});
       return;
     }
@@ -439,6 +444,6 @@ export class Room {
       healAt:p.nextHeal,built:this.buildings.filter(b=>b.owner===id).length,
       pick:p.pick,lootable:this.lootTarget(p),buildable:this.buildable(p),notice:p.notice,ack:p.ack,
       hits,hurts,pings:this.pings.filter(ping=>ping.team===p.state.team||!ping.danger),
-      theater:this.theater,death:p.state.hp<=0?p.death:null,ready:p.ready};
+      theater:this.theater,zoneAt:this.zone?0:this.zoneAt,death:p.state.hp<=0?p.death:null,ready:p.ready};
   }
 }

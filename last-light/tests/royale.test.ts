@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
 import {campusSnapshot,createService} from '../server/service.ts';
 import {Room} from '../server/room.ts';
-import {DURATIONS,FINALE_HOLD_MS,FINALE_MOVE_MS,MIN_PREP_MS,SITES,distance,theaterFor,zoneGap} from '../src/royale/rules.ts';
+import {DURATIONS,FINALE_HOLD_MS,FINALE_MOVE_MS,FULL_THEATER,MIN_PREP_MS,RADII,SITES,ZONE_GRACE_MS,distance,zoneGap} from '../src/royale/rules.ts';
 
 const snapshot=await campusSnapshot();
 function lobby(){
@@ -18,7 +18,7 @@ test('host gate, protected preparation, chosen roof, random fallback and five ne
     room.act(b,{type:'team',team:0},0);room.act(a,{type:'start'},0);assert.equal(room.phase,'lobby');
     room.act(b,{type:'team',team:1},0);room.act(a,{type:'start'},0);
     assert.equal(room.phase,'prepare');assert.throws(()=>room.join('迟到',1));
-    assert.equal(room.theater.r,theaterFor(2).r);
+    assert.equal(room.theater.r,FULL_THEATER.r);assert.equal(room.theater.sites.length,SITES.length);
     for(const site of room.theater.sites)assert.ok(room.caches.some(c=>c.grade===site.grade&&distance(c,site)<17),site.name);
     const p=room.players.get(a)!,q=room.players.get(b)!;
     assert.equal(p.state.y,200);room.act(a,{type:'trigger'},1);room.act(a,{type:'build',kind:'hut'},1);
@@ -27,7 +27,12 @@ test('host gate, protected preparation, chosen roof, random fallback and five ne
     room.act(a,{type:'pick',x:Infinity,z:22},29_999);assert.ok(p.pick!.y>24);
     assert.equal(room.view(b,0).pick,null);room.tick(29_999);assert.equal(room.phase,'prepare');
     room.tick(30_000);assert.equal(room.phase,'battle');assert.ok(distance(p.pick!,p.state)<.15);assert.ok(q.state.y<30);
-    let now=30_000;
+    assert.equal(room.zone,null);assert.equal(room.zoneAt,30_000+ZONE_GRACE_MS);
+    assert.equal(room.view(a,30_000).zoneAt,30_000+ZONE_GRACE_MS);
+    p.seen=q.seen=30_000+ZONE_GRACE_MS;
+    room.tick(30_000+ZONE_GRACE_MS-1);assert.equal(room.zone,null);
+    let now=30_000+ZONE_GRACE_MS;room.tick(now);
+    assert.ok(room.zone);assert.equal(room.zone!.from.r,RADII[0]);
     for(const [i,seconds] of DURATIONS.entries()){
       const z=room.zone!;assert.equal(z.index,i);assert.equal(z.end-now,seconds*1000);
       assert.ok(Math.hypot(z.target.x-z.from.x,z.target.z-z.from.z)+z.target.r<=z.from.r+1e-6);
@@ -93,27 +98,30 @@ test('everyone can select one roof, move after deployment, heal and die to the s
     for(let i=2;i<16;i++)room.join('队员'+i,0);
     assert.throws(()=>room.join('候补',0));
     room.act(a,{type:'start'},0);
-    assert.equal(room.theater.r,theaterFor(16).r);
+    assert.equal(room.theater.sites.length,SITES.length);assert.equal(room.theater.r,RADII[0]);
     for(const id of room.players.keys())room.act(id,{type:'pick',x:76,z:22},29_999);
-    room.tick(30_000);
+    room.tick(30_000);assert.equal(room.zone,null);
+    const zoneOn=30_000+ZONE_GRACE_MS;
+    for(const player of room.players.values())player.seen=zoneOn;
+    room.tick(zoneOn);assert.ok(room.zone);
     const team=[...room.players.values()];
     for(const [i,p] of team.entries()){
       assert.ok(p.state.y>24);
       for(const q of team.slice(i+1))assert.ok(distance(p.state,q.state)>1.3);
     }
     const p=room.players.get(a)!,q=room.players.get(b)!;
-    const x=q.state.x;q.input.side=1;q.seen=30_000;
-    room.tick(30_050);assert.ok(q.state.x>x);
-    p.state.hp=30;p.bag[1]={kind:'medkit',count:2};room.act(a,{type:'heal'},30_050);
-    assert.equal(p.state.hp,70);assert.equal(room.view(a,30_050).meds,1);assert.match(p.notice,/医疗包/);
-    room.act(a,{type:'heal'},30_051);assert.match(p.notice,/冷却/);
-    p.state.hp=100;room.act(a,{type:'heal'},33_100);assert.match(p.notice,/生命已满/);
-    p.state.hp=40;p.bag[1]=null;room.act(a,{type:'heal'},33_100);assert.match(p.notice,/没有医疗包/);
-    assert.match(room.view(a,33_100).buildable.hall??'',/建材不足/);
+    const x=q.state.x;q.input.side=1;q.seen=zoneOn;
+    room.tick(zoneOn+50);assert.ok(q.state.x>x);
+    p.state.hp=30;p.bag[1]={kind:'medkit',count:2};room.act(a,{type:'heal'},zoneOn+50);
+    assert.equal(p.state.hp,70);assert.equal(room.view(a,zoneOn+50).meds,1);assert.match(p.notice,/医疗包/);
+    room.act(a,{type:'heal'},zoneOn+51);assert.match(p.notice,/冷却/);
+    p.state.hp=100;room.act(a,{type:'heal'},zoneOn+3_100);assert.match(p.notice,/生命已满/);
+    p.state.hp=40;p.bag[1]=null;room.act(a,{type:'heal'},zoneOn+3_100);assert.match(p.notice,/没有医疗包/);
+    assert.match(room.view(a,zoneOn+3_100).buildable.hall??'',/建材不足/);
     const outside={x:-200,z:-200,r:10};room.zone!.from=room.zone!.target=outside;room.zone!.current=outside;
-    room.tick(30_100);assert.ok(p.state.hp<70);
+    room.tick(zoneOn+3_150);assert.ok(p.state.hp<70);
     for(const player of team)player.state.hp=.01;
-    room.tick(30_150);assert.equal(room.phase,'finished');assert.equal(room.winner,null);
+    room.tick(zoneOn+3_200);assert.equal(room.phase,'finished');assert.equal(room.winner,null);
   }finally{room.dispose();}
 });
 test('bag keeps duplicate guns with separate magazines and only reports real loot changes',()=>{
@@ -150,9 +158,10 @@ test('team picks, early deploy, finale move, pings and rematch ready',()=>{
     room.act(a,{type:'ping',x:10,z:50,danger:false},1_200);
     assert.ok(room.view(a,1_200).pings.some(p=>p.label.includes('中央')||p.label.includes('地面')||p.label.length>0));
     room.tick(room.deadline);
-    assert.equal(room.phase,'battle');
-    let now=room.deadline;
-    for(const seconds of DURATIONS){
+    assert.equal(room.phase,'battle');assert.equal(room.zone,null);
+    let now=room.deadline+ZONE_GRACE_MS;
+    room.players.get(a)!.seen=now;room.players.get(b)!.seen=now;room.tick(now);assert.ok(room.zone);
+    for(const _ of DURATIONS){
       now=room.zone!.end;room.players.get(a)!.seen=now;room.players.get(b)!.seen=now;room.tick(now);
     }
     assert.equal(room.zone!.finale,undefined);
