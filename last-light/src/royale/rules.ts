@@ -1,11 +1,18 @@
+import {CHARACTER_IDS,type CharacterId} from '../collection.ts';
+export type {CharacterId};
 export type Point = {x:number; y:number; z:number};
 export type Circle = {x:number; z:number; r:number};
 export type Grade = 'S'|'A'|'B'|'C'|'D';
 export type Gun = 'deagle'|'thompson'|'ak'|'awp';
-export type Weapon = Gun|'knife';
+export type Weapon = Gun|'knife'|'katana';
 export type House = 'shelter'|'hut'|'hall';
 export type Phase = 'lobby'|'prepare'|'battle'|'finished';
 export type Rot = 0|90|180|270;
+/** 与战役相同：异次元换壳，默认池不含战术士兵。 */
+export function randomCharacter():CharacterId{
+  const pool=CHARACTER_IDS.filter(id=>id!=='soldier');
+  return pool[Math.floor(Math.random()*pool.length)]??'soldier';
+}
 export const CENTER = {x:0,z:-58};
 export const BOUNDS = {west:-233,east:233,north:-306,south:190};
 export const PREP_MS = 30_000;
@@ -23,34 +30,65 @@ export const TEAM_COLORS = ['#70dab1','#ffbb69','#77bdff','#d2a4ff'];
 export const COLORS:Record<Grade,string> = {S:'#ffac6d',A:'#d6a6ff',B:'#7bbfff',C:'#96d5a4',D:'#c8cec6'};
 export const ARMS = {
   knife:{name:'匕首',damage:30,range:2.6,delay:570,capacity:0},
+  katana:{name:'龙纹武士刀',damage:55,range:4.2,delay:520,capacity:0},
   deagle:{name:'沙鹰',damage:22,range:72,delay:400,capacity:7},
   thompson:{name:'汤姆逊',damage:16,range:85,delay:145,capacity:30},
   ak:{name:'AK-47',damage:27,range:145,delay:205,capacity:30},
   awp:{name:'AWP',damage:75,range:240,delay:1150,capacity:5},
 };
-export const SUPPLIES:Record<Grade,{weapon:Weapon;ammo:number;meds:number;wood:number}> = {
-  S:{weapon:'awp',ammo:16,meds:3,wood:3}, A:{weapon:'ak',ammo:45,meds:2,wood:3},
-  B:{weapon:'thompson',ammo:36,meds:2,wood:2}, C:{weapon:'deagle',ammo:24,meds:1,wood:2},
-  D:{weapon:'knife',ammo:10,meds:0,wood:1},
+/** 校徽彩蛋：龙纹武士刀技能与医疗包数量。 */
+export const MOTTO_MEDKITS = 3;
+export const BLADE_CHARGE_MS = 650;
+export const BLADE_WAVE_DAMAGE = 72;
+export const BLADE_WAVE_RANGE = 40;
+export const BLADE_WAVE_WIDTH = 4;
+export const BLADE_DASH_RANGE = 28;
+export type ConsumableId = 'medkit'|'food-burger'|'food-chicken'|'strength-pill';
+export const CONSUMABLES:Record<ConsumableId,{name:string;heal:number;staminaCap?:number}> = {
+  medkit:{name:'医疗包',heal:40},
+  'food-burger':{name:'汉堡',heal:25},
+  'food-chicken':{name:'炸鸡',heal:30},
+  'strength-pill':{name:'大力丸',heal:0,staminaCap:500},
 };
+export const SUPPLIES:Record<Grade,{weapon:Weapon;ammo:number;meds:number;wood:number;burger:number;chicken:number;pillChance:number}> = {
+  S:{weapon:'awp',ammo:16,meds:2,wood:3,burger:1,chicken:1,pillChance:.28},
+  A:{weapon:'ak',ammo:45,meds:2,wood:3,burger:1,chicken:0,pillChance:0},
+  B:{weapon:'thompson',ammo:36,meds:1,wood:2,burger:1,chicken:0,pillChance:0},
+  C:{weapon:'deagle',ammo:24,meds:1,wood:2,burger:0,chicken:0,pillChance:0},
+  D:{weapon:'knife',ammo:10,meds:0,wood:1,burger:0,chicken:0,pillChance:0},
+};
+/** 校训墙西面校徽（与场景 mottoEmblem 对齐）；不在地图标注。 */
+export const MOTTO_EMBLEM = {x:-84.411,y:1.38,z:-103.486};
+export const nearMotto=(p:Point)=>Math.abs(p.y-MOTTO_EMBLEM.y)<=2.4&&Math.hypot(p.x-MOTTO_EMBLEM.x,p.z-MOTTO_EMBLEM.z)<=3.6;
 /** 大逃杀五格背包：同型号枪各占一格，弹匣与备弹按格独立。 */
 export const BAG_SLOTS = 5;
+export const STAMINA_MAX = 100;
+export const STAMINA_DRAIN = 14;
+export const STAMINA_REGEN = 20;
 export type BagSlot =
   | {kind:'weapon';id:Weapon;clip:number;reserve:number}
-  | {kind:'medkit';count:number};
+  | {kind:'item';id:ConsumableId;count:number};
 export function emptyBag():(BagSlot|null)[]{
   const bag=Array.from({length:BAG_SLOTS},()=>null as BagSlot|null);
   bag[0]={kind:'weapon',id:'knife',clip:0,reserve:0};
   return bag;
 }
 export function medCount(bag:(BagSlot|null)[]){
-  return bag.reduce((n,slot)=>n+(slot?.kind==='medkit'?slot.count:0),0);
+  return bag.reduce((n,slot)=>n+(slot?.kind==='item'&&slot.id==='medkit'?slot.count:0),0);
+}
+export function itemCount(bag:(BagSlot|null)[],id:ConsumableId){
+  return bag.reduce((n,slot)=>n+(slot?.kind==='item'&&slot.id===id?slot.count:0),0);
 }
 export function liveWeapon(bag:(BagSlot|null)[],hand:number):Weapon{
   const slot=bag[hand];
   if(!slot||slot.kind!=='weapon')return 'knife';
-  if(slot.id==='knife')return 'knife';
+  if(!ARMS[slot.id].capacity)return slot.id;
   return slot.clip>0?slot.id:'knife';
+}
+export function isMeleeWeapon(id:Weapon){return ARMS[id].capacity===0;}
+export function holdingItem(bag:(BagSlot|null)[],hand:number){
+  const slot=bag[hand];
+  return slot?.kind==='item'?slot:undefined;
 }
 export function fillMagazine(slot:Extract<BagSlot,{kind:'weapon'}>){
   const cap=ARMS[slot.id].capacity;
@@ -131,7 +169,7 @@ export function placeLabel(p:Point){
 }
 export interface Member extends Point {
   id:number;name:string;team:number;hp:number;yaw:number;weapon:Weapon;shots:number;kills:number;
-  pick?:Point|null;ready?:boolean;
+  character:CharacterId;stamina:number;maxStamina:number;pick?:Point|null;ready?:boolean;
 }
 export interface Cache extends Point {id:number;grade:Grade}
 export interface Zone {
@@ -148,7 +186,7 @@ export interface Wound {source:string;weapon:Weapon|'zone';amount:number;at:numb
 export interface Input {forward:number;side:number;yaw:number;pitch:number;fire:boolean;sprint:boolean}
 export const IDLE:Input={forward:0,side:0,yaw:0,pitch:0,fire:false,sprint:false};
 export type Action =
-  | {type:'start'|'heal'|'jump'|'lobby'|'trigger'|'reload'|'ready'}
+  | {type:'start'|'jump'|'lobby'|'trigger'|'reload'|'ready'|'motto'|'blade'|'dash'}
   | {type:'loot';cacheId?:number}
   | {type:'team';team:number}
   | {type:'pick';x:number;z:number}
@@ -158,8 +196,9 @@ export type Action =
 export interface View {
   code:string;host:number;self:number;phase:Phase;now:number;deadline:number;winner:number|null;
   players:Member[];caches:Cache[];buildings:Building[];zone:Zone|null;
-  pick:Point|null;lootable:Cache|null;bag:(BagSlot|null)[];hand:number;
+  pick:Point|null;lootable:Cache|null;motto:boolean;bag:(BagSlot|null)[];hand:number;
   ammo:number;reserve:number;wood:number;meds:number;healAt:number;built:number;
+  stamina:number;maxStamina:number;
   buildable:Record<House,string|null>;notice:string;ack:number;
   hits:HitEvent[];hurts:HurtEvent[];pings:Ping[];
   theater:Theater;zoneAt:number;death:DeathCard|null;ready:boolean;

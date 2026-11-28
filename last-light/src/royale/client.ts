@@ -1,7 +1,8 @@
 import './royale.css';
 import {Field} from './scene.ts';
 import {drawMap,mapPoint} from './map.ts';
-import {ARMS,BAG_SLOTS,COLORS,HOUSES,IDLE,SITES,TEAMS,TEAM_COLORS,zoneGap,
+import {CHARACTERS} from '../collection.ts';
+import {ARMS,BAG_SLOTS,BLADE_CHARGE_MS,COLORS,CONSUMABLES,HOUSES,IDLE,SITES,TEAMS,TEAM_COLORS,zoneGap,
   type Action,type BagSlot,type House,type Input,type Site,type View,type Weapon} from './rules.ts';
 
 const el=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById(id) as T;
@@ -13,6 +14,7 @@ const keys=new Set<string>();
 let field:Field|undefined,loading:Promise<void>|undefined,view:View|undefined;
 let token=sessionStorage.getItem(key)??'',seq=0,actions:{seq:number;action:Action;clientAt:number}[]=[];
 let firing=false,mapOpen=false,aimFallback=false,dragging=false,inFlight=false,pollTimer=0,predictRaf=0;
+let chargeAt=0;
 let rosterKey='',statusTimer=0,lastViewAt=performance.now(),hitTimer=0,elimTimer=0,lootTimer=0,deathTimer=0;
 let mapFocus:Site|undefined,pickPending=false,pickReject='',warnedZone=-1,bannerTimer=0;
 let lootBusy=false,lastHitId=0,lastHurtId=0,wantLock=false,lastPingAt=0;
@@ -191,14 +193,14 @@ function submitPick(x:number,z:number){
 }
 function slotLabel(slot:BagSlot|null){
   if(!slot)return '';
-  if(slot.kind==='medkit')return '医疗包';
+  if(slot.kind==='item')return CONSUMABLES[slot.id].name;
   return ARMS[slot.id].name;
 }
 function renderBag(v:View){
   const root=el('slot-bar');
   const cells=Array.from({length:BAG_SLOTS},(_,i)=>{
     const slot=v.bag[i]??null;
-    const count=slot?.kind==='medkit'?slot.count:0;
+    const count=slot?.kind==='item'?slot.count:0;
     const active=i===v.hand;
     return `<div class="slot${active?' active':''}${slot?'':' empty'}" data-slot="${i}"><b>${i+1}</b>${count>1?`<i class="count">×${count}</i>`:''}<span>${slotLabel(slot)}</span></div>`;
   });
@@ -209,6 +211,10 @@ function updateCombatHud(v:View,mine:NonNullable<ReturnType<typeof me>>){
   const hp=Math.max(0,Math.ceil(living.hp));
   display('health-value',String(hp));
   el('health-bar').style.transform=`scaleX(${Math.max(0,Math.min(1,living.hp/100))})`;
+  const stamina=Math.max(0,Math.round(v.stamina));
+  const maxStamina=Math.max(1,v.maxStamina||100);
+  display('stamina-value',String(stamina));
+  el('stamina-bar').style.transform=`scaleX(${Math.max(0,Math.min(1,v.stamina/maxStamina))})`;
   display('meds-chip','医疗 '+v.meds);
   display('wood-chip','建材 '+v.wood);
   renderBag(v);
@@ -220,12 +226,19 @@ function updateCombatHud(v:View,mine:NonNullable<ReturnType<typeof me>>){
     el('ammo').innerHTML=`${hp} <small>生命</small>`;
   }else{
     const held=v.bag[v.hand];
-    const label=held?.kind==='weapon'?ARMS[held.id].name:ARMS[mine.weapon].name;
-    display('weapon-label',label);
-    if(held?.kind==='weapon'&&held.id!=='knife'){
-      el('ammo').innerHTML=`${String(held.clip).padStart(2,'0')} <small>/ ${held.reserve}</small>`;
+    if(held?.kind==='item'){
+      display('weapon-label',CONSUMABLES[held.id].name);
+      el('ammo').innerHTML=`×${held.count} <small>左键使用</small>`;
     }else{
-      el('ammo').innerHTML=`-- <small>/ 近战</small>`;
+      const label=held?.kind==='weapon'?ARMS[held.id].name:ARMS[mine.weapon].name;
+      display('weapon-label',label);
+      if(held?.kind==='weapon'&&ARMS[held.id].capacity){
+        el('ammo').innerHTML=`${String(held.clip).padStart(2,'0')} <small>/ ${held.reserve}</small>`;
+      }else if(held?.kind==='weapon'&&held.id==='katana'){
+        el('ammo').innerHTML=`蓄力剑气 <small>/ 右键冲刺</small>`;
+      }else{
+        el('ammo').innerHTML=`-- <small>/ 近战</small>`;
+      }
     }
   }
 }
@@ -281,8 +294,10 @@ function render(v:View){
     if(v.phase==='prepare'){
       unlock();mapVisible(true);pickPending=false;pickReject='';warnedZone=-1;wantLock=false;
       setPickStatus('idle','倒计时结束后随机部署');
-      setQuest('PREPARE / DROP','选择出生点',`${v.theater.label} · 点击地图确认落点`);
-      showQuestBanner('PREPARE',v.theater.label,'点击地图选择出生点，全员确认可提前开打');
+      const skin=CHARACTERS[mine.character]?.name??mine.character;
+      setQuest('PREPARE / DROP','选择出生点',`${v.theater.label} · 本局外观：${skin}`);
+      showQuestBanner('PREPARE',`外观 · ${skin}`,'点击地图选择出生点，全员确认可提前开打');
+      status(`本局随机角色：${skin}`);
       display('theater-label',v.theater.label);refreshSites();
     }else if(v.phase==='battle'){
       pickPending=false;hidePickStatus();lootBusy=false;
@@ -456,6 +471,9 @@ function updateHints(){
     }else if(lootBusy){
       interaction='搜索中…';
       updateZoneMark(v,p,outside);
+    }else if(v.motto){
+      interaction='<span class="key">F</span> 摸一摸校徽背面';
+      updateZoneMark(v,p,outside);
     }else if(v.lootable){
       interaction=`<span class="key">F</span> 搜索 ${v.lootable.grade} 级物资箱`;
       updateZoneMark(v,p,outside);
@@ -472,7 +490,8 @@ function updateHints(){
     display('phase-label','搜刮阶段');
     clock=v.zoneAt?'毒圈 '+seconds(v.zoneAt):'毒圈即将出现';
     if(p.hp>0&&!field?.blueprint&&!lootBusy){
-      if(v.lootable)interaction=`<span class="key">F</span> 搜索 ${v.lootable.grade} 级物资箱`;
+      if(v.motto)interaction='<span class="key">F</span> 摸一摸校徽背面';
+      else if(v.lootable)interaction=`<span class="key">F</span> 搜索 ${v.lootable.grade} 级物资箱`;
       setQuest('BATTLE / LOOT','落地搜刮',v.zoneAt?`毒圈将在 ${seconds(v.zoneAt)} 后出现`:'抓紧搜箱与转移');
     }
     display('map-status',clock+'　·　全校区物资已开放 · 毒圈尚未出现');
@@ -589,11 +608,13 @@ window.addEventListener('keydown',e=>{
   if(e.repeat||view?.phase!=='battle')return;
   if(e.code==='KeyT'&&field?.aiming&&currentWeapon()==='awp')status(`瞄准镜 ${field.toggleScopeZoom()}×`);
   if(e.code==='Space'){field?.localJump();enqueue({type:'jump'});}
-  if(e.code==='KeyF'&&view.lootable){
-    lootBusy=true;setInteraction('搜索中…');
-    enqueue({type:'loot',cacheId:view.lootable.id});
+  if(e.code==='KeyF'){
+    if(view.motto)enqueue({type:'motto'});
+    else if(view.lootable){
+      lootBusy=true;setInteraction('搜索中…');
+      enqueue({type:'loot',cacheId:view.lootable.id});
+    }
   }
-  if(e.code==='KeyH')enqueue({type:'heal'});
   if(e.code==='KeyR')enqueue({type:'reload'});
   if(e.code==='KeyB'&&field){field.blueprint=field.blueprint?null:'shelter';firing=false;updateHints();}
   if(field?.blueprint&&(e.code==='KeyQ'||e.code==='KeyE')){field.turnBlueprint(e.code==='KeyQ'?-1:1);updateHints();}
@@ -610,11 +631,21 @@ el('world').addEventListener('mousedown',async e=>{
     catch{aimFallback=true;status('右键拖动观察，左键射击');}
     return;
   }
-  if(e.button===2){dragging=true;field.aiming=true;return;}
+  if(e.button===2){
+    if(view?.phase==='battle'&&me()?.hp&&currentWeapon()==='katana'&&!field.blueprint){
+      field.localShot('katana');enqueue({type:'dash'});
+      return;
+    }
+    dragging=true;field.aiming=true;return;
+  }
   if(e.button!==0||view?.phase!=='battle'||!me()?.hp)return;
   if(field.blueprint){
     const anchor=field.ghostAnchor();
     enqueue({type:'build',kind:field.blueprint,x:anchor?.x,z:anchor?.z,yaw:anchor?.yaw,rot:anchor?.rot});
+  }else if(view.bag[view.hand]?.kind==='item'){
+    enqueue({type:'trigger'});
+  }else if(currentWeapon()==='katana'){
+    chargeAt=performance.now();
   }else{
     firing=true;
     const weapon=currentWeapon();
@@ -623,7 +654,14 @@ el('world').addEventListener('mousedown',async e=>{
   }
 });
 window.addEventListener('mouseup',e=>{
-  if(e.button===0)firing=false;
+  if(e.button===0){
+    if(chargeAt&&view?.phase==='battle'&&me()?.hp&&currentWeapon()==='katana'&&!field?.blueprint){
+      const charged=performance.now()-chargeAt>=BLADE_CHARGE_MS;
+      field?.localShot('katana');
+      enqueue({type:charged?'blade':'trigger'});
+    }
+    chargeAt=0;firing=false;
+  }
   if(e.button===2){dragging=false;if(field)field.aiming=false;}
 });
 window.addEventListener('contextmenu',e=>{if(active())e.preventDefault();});

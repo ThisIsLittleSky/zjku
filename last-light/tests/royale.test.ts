@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
 import {campusSnapshot,createService} from '../server/service.ts';
 import {Room} from '../server/room.ts';
+import {CHARACTER_IDS} from '../src/collection.ts';
 import {DURATIONS,FINALE_HOLD_MS,FINALE_MOVE_MS,FULL_THEATER,MIN_PREP_MS,RADII,SITES,ZONE_GRACE_MS,distance,zoneGap} from '../src/royale/rules.ts';
+const skins=CHARACTER_IDS.filter(id=>id!=='soldier');
 
 const snapshot=await campusSnapshot();
 function lobby(){
@@ -21,6 +23,8 @@ test('host gate, protected preparation, chosen roof, random fallback and five ne
     assert.equal(room.theater.r,FULL_THEATER.r);assert.equal(room.theater.sites.length,SITES.length);
     for(const site of room.theater.sites)assert.ok(room.caches.some(c=>c.grade===site.grade&&distance(c,site)<17),site.name);
     const p=room.players.get(a)!,q=room.players.get(b)!;
+    assert.ok(skins.includes(p.state.character));assert.ok(skins.includes(q.state.character));
+    assert.equal(room.view(a,0).players.find(m=>m.id===a)?.character,p.state.character);
     assert.equal(p.state.y,200);room.act(a,{type:'trigger'},1);room.act(a,{type:'build',kind:'hut'},1);
     assert.equal(room.view(a,1).ammo,0);assert.equal(room.buildings.length,0);
     room.act(a,{type:'pick',x:76,z:22},29_990);assert.ok(p.pick&&p.pick.y>24);
@@ -112,14 +116,26 @@ test('everyone can select one roof, move after deployment, heal and die to the s
     const p=room.players.get(a)!,q=room.players.get(b)!;
     const x=q.state.x;q.input.side=1;q.seen=zoneOn;
     room.tick(zoneOn+50);assert.ok(q.state.x>x);
-    p.state.hp=30;p.bag[1]={kind:'medkit',count:2};room.act(a,{type:'heal'},zoneOn+50);
+    p.state.hp=30;p.bag[1]={kind:'item',id:'medkit',count:2};p.hand=1;
+    room.act(a,{type:'trigger'},zoneOn+50);
     assert.equal(p.state.hp,70);assert.equal(room.view(a,zoneOn+50).meds,1);assert.match(p.notice,/医疗包/);
-    room.act(a,{type:'heal'},zoneOn+51);assert.match(p.notice,/冷却/);
-    p.state.hp=100;room.act(a,{type:'heal'},zoneOn+3_100);assert.match(p.notice,/生命已满/);
-    p.state.hp=40;p.bag[1]=null;room.act(a,{type:'heal'},zoneOn+3_100);assert.match(p.notice,/没有医疗包/);
-    assert.match(room.view(a,zoneOn+3_100).buildable.hall??'',/建材不足/);
+    room.act(a,{type:'trigger'},zoneOn+51);assert.match(p.notice,/冷却/);
+    p.state.hp=100;p.nextHeal=0;room.act(a,{type:'trigger'},zoneOn+3_100);assert.match(p.notice,/生命已满/);
+    p.bag[1]={kind:'item',id:'strength-pill',count:1};p.hand=1;p.nextHeal=0;
+    room.act(a,{type:'trigger'},zoneOn+3_100);
+    assert.equal(p.state.maxStamina,500);assert.equal(p.state.stamina,500);assert.match(p.notice,/大力丸/);
+    Object.assign(p.state,{x:-84.411,y:1.38,z:-103.486});
+    assert.equal(room.view(a,zoneOn+3_100).motto,true);
+    room.act(a,{type:'motto'},zoneOn+3_110);assert.equal(p.relicTaken,true);assert.match(p.notice,/校徽/);
+    assert.ok(p.bag.some(s=>s?.kind==='weapon'&&s.id==='katana'));
+    assert.equal(p.state.weapon,'katana');
+    assert.equal(room.view(a,zoneOn+3_110).meds,3);
+    assert.match(p.notice,/龙纹武士刀/);
+    assert.doesNotMatch(p.notice,/大力丸|汉堡|炸鸡|建材/);
+    room.act(a,{type:'motto'},zoneOn+3_120);assert.match(p.notice,/已经空了/);
+    p.wood=0;assert.match(room.view(a,zoneOn+3_120).buildable.hall??'',/建材不足/);
     const outside={x:-200,z:-200,r:10};room.zone!.from=room.zone!.target=outside;room.zone!.current=outside;
-    room.tick(zoneOn+3_150);assert.ok(p.state.hp<70);
+    p.state.hp=70;room.tick(zoneOn+3_150);assert.ok(p.state.hp<70);
     for(const player of team)player.state.hp=.01;
     room.tick(zoneOn+3_200);assert.equal(room.phase,'finished');assert.equal(room.winner,null);
   }finally{room.dispose();}
@@ -132,6 +148,7 @@ test('bag keeps duplicate guns with separate magazines and only reports real loo
     const p=room.players.get(a)!;
     room.caches=[{...p.state,id:1,grade:'A'},{...p.state,x:p.state.x+1,id:2,grade:'A'},{...p.state,x:p.state.x+2,id:3,grade:'C'}];
     room.act(a,{type:'loot',cacheId:1},30_010);
+    for(let i=0;i<p.bag.length;i++)if(p.bag[i]?.kind==='item')p.bag[i]=null;
     room.act(a,{type:'loot',cacheId:2},30_020);
     const aks=p.bag.filter(s=>s?.kind==='weapon'&&s.id==='ak');
     assert.equal(aks.length,2);

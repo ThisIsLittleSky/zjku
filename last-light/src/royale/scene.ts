@@ -1,7 +1,8 @@
 import * as T from 'three';
 import R from '@dimforge/rapier3d-compat';
 import {Campus} from '../world.ts';
-import {buildActor,animateActor,type ActorRig} from '../actors.ts';
+import {PlayerAvatar} from '../player-avatar.ts';
+import {CHARACTERS,CHARACTER_IDS,type CharacterId} from '../collection.ts';
 import {buildWeapon} from '../weapons.ts';
 import type {WeaponModel} from '../weapons.ts';
 import {magnifiedFov} from '../locomotion.ts';
@@ -10,6 +11,7 @@ import {Sound} from '../sound.ts';
 import {CENTER,COLORS,HOUSES,TEAM_COLORS,houseParts,normRot,type Weapon,type House,type Rot,type View} from './rules.ts';
 
 type Hist={t:number;x:number;y:number;z:number;yaw:number};
+type Peer={avatar:PlayerAvatar;character:CharacterId;weapon:Weapon;shots:number;hist:Hist[]};
 export type Predict={x:number;y:number;z:number;vy:number;grounded:boolean};
 export class Field {
   renderer=new T.WebGLRenderer({antialias:false,powerPreference:'high-performance'});
@@ -20,7 +22,7 @@ export class Field {
   private cube=new T.BoxGeometry(1,1,1);
   private glass=new T.MeshPhongMaterial({color:0x99e8df,transparent:true,opacity:.16,depthWrite:false,side:T.DoubleSide});
   private cabin=new T.Group();private ring:T.Mesh;private ghost:T.Group;
-  private actors=new Map<number,{rig:ActorRig;shots:number;hist:Hist[]}>();
+  private actors=new Map<number,Peer>();
   private crates=new Map<number,T.Group>();private houses=new Map<number,T.Group>();
   private materials=new Map<string,T.MeshLambertMaterial>();
   private weapons=new Map<Weapon,WeaponModel>();private held?:WeaponModel;private kick=0;private adsBlend=0;private scopeZoom=4;
@@ -68,7 +70,7 @@ export class Field {
   }
   localShot(weapon:Weapon){
     if(weapon==='knife')return;
-    this.sound.shot(weapon);this.kick=.08;
+    this.sound.shot(weapon as Parameters<Sound['shot']>[0]);this.kick=weapon==='katana'?.12:.08;
   }
   localJump(){
     if(this.predict?.grounded){this.predict.vy=6.8;this.predict.grounded=false;}
@@ -80,9 +82,15 @@ export class Field {
   async init(){
     await R.init();const physics=new R.World({x:0,y:-20,z:0});
     this.campus=new Campus(this.scene,physics);
-    await Promise.all([this.campus.build(),...['ak','deagle','awp','thompson','soldier','soldier-tactical'].map(loadAsset)]);
+    const skins=CHARACTER_IDS.filter(id=>id!=='soldier');
+    await Promise.all([this.campus.build(),...['ak','deagle','awp','thompson','katana','soldier','soldier-tactical',...skins].map(loadAsset)]);
     this.campus.useDiffuseSurfaces(true);
     physics.free();this.renderer.setAnimationLoop(time=>this.frame(time));
+  }
+  private peerWeapon(weapon:Weapon){
+    if(weapon==='thompson'&&!hasAsset('thompson'))return 'ak';
+    if(weapon==='katana'&&!hasAsset('katana'))return 'knife';
+    return weapon;
   }
   private mat(color:string){
     if(!this.materials.has(color))this.materials.set(color,new T.MeshLambertMaterial({color}));
@@ -111,23 +119,25 @@ export class Field {
     const active=v.phase==='prepare'||v.phase==='battle';
     this.cabin.visible=v.phase==='prepare';this.ring.visible=v.phase==='battle';
     for(const [id,a] of this.actors)if(!active||!v.players.some(p=>p.id===id&&p.hp>0)){
-      a.rig.root.removeFromParent();this.actors.delete(id);
+      a.avatar.dispose();this.actors.delete(id);
     }
     if(active)for(const p of v.players){
       if(p.id===me.id||p.hp<=0)continue;
       let a=this.actors.get(p.id);
-      const kind=p.weapon==='awp'?'sniper':p.weapon==='deagle'||p.weapon==='knife'?'pistol':'rifle';
-      if(!a||a.rig.kind!==kind){
-        a?.rig.root.removeFromParent();
-        const rig=buildActor({ally:p.team===me.team,variant:p.id,kind});
-        rig.root.position.set(p.x,p.y,p.z);
-        const badge=this.box(rig.root,0,1.98,0,.26,.09,.26,TEAM_COLORS[p.team]);badge.visible=p.team===me.team;
-        this.scene.add(rig.root);a={rig,shots:p.shots,hist:[]};this.actors.set(p.id,a);
+      if(!a||a.character!==p.character){
+        a?.avatar.dispose();
+        const avatar=new PlayerAvatar(p.character);
+        avatar.root.position.set(p.x,p.y,p.z);
+        avatar.setWeapon(this.peerWeapon(p.weapon));
+        const badge=this.box(avatar.root,0,CHARACTERS[p.character].height+.18,0,.26,.09,.26,TEAM_COLORS[p.team]);
+        badge.visible=p.team===me.team;
+        this.scene.add(avatar.root);a={avatar,character:p.character,weapon:p.weapon,shots:p.shots,hist:[]};this.actors.set(p.id,a);
+      }else if(a.weapon!==p.weapon){
+        a.avatar.setWeapon(this.peerWeapon(p.weapon));a.weapon=p.weapon;
       }
       a.hist.push({t:v.now,x:p.x,y:p.y,z:p.z,yaw:p.yaw});
       while(a.hist.length>30||(a.hist[0]&&v.now-a.hist[0].t>400))a.hist.shift();
-      if(old?.phase!==v.phase||!old.players.some(q=>q.id===p.id))a.rig.root.position.set(p.x,p.y,p.z);
-      a.rig.weapon.visible=v.phase==='battle'&&p.weapon!=='knife';
+      if(old?.phase!==v.phase||!old.players.some(q=>q.id===p.id))a.avatar.root.position.set(p.x,p.y,p.z);
       if(p.shots>a.shots&&p.weapon!=='knife')this.sound.farShot(Math.hypot(p.x-me.x,p.z-me.z),p.weapon==='awp');
       a.shots=p.shots;
     }
@@ -201,11 +211,14 @@ export class Field {
     const renderAt=v.now-100;
     for(const p of v.players){
       const a=this.actors.get(p.id);if(!a)continue;
-      const g=a.rig.root;g.visible=p.id!==follow.id;
+      const g=a.avatar.root;g.visible=p.id!==follow.id;
       const sample=this.sample(a.hist,renderAt)??{x:p.x,y:p.y,z:p.z,yaw:p.yaw,t:v.now};
       const target=new T.Vector3(sample.x,sample.y,sample.z),speed=Math.min(8,g.position.distanceTo(target)*12);
       g.position.lerp(target,blend);g.rotation.y=sample.yaw;
-      if(g.visible)animateActor(a.rig,dt,{speed,aim:true,crouch:false,firing:0,hit:0,dead:0,t:time/1000});
+      if(g.visible)a.avatar.update(dt,{
+        speed,crouch:false,aim:true,airborne:false,attack:0,reload:0,
+        armed:v.phase==='battle'&&p.weapon!=='knife',time:time/1000,
+      });
     }
     this.kick=Math.max(0,this.kick-dt*.6);
     const aim=this.aiming&&!!this.held&&!this.blueprint&&me.weapon!=='knife'&&v.phase==='battle'&&me.hp>0;

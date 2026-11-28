@@ -1,15 +1,17 @@
 import {Arena} from './arena.ts';
-import {ARMS,BAG_SLOTS,BOUNDS,CACHE_COUNTS,CENTER,DURATIONS,FINALE_HOLD_MS,FINALE_MOVE_MS,FULL_THEATER,HOUSES,IDLE,LAG_COMP_MS,
-  MIN_PREP_MS,PREP_MS,RADII,SUPPLIES,TEAMS,ZONE_GRACE_MS,distance,emptyBag,fillMagazine,liveWeapon,medCount,normRot,placeLabel,
-  type Action,type BagSlot,type Building,type Cache,type Circle,type DeathCard,type HitEvent,type HurtEvent,
+import {ARMS,BAG_SLOTS,BLADE_DASH_RANGE,BLADE_WAVE_DAMAGE,BLADE_WAVE_RANGE,BLADE_WAVE_WIDTH,BOUNDS,CACHE_COUNTS,CONSUMABLES,CENTER,DURATIONS,FINALE_HOLD_MS,FINALE_MOVE_MS,FULL_THEATER,HOUSES,IDLE,LAG_COMP_MS,
+  MIN_PREP_MS,MOTTO_MEDKITS,PREP_MS,RADII,STAMINA_DRAIN,STAMINA_MAX,STAMINA_REGEN,SUPPLIES,TEAMS,ZONE_GRACE_MS,distance,emptyBag,fillMagazine,
+  holdingItem,isMeleeWeapon,liveWeapon,medCount,nearMotto,normRot,placeLabel,randomCharacter,
+  type Action,type BagSlot,type Building,type Cache,type Circle,type ConsumableId,type DeathCard,type HitEvent,type HurtEvent,
   type Input,type Member,type Phase,type Ping,type Point,type Rot,type Theater,type View,type Weapon,type Wound,type Zone} from '../src/royale/rules.ts';
 
 function member(id:number,name:string,team:number):Member{
-  return {id,name,team,...CENTER,y:200,yaw:0,hp:100,kills:0,shots:0,weapon:'knife',pick:null,ready:false};
+  return {id,name,team,...CENTER,y:200,yaw:0,hp:100,kills:0,shots:0,weapon:'knife',character:randomCharacter(),
+    stamina:STAMINA_MAX,maxStamina:STAMINA_MAX,pick:null,ready:false};
 }
 function participant(id:number,name:string,team:number,now:number){
   return {state:member(id,name,team),seen:now,input:{...IDLE},bag:emptyBag(),hand:0,wood:1,
-    pick:null as Point|null,notice:'',ack:0,nextShot:0,nextHeal:0,
+    pick:null as Point|null,notice:'',ack:0,nextShot:0,nextHeal:0,sprintLocked:false,relicTaken:false,
     hits:[] as HitEvent[],hurts:[] as HurtEvent[],wounds:[] as Wound[],death:null as DeathCard|null,
     hitSeq:0,hurtSeq:0,ready:false};
 }
@@ -21,16 +23,16 @@ function activeGun(p:Player){
 function syncWeapon(p:Player){
   p.state.weapon=liveWeapon(p.bag,p.hand);
 }
-function addMedkits(bag:(BagSlot|null)[],n:number){
+function addItems(bag:(BagSlot|null)[],id:ConsumableId,n:number){
   let left=n;
   for(const slot of bag){
     if(left<=0)break;
-    if(slot?.kind==='medkit'){slot.count+=left;left=0;}
+    if(slot?.kind==='item'&&slot.id===id){slot.count+=left;left=0;}
   }
   while(left>0){
     const free=bag.findIndex(s=>!s);
     if(free<0)break;
-    bag[free]={kind:'medkit',count:left};left=0;
+    bag[free]={kind:'item',id,count:left};left=0;
   }
   return n-left;
 }
@@ -95,7 +97,9 @@ export class Room {
     for(const p of this.players.values()){
       p.state.x=CENTER.x+(i%4-1.5)*2;p.state.z=CENTER.z+(Math.floor(i/4)-1.5)*2;i++;
       p.pick=null;p.state.pick=null;p.ready=false;p.hits=[];p.hurts=[];p.wounds=[];p.death=null;
-      p.bag=emptyBag();p.hand=0;p.wood=1;p.state.hp=100;p.state.kills=0;p.state.shots=0;syncWeapon(p);
+      p.bag=emptyBag();p.hand=0;p.wood=1;p.state.hp=100;p.state.kills=0;p.state.shots=0;
+      p.state.character=randomCharacter();p.state.maxStamina=STAMINA_MAX;p.state.stamina=STAMINA_MAX;
+      p.sprintLocked=false;p.relicTaken=false;syncWeapon(p);
     }
     this.caches=[];
     for(const site of FULL_THEATER.sites){
@@ -235,7 +239,13 @@ export class Room {
         s.x=CENTER.x+Math.max(-8,Math.min(8,s.x-CENTER.x+(Math.cos(s.yaw)*input.side-Math.sin(s.yaw)*input.forward)*v));
         s.z=CENTER.z+Math.max(-8,Math.min(8,s.z-CENTER.z-(Math.cos(s.yaw)*input.forward+Math.sin(s.yaw)*input.side)*v));
       }else{
-        Object.assign(s,this.arena!.move(id,input,dt));
+        if(s.stamina<=s.maxStamina*.06)p.sprintLocked=true;
+        if(p.sprintLocked&&s.stamina>=s.maxStamina*.22)p.sprintLocked=false;
+        const moving=Math.hypot(input.forward,input.side)>0;
+        const sprint=!!input.sprint&&!!input.forward&&input.forward>0&&moving&&!p.sprintLocked&&s.stamina>1;
+        const drive={...input,sprint};
+        s.stamina=Math.max(0,Math.min(s.maxStamina,s.stamina+dt*(sprint?-STAMINA_DRAIN:STAMINA_REGEN)));
+        Object.assign(s,this.arena!.move(id,drive,dt));
         this.arena!.record(id,s,now);
         if(this.zone){
           const circle=this.zone.current;
@@ -257,11 +267,11 @@ export class Room {
   private fire(p:Player,now:number){
     if(now<p.nextShot)return;
     const gun=activeGun(p);
-    if(gun&&gun.id!=='knife'&&gun.clip<=0){
+    if(gun&&ARMS[gun.id].capacity&&gun.clip<=0){
       if(fillMagazine(gun)){p.notice='已换弹';syncWeapon(p);}
     }
     const s=p.state,weapon=liveWeapon(p.bag,p.hand),stats=ARMS[weapon];
-    if(weapon!=='knife'){
+    if(!isMeleeWeapon(weapon)){
       const slot=activeGun(p);
       if(!slot||slot.clip<=0)return;
       slot.clip--;
@@ -278,6 +288,38 @@ export class Room {
     this.noteHit(p,!enemy.state.hp,now);
     p.notice=enemy.state.hp?'命中':'已淘汰 '+enemy.state.name;
     if(!enemy.state.hp)this.kill(enemy,p,weapon,now);
+  }
+  private blade(p:Player,now:number){
+    if(now<p.nextShot)return;
+    if(liveWeapon(p.bag,p.hand)!=='katana'){p.notice='需要手持龙纹武士刀';return;}
+    const s=p.state,stats=ARMS.katana;
+    p.nextShot=now+stats.delay;s.shots++;
+    const yaw=p.input.yaw,fx=-Math.sin(yaw),fz=-Math.cos(yaw);
+    let hits=0;
+    for(const enemy of this.players.values()){
+      if(enemy===p||enemy.state.team===s.team||enemy.state.hp<=0)continue;
+      const dx=enemy.state.x-s.x,dz=enemy.state.z-s.z,dy=enemy.state.y-s.y;
+      const forward=dx*fx+dz*fz;
+      if(forward<=.4||forward>BLADE_WAVE_RANGE||Math.abs(dy)>3.6)continue;
+      if(Math.abs(dx*(-fz)+dz*fx)>BLADE_WAVE_WIDTH)continue;
+      if(!this.arena!.canReach(s.id,s,enemy.state))continue;
+      const dmg=BLADE_WAVE_DAMAGE;
+      enemy.state.hp=Math.max(0,enemy.state.hp-dmg);
+      this.noteHurt(enemy,'gun',dmg,s,'katana',now);
+      this.noteHit(p,!enemy.state.hp,now);
+      hits++;
+      if(!enemy.state.hp)this.kill(enemy,p,'katana',now);
+    }
+    p.notice=hits?`剑气命中 ${hits}`:'剑气掠过';
+    this.settle();
+  }
+  private dash(p:Player,now:number){
+    if(now<p.nextShot)return;
+    if(liveWeapon(p.bag,p.hand)!=='katana'){p.notice='需要手持龙纹武士刀';return;}
+    p.nextShot=now+220;
+    const pose=this.arena!.dash(p.state.id,p.input.yaw,BLADE_DASH_RANGE);
+    if(pose){Object.assign(p.state,pose);this.arena!.record(p.state.id,pose,now);}
+    p.notice='刀意突进';
   }
   act(id:number,action:Action,now:number){
     const p=this.players.get(id)!,s=p.state;
@@ -320,27 +362,26 @@ export class Room {
     }
     if(this.phase!=='battle'||s.hp<=0)return;
     if(action.type==='jump')this.arena!.jump(id);
-    if(action.type==='trigger'){this.fire(p,now);this.settle();}
+    if(action.type==='trigger'){
+      if(holdingItem(p.bag,p.hand))this.useHeld(p,now);
+      else {this.fire(p,now);this.settle();}
+    }
+    if(action.type==='blade')this.blade(p,now);
+    if(action.type==='dash')this.dash(p,now);
+    if(action.type==='motto')this.claimMotto(p);
     if(action.type==='reload'){
       const gun=activeGun(p);
-      if(!gun||gun.id==='knife'){p.notice='当前没有可换弹的枪';return;}
+      if(!gun||!ARMS[gun.id].capacity){p.notice='当前没有可换弹的枪';return;}
       if(!fillMagazine(gun)){p.notice=gun.reserve<=0?'没有备弹':gun.clip>=ARMS[gun.id].capacity?'弹匣已满':'无法换弹';return;}
       syncWeapon(p);p.notice='已换弹';
     }
     if(action.type==='equip'&&Number.isInteger(action.slot)&&action.slot>=0&&action.slot<BAG_SLOTS){
       const slot=p.bag[action.slot];
       if(!slot){p.notice='空格子';return;}
-      if(slot.kind==='medkit'){p.notice='医疗包请按 H 使用';return;}
-      p.hand=action.slot;syncWeapon(p);p.notice=`已装备 ${ARMS[slot.id].name}`;
-    }
-    if(action.type==='heal'){
-      const med=p.bag.findIndex(slot=>slot?.kind==='medkit'&&slot.count>0);
-      if(med<0){p.notice='没有医疗包';return;}
-      if(s.hp>=100){p.notice='生命已满';return;}
-      if(now<p.nextHeal){p.notice=`医疗冷却剩余 ${Math.ceil((p.nextHeal-now)/1000)} 秒`;return;}
-      const kit=p.bag[med] as Extract<BagSlot,{kind:'medkit'}>;
-      kit.count--;if(kit.count<=0)p.bag[med]=null;
-      s.hp=Math.min(100,s.hp+40);p.nextHeal=now+3000;p.notice='已使用医疗包';
+      p.hand=action.slot;syncWeapon(p);
+      p.notice=slot.kind==='item'
+        ?`已拿起 ${CONSUMABLES[slot.id].name} · 左键使用`
+        :`已装备 ${ARMS[slot.id].name}`;
     }
     if(action.type==='loot'){
       const wanted=typeof action.cacheId==='number'?this.caches.find(c=>c.id===action.cacheId):undefined;
@@ -358,9 +399,24 @@ export class Room {
       const best=kept.length?kept.reduce((a,b)=>Object.keys(ARMS).indexOf(a)>=Object.keys(ARMS).indexOf(b)?a:b):'knife';
       if(pack.wood){p.wood+=pack.wood;parts.push(`建材 +${pack.wood}`);}
       if(pack.meds){
-        const got=addMedkits(p.bag,pack.meds);
+        const got=addItems(p.bag,'medkit',pack.meds);
         if(got)parts.push(`医疗包 +${got}`);
         else parts.push('医疗包未领取（背包已满）');
+      }
+      if(pack.burger){
+        const got=addItems(p.bag,'food-burger',pack.burger);
+        if(got)parts.push(`汉堡 +${got}`);
+        else parts.push('汉堡未领取（背包已满）');
+      }
+      if(pack.chicken){
+        const got=addItems(p.bag,'food-chicken',pack.chicken);
+        if(got)parts.push(`炸鸡 +${got}`);
+        else parts.push('炸鸡未领取（背包已满）');
+      }
+      if(pack.pillChance>0&&Math.random()<pack.pillChance){
+        const got=addItems(p.bag,'strength-pill',1);
+        if(got)parts.push('大力丸');
+        else parts.push('大力丸未领取（背包已满）');
       }
       if(pack.weapon==='knife'){
         const knife=loadWeapon(p.bag,'knife',0);
@@ -408,6 +464,38 @@ export class Room {
     const nearby=this.caches.filter(c=>distance(c,p.state)<=4).sort((a,b)=>distance(a,p.state)-distance(b,p.state));
     return nearby.find(item=>this.arena!.canReach(p.state.id,p.state,item))??null;
   }
+  private useHeld(p:Player,now:number){
+    const slot=holdingItem(p.bag,p.hand);if(!slot)return;
+    const def=CONSUMABLES[slot.id];
+    if(slot.id==='strength-pill'){
+      slot.count--;if(slot.count<=0)p.bag[p.hand]=null;
+      p.state.maxStamina=Math.max(p.state.maxStamina,def.staminaCap??500);
+      p.state.stamina=p.state.maxStamina;p.sprintLocked=false;
+      syncWeapon(p);p.notice='大力丸下肚 · 体力上限 500';
+      return;
+    }
+    if(now<p.nextHeal){p.notice=`使用冷却剩余 ${Math.ceil((p.nextHeal-now)/1000)} 秒`;return;}
+    if(p.state.hp>=100&&def.heal>0){p.notice='生命已满';return;}
+    const left=slot.count-1;slot.count=left;if(left<=0)p.bag[p.hand]=null;
+    if(def.heal>0)p.state.hp=Math.min(100,p.state.hp+def.heal);
+    p.nextHeal=now+1200;syncWeapon(p);
+    p.notice=left>0?`已使用 ${def.name} · 还剩 ${left}`:`已使用 ${def.name}`;
+  }
+  private claimMotto(p:Player){
+    if(!nearMotto(p.state)){p.notice='再靠近校徽一些';return;}
+    if(p.relicTaken){p.notice='校徽后面已经空了';return;}
+    p.relicTaken=true;
+    const parts:string[]=[];
+    const blade=loadWeapon(p.bag,'katana',0);
+    if(blade.added&&blade.slot!==undefined){
+      p.hand=blade.slot;syncWeapon(p);
+      parts.push(ARMS.katana.name);
+    }else parts.push(`${ARMS.katana.name}未领取（背包已满）`);
+    const med=addItems(p.bag,'medkit',MOTTO_MEDKITS);
+    if(med)parts.push(`医疗包 +${med}`);
+    else parts.push('医疗包未领取（背包已满）');
+    p.notice=`校徽彩蛋 · ${parts.join(' · ')}`;
+  }
   private buildReason(p:Player,kind:keyof typeof HOUSES,yaw=p.input.yaw,rot:Rot=0,action?:Extract<Action,{type:'build'}>){
     if(this.phase!=='battle'||p.state.hp<=0||!this.arena)return '现在无法建造';
     const plan=HOUSES[kind];
@@ -442,7 +530,10 @@ export class Room {
       bag:p.bag.map(slot=>slot?{...slot}:null),hand:p.hand,
       wood:p.wood,meds:medCount(p.bag),ammo:gun&&gun.id!=='knife'?gun.clip:0,reserve:gun&&gun.id!=='knife'?gun.reserve:0,
       healAt:p.nextHeal,built:this.buildings.filter(b=>b.owner===id).length,
-      pick:p.pick,lootable:this.lootTarget(p),buildable:this.buildable(p),notice:p.notice,ack:p.ack,
+      stamina:p.state.stamina,maxStamina:p.state.maxStamina,
+      pick:p.pick,lootable:this.lootTarget(p),
+      motto:this.phase==='battle'&&p.state.hp>0&&nearMotto(p.state),
+      buildable:this.buildable(p),notice:p.notice,ack:p.ack,
       hits,hurts,pings:this.pings.filter(ping=>ping.team===p.state.team||!ping.danger),
       theater:this.theater,zoneAt:this.zone?0:this.zoneAt,death:p.state.hp<=0?p.death:null,ready:p.ready};
   }

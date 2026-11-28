@@ -54,6 +54,25 @@ export class Arena {
     const a=this.actors.get(id);
     if(a?.grounded){a.vy=6.8;a.grounded=false;}
   }
+  /** 沿朝向短距冲刺，遇障即停；返回脚底坐标。 */
+  dash(id:number,yaw:number,distance:number):Point|null{
+    const a=this.actors.get(id);if(!a||distance<=0)return null;
+    const dir={x:-Math.sin(yaw),z:-Math.cos(yaw)};
+    let left=distance;
+    while(left>.05){
+      const step=Math.min(1.6,left);
+      const p=a.body.translation();
+      this.control.computeColliderMovement(a.collider,{x:dir.x*step,y:-.02,z:dir.z*step});
+      const v=this.control.computedMovement();
+      const advanced=v.x*dir.x+v.z*dir.z;
+      if(advanced<.12)break;
+      a.body.setNextKinematicTranslation({x:p.x+v.x,y:p.y+v.y,z:p.z+v.z});
+      this.world.step();
+      left-=advanced;
+    }
+    const q=a.body.translation();
+    return {x:q.x,y:q.y-HALF,z:q.z};
+  }
   record(id:number,p:Point,now:number){
     const a=this.actors.get(id);if(!a)return;
     a.hist.push({t:now,x:p.x,y:p.y,z:p.z});
