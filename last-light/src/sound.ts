@@ -30,6 +30,8 @@ interface PlayOptions {
   pan?: number;
   send?: number;
   lowpass?: number;
+  offset?: number;
+  duration?: number;
 }
 
 export class Sound {
@@ -161,7 +163,7 @@ export class Sound {
   }
 
   /** play a decoded clip through the dry/wet buses */
-  private play(clip: string, {gain = 1, rate = 1, pan = 0, send = .18, lowpass = 0}: PlayOptions = {}) {
+  private play(clip: string, {gain = 1, rate = 1, pan = 0, send = .18, lowpass = 0, offset = 0, duration}: PlayOptions = {}) {
     const ctx = this.context, dry = this.dry, wet = this.wet;
     const buffer = this.clips.get(clip);
     if (!ctx || !dry || !wet || !buffer) return false;
@@ -186,7 +188,7 @@ export class Sound {
       sendGain.gain.value = send;
       gainNode.connect(sendGain).connect(wet);
     }
-    src.start();
+    src.start(0, offset, duration ?? buffer.duration - offset);
     return true;
   }
 
@@ -233,6 +235,10 @@ export class Sound {
   private click(gain = .3, rate = 1) {
     const n = 1 + Math.floor(Math.random() * 10);
     return this.play(`click-${String(n).padStart(2, '0')}`, {gain, rate, send: .1});
+  }
+
+  dryFire() {
+    if (!this.click(.28, 1.2)) this.burst(.028, .13, 1900, 'highpass');
   }
 
   shot(weapon: WeaponId) {
@@ -293,6 +299,24 @@ export class Sound {
     this.burst(heavy ? .22 : .15, gain, freq, 'lowpass', .5);
     if (d < 34) this.tone(heavy ? 62 : 104, .12, gain * .6, heavy ? 36 : 62);
     if (d < 14) this.burst(.05, gain * .7, 5200, 'highpass', .8);
+  }
+  distantShot(weapon: WeaponId, distance: number, pan: number) {
+    const clip = GUN_CLIP[weapon];
+    const gain = .8 / (1 + distance / 14);
+    const lowpass = Math.max(800, 7200 / (1 + distance / 22));
+    if (clip && this.play(clip, {gain, pan, lowpass, rate: weapon === 'thompson' ? 1.12 : 1, send: .24})) return;
+    this.farShot(distance, weapon === 'awp');
+  }
+
+  /** Each handling beat is triggered by the animation, so a cancelled reload schedules no later sounds. */
+  reloadStage(kind: 'rifle' | 'pistol', stage: 'out' | 'in' | 'bolt', gain = 1) {
+    // The source recordings contain separate transients for magazine removal, insertion and locking.
+    const pistol = kind === 'pistol';
+    const offset = stage === 'out' ? (pistol ? .05 : .14) : stage === 'in' ? (pistol ? .63 : .98) : 1.19;
+    const duration = stage === 'in' && !pistol ? .21 : .32;
+    if (!this.play('reload-' + kind, {offset, duration, gain: 1.4 * gain, send: .08})) {
+      this.burst(.065, .22 * gain, stage === 'bolt' ? 1800 : 950, 'bandpass');
+    }
   }
 
   /** 敌人的脚步：六米外基本听不见，靠近了才压过来。 */
@@ -355,18 +379,18 @@ export class Sound {
     this.tone(kind === 'asphalt' ? 85 : 130, .06, volume * .5, 65);
   }
 
-  impact(surface: SurfaceKind) {
+  impact(surface: SurfaceKind, gain = 1) {
     if (surface === 'metal') {
-      if (this.click(.22, 1.35)) { this.tone(1400, .16, .06, 580, 'triangle'); return; }
-      this.burst(.07, .16, 4200, 'highpass'); this.tone(1400, .16, .07, 580, 'triangle');
+      if (this.click(.22 * gain, 1.35)) { this.tone(1400, .16, .06 * gain, 580, 'triangle'); return; }
+      this.burst(.07, .16 * gain, 4200, 'highpass'); this.tone(1400, .16, .07 * gain, 580, 'triangle');
     } else if (surface === 'glass') {
-      this.burst(.18, .13, 6500, 'highpass', 2);
+      this.burst(.18, .13 * gain, 6500, 'highpass', 2);
     } else if (surface === 'wood') {
-      if (this.click(.18, .8)) return;
-      this.burst(.12, .12, 900, 'bandpass', .7);
+      if (this.click(.18 * gain, .8)) return;
+      this.burst(.12, .12 * gain, 900, 'bandpass', .7);
     } else {
-      if (this.play('sand' + (Math.random() < .5 ? 'L' : 'R') + (1 + Math.floor(Math.random() * 3)), {gain: .16, rate: 1.5, send: .05, lowpass: 2200})) return;
-      this.burst(surface === 'fabric' ? .07 : .12, .12, 1800, 'bandpass', .7);
+      if (this.play('sand' + (Math.random() < .5 ? 'L' : 'R') + (1 + Math.floor(Math.random() * 3)), {gain: .16 * gain, rate: 1.5, send: .05, lowpass: 2200})) return;
+      this.burst(surface === 'fabric' ? .07 : .12, .12 * gain, 1800, 'bandpass', .7);
     }
   }
 }

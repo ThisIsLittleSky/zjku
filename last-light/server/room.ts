@@ -1,19 +1,23 @@
 import {Arena} from './arena.ts';
+import {WEAPONS} from '../src/state.ts';
 import {ARMS,BAG_SLOTS,BLADE_DASH_RANGE,BLADE_WAVE_DAMAGE,BLADE_WAVE_RANGE,BLADE_WAVE_WIDTH,BOUNDS,CACHE_COUNTS,CONSUMABLES,CENTER,DURATIONS,FINALE_HOLD_MS,FINALE_MOVE_MS,FULL_THEATER,HOUSES,IDLE,LAG_COMP_MS,
-  MIN_PREP_MS,MOTTO_MEDKITS,PREP_MS,RADII,STAMINA_DRAIN,STAMINA_MAX,STAMINA_REGEN,SUPPLIES,TEAMS,ZONE_GRACE_MS,distance,emptyBag,fillMagazine,
-  holdingItem,isMeleeWeapon,liveWeapon,medCount,nearMotto,normRot,placeLabel,randomCharacter,
+  MIN_PREP_MS,MOTTO_MEDKITS,PREP_MS,RADII,SEMI_TRIGGER_BUFFER_MS,STAMINA_DRAIN,STAMINA_MAX,STAMINA_REGEN,SUPPLIES,TEAMS,ZONE_GRACE_MS,distance,emptyBag,fillMagazine,
+  holdingItem,isAutomatic,isGun,liveWeapon,medCount,nearMotto,normRot,placeLabel,randomCharacter,
   type Action,type BagSlot,type Building,type Cache,type Circle,type ConsumableId,type DeathCard,type HitEvent,type HurtEvent,
-  type Input,type Member,type Phase,type Ping,type Point,type Rot,type Theater,type View,type Weapon,type Wound,type Zone} from '../src/royale/rules.ts';
+  type Input,type Member,type Phase,type Ping,type Point,type Rot,type ShotEvent,type Theater,type View,type Weapon,type Wound,type Zone} from '../src/royale/rules.ts';
+
+const INPUT_TIMEOUT_MS=400;
 
 function member(id:number,name:string,team:number):Member{
   return {id,name,team,...CENTER,y:200,yaw:0,hp:100,kills:0,shots:0,weapon:'knife',character:randomCharacter(),
-    stamina:STAMINA_MAX,maxStamina:STAMINA_MAX,pick:null,ready:false};
+    stamina:STAMINA_MAX,maxStamina:STAMINA_MAX,pick:null,ready:false,aim:false,airborne:false,sprinting:false,blocked:false,reload:null,heldItem:null,hand:0};
 }
 function participant(id:number,name:string,team:number,now:number){
   return {state:member(id,name,team),seen:now,input:{...IDLE},bag:emptyBag(),hand:0,wood:1,
     pick:null as Point|null,notice:'',ack:0,nextShot:0,nextHeal:0,sprintLocked:false,relicTaken:false,
     hits:[] as HitEvent[],hurts:[] as HurtEvent[],wounds:[] as Wound[],death:null as DeathCard|null,
-    hitSeq:0,hurtSeq:0,ready:false};
+    semiTrigger:null as {at:number;hand:number;aim:Input;seq?:number}|null,
+    hitSeq:0,hurtSeq:0,ready:false,reload:null as Member['reload'],blocked:false};
 }
 type Player=ReturnType<typeof participant>;
 function activeGun(p:Player){
@@ -22,6 +26,10 @@ function activeGun(p:Player){
 }
 function syncWeapon(p:Player){
   p.state.weapon=liveWeapon(p.bag,p.hand);
+}
+function switchHand(p:Player,slot:number){
+  if(p.hand!==slot){p.reload=null;p.semiTrigger=null;p.hand=slot;p.input.fire=false;p.state.aim=false;p.blocked=false;}
+  syncWeapon(p);
 }
 function addItems(bag:(BagSlot|null)[],id:ConsumableId,n:number){
   let left=n;
@@ -65,7 +73,7 @@ export class Room {
   code:string;host=0;nextId=1;phase:Phase='lobby';deadline=0;winner:number|null=null;
   players=new Map<number,Player>();zone:Zone|null=null;zoneAt=0;buildings:Building[]=[];caches:Cache[]=[];
   arena?:Arena;lastTick:number;snapshot:Uint8Array;
-  theater:Theater=FULL_THEATER;pings:Ping[]=[];pingId=0;
+  theater:Theater=FULL_THEATER;pings:Ping[]=[];pingId=0;shotSeq=0;shots:ShotEvent[]=[];
   constructor(code:string,snapshot:Uint8Array,now:number){this.code=code;this.snapshot=snapshot;this.lastTick=now;}
   join(name:string,now:number){
     if(this.phase!=='lobby')throw Error('对局已经开始');
@@ -92,7 +100,7 @@ export class Room {
     this.arena=new Arena(this.snapshot);
     this.theater=FULL_THEATER;this.zone=null;this.zoneAt=0;
     this.phase='prepare';this.deadline=now+PREP_MS;this.lastTick=now;
-    this.pings=[];this.buildings=[];
+    this.pings=[];this.buildings=[];this.shots=[];
     let i=0;
     for(const p of this.players.values()){
       p.state.x=CENTER.x+(i%4-1.5)*2;p.state.z=CENTER.z+(Math.floor(i/4)-1.5)*2;i++;
@@ -100,6 +108,7 @@ export class Room {
       p.bag=emptyBag();p.hand=0;p.wood=1;p.state.hp=100;p.state.kills=0;p.state.shots=0;
       p.state.character=randomCharacter();p.state.maxStamina=STAMINA_MAX;p.state.stamina=STAMINA_MAX;
       p.sprintLocked=false;p.relicTaken=false;syncWeapon(p);
+      p.reload=null;p.semiTrigger=null;p.nextShot=0;p.input={...IDLE};
     }
     this.caches=[];
     for(const site of FULL_THEATER.sites){
@@ -196,6 +205,7 @@ export class Room {
     for(const k of ['x','z','r'] as const)z.current[k]=z.from[k]+(z.target[k]-z.from[k])*t;
   }
   private kill(victim:Player,killer:Player|null,weapon:Weapon|'zone',now:number){
+    victim.reload=null;victim.semiTrigger=null;
     const wounds=victim.wounds.slice(-8).map(w=>({source:w.source,amount:Math.round(w.amount)}));
     victim.death={
       killer:killer?killer.state.name:null,
@@ -233,7 +243,8 @@ export class Room {
     const dt=Math.min(.1,Math.max(0,now-this.lastTick)/1000);this.lastTick=now;
     for(const [id,p] of this.players){
       const s=p.state;if(s.hp<=0)continue;
-      const input=now-p.seen<=400?p.input:{...IDLE,yaw:s.yaw};s.yaw=input.yaw;
+      const input=now-p.seen<=INPUT_TIMEOUT_MS?p.input:{...IDLE,yaw:s.yaw};s.yaw=input.yaw;
+      s.airborne=false;s.sprinting=false;
       if(this.phase==='prepare'){
         const v=5*dt/Math.max(1,Math.hypot(input.side,input.forward));
         s.x=CENTER.x+Math.max(-8,Math.min(8,s.x-CENTER.x+(Math.cos(s.yaw)*input.side-Math.sin(s.yaw)*input.forward)*v));
@@ -243,9 +254,10 @@ export class Room {
         if(p.sprintLocked&&s.stamina>=s.maxStamina*.22)p.sprintLocked=false;
         const moving=Math.hypot(input.forward,input.side)>0;
         const sprint=!!input.sprint&&!!input.forward&&input.forward>0&&moving&&!p.sprintLocked&&s.stamina>1;
-        const drive={...input,sprint};
+        const drive={...input,sprint};s.sprinting=sprint;
         s.stamina=Math.max(0,Math.min(s.maxStamina,s.stamina+dt*(sprint?-STAMINA_DRAIN:STAMINA_REGEN)));
         Object.assign(s,this.arena!.move(id,drive,dt));
+        s.airborne=!this.arena!.grounded(id);
         this.arena!.record(id,s,now);
         if(this.zone){
           const circle=this.zone.current;
@@ -260,33 +272,66 @@ export class Room {
     }
     if(this.phase==='battle'){
       this.arena!.world.step();
-      for(const p of this.players.values())if(p.state.hp>0&&p.input.fire&&now-p.seen<=400)this.fire(p,now);
+      for(const p of this.players.values())if(p.state.hp>0){
+        this.finishReload(p,now);
+        const pending=p.semiTrigger;
+        if(pending){
+          if(now-pending.at>INPUT_TIMEOUT_MS||pending.hand!==p.hand||p.reload)p.semiTrigger=null;
+          else if(now>=p.nextShot){
+            p.semiTrigger=null;
+            const gun=activeGun(p);
+            if(gun&&isGun(gun.id)&&gun.clip>0)this.fire(p,now,pending.seq,pending.aim);
+          }
+        }
+        const slot=activeGun(p),armed=!!slot&&isGun(slot.id);
+        p.blocked=armed&&this.arena!.muzzleBlocked(p.state.id,p.state,p.input.yaw,p.input.pitch);
+        const fresh=now-p.seen<=INPUT_TIMEOUT_MS;
+        p.state.aim=armed&&fresh&&p.input.aim&&!p.state.sprinting&&!p.state.airborne&&!p.reload&&!p.blocked;
+        if(slot&&isAutomatic(slot.id)&&fresh&&p.input.fire)this.fire(p,now);
+      }
       this.settle();
     }
   }
-  private fire(p:Player,now:number){
-    if(now<p.nextShot)return;
+  private finishReload(p:Player,now:number){
+    const r=p.reload;if(!r||now<r.end)return;
+    const slot=p.bag[r.slot];
+    if(slot?.kind==='weapon'&&slot.id===r.weapon)fillMagazine(slot);
+    p.reload=null;syncWeapon(p);p.notice='换弹完成';
+  }
+  private startReload(p:Player,now:number,automatic=false){
+    const gun=activeGun(p);if(!gun||!isGun(gun.id))return false;
+    if(gun.clip>=ARMS[gun.id].capacity||gun.reserve<=0)return false;
+    p.semiTrigger=null;
+    p.reload={slot:p.hand,weapon:gun.id,start:now,end:now+WEAPONS[gun.id].reload*1000};
+    p.notice=automatic?'空仓，正在换弹':'正在换弹';p.state.aim=false;return true;
+  }
+  private fire(p:Player,now:number,actionSeq?:number,aim=p.input){
+    if(now<p.nextShot||p.reload)return;
     const gun=activeGun(p);
-    if(gun&&ARMS[gun.id].capacity&&gun.clip<=0){
-      if(fillMagazine(gun)){p.notice='已换弹';syncWeapon(p);}
-    }
+    if(!gun)return;
     const s=p.state,weapon=liveWeapon(p.bag,p.hand),stats=ARMS[weapon];
-    if(!isMeleeWeapon(weapon)){
-      const slot=activeGun(p);
-      if(!slot||slot.clip<=0)return;
-      slot.clip--;
+    if(isGun(weapon)){
+      const sprinting=p.input.sprint&&p.input.forward>0&&!p.sprintLocked&&s.stamina>1;
+      p.blocked=this.arena!.muzzleBlocked(s.id,s,aim.yaw,aim.pitch);
+      if(sprinting||p.blocked)return;
+      if(gun.clip<=0){this.startReload(p,now,true);return;}
+      gun.clip--;
     }
     p.nextShot=now+stats.delay;s.shots++;
     syncWeapon(p);
     const rewind=Math.min(LAG_COMP_MS,Math.max(0,now-p.seen));
-    const target=this.arena!.aim(s.id,s,p.input,stats.range,now,rewind);
+    const result=this.arena!.aimResult(s.id,s,aim,stats.range,now,rewind),target=result.target;
     const enemy=target===undefined?undefined:this.players.get(target);
+    const shot:ShotEvent|undefined=isGun(weapon)?{id:++this.shotSeq,shooter:s.id,at:now,weapon,slot:p.hand,origin:{x:s.x,y:s.y+1.52,z:s.z},impact:result.impact,
+      kind:result.blocked?'wall':'miss',normal:result.blocked?result.normal:undefined,actionSeq}:undefined;
+    if(shot){this.shots.push(shot);if(this.shots.length>128)this.shots.shift();}
     if(!enemy||enemy.state.team===s.team||enemy.state.hp<=0)return;
     const dmg=stats.damage;
     enemy.state.hp=Math.max(0,enemy.state.hp-dmg);
     this.noteHurt(enemy,'gun',dmg,s,weapon,now);
     this.noteHit(p,!enemy.state.hp,now);
     p.notice=enemy.state.hp?'命中':'已淘汰 '+enemy.state.name;
+    if(shot)shot.kind=enemy.state.hp?'hit':'elim';
     if(!enemy.state.hp)this.kill(enemy,p,weapon,now);
   }
   private blade(p:Player,now:number){
@@ -321,7 +366,7 @@ export class Room {
     if(pose){Object.assign(p.state,pose);this.arena!.record(p.state.id,pose,now);}
     p.notice='刀意突进';
   }
-  act(id:number,action:Action,now:number){
+  act(id:number,action:Action,now:number,seq?:number){
     const p=this.players.get(id)!,s=p.state;
     if(action.type==='lobby'&&this.phase==='finished'&&id===this.host){
       this.dispose();this.phase='lobby';this.winner=null;this.zone=null;this.zoneAt=0;this.buildings=[];this.caches=[];this.pings=[];
@@ -361,10 +406,24 @@ export class Room {
       return;
     }
     if(this.phase!=='battle'||s.hp<=0)return;
+    this.finishReload(p,now);
+    if((action.type==='trigger'||action.type==='reload')&&action.slot!==undefined&&action.slot!==p.hand)return;
     if(action.type==='jump')this.arena!.jump(id);
     if(action.type==='trigger'){
       if(holdingItem(p.bag,p.hand))this.useHeld(p,now);
-      else {this.fire(p,now);this.settle();}
+      else {
+        // The first accepted click owns the next shot, even if a second click arrives before the tick.
+        if(p.semiTrigger&&now-p.semiTrigger.at<=INPUT_TIMEOUT_MS)return;
+        p.semiTrigger=null;
+        const aim={...p.input};
+        if(typeof action.yaw==='number'&&Number.isFinite(action.yaw))aim.yaw=action.yaw%(2*Math.PI);
+        if(typeof action.pitch==='number'&&Number.isFinite(action.pitch))aim.pitch=Math.max(-1.52,Math.min(1.52,action.pitch));
+        const gun=activeGun(p),remaining=p.nextShot-now;
+        if(gun&&isGun(gun.id)&&!isAutomatic(gun.id)&&gun.clip>0&&!p.reload&&remaining>0&&remaining<=SEMI_TRIGGER_BUFFER_MS){
+          p.semiTrigger={at:now,hand:p.hand,aim,seq};
+        }else this.fire(p,now,seq,aim);
+        this.settle();
+      }
     }
     if(action.type==='blade')this.blade(p,now);
     if(action.type==='dash')this.dash(p,now);
@@ -372,13 +431,13 @@ export class Room {
     if(action.type==='reload'){
       const gun=activeGun(p);
       if(!gun||!ARMS[gun.id].capacity){p.notice='当前没有可换弹的枪';return;}
-      if(!fillMagazine(gun)){p.notice=gun.reserve<=0?'没有备弹':gun.clip>=ARMS[gun.id].capacity?'弹匣已满':'无法换弹';return;}
-      syncWeapon(p);p.notice='已换弹';
+      if(p.reload){p.notice='正在换弹';return;}
+      if(!this.startReload(p,now)){p.notice=gun.reserve<=0?'没有备弹':gun.clip>=ARMS[gun.id].capacity?'弹匣已满':'无法换弹';return;}
     }
     if(action.type==='equip'&&Number.isInteger(action.slot)&&action.slot>=0&&action.slot<BAG_SLOTS){
       const slot=p.bag[action.slot];
       if(!slot){p.notice='空格子';return;}
-      p.hand=action.slot;syncWeapon(p);
+      switchHand(p,action.slot);
       p.notice=slot.kind==='item'
         ?`已拿起 ${CONSUMABLES[slot.id].name} · 左键使用`
         :`已装备 ${ARMS[slot.id].name}`;
@@ -430,7 +489,7 @@ export class Room {
       }else{
         const loaded=loadWeapon(p.bag,pack.weapon,pack.ammo);
         if(loaded.added&&loaded.slot!==undefined){
-          p.hand=loaded.slot;syncWeapon(p);
+          switchHand(p,loaded.slot);
           parts.push(`${ARMS[pack.weapon].name} · 弹匣 ${loaded.clip} / 备弹 ${loaded.reserve}`);
         }else{
           const fed=feedAmmo(p.bag,pack.weapon,pack.ammo);
@@ -488,7 +547,7 @@ export class Room {
     const parts:string[]=[];
     const blade=loadWeapon(p.bag,'katana',0);
     if(blade.added&&blade.slot!==undefined){
-      p.hand=blade.slot;syncWeapon(p);
+      switchHand(p,blade.slot);
       parts.push(ARMS.katana.name);
     }else parts.push(`${ARMS.katana.name}未领取（背包已满）`);
     const med=addItems(p.bag,'medkit',MOTTO_MEDKITS);
@@ -513,19 +572,21 @@ export class Room {
   private buildable(p:Player){
     return Object.fromEntries((Object.keys(HOUSES) as (keyof typeof HOUSES)[]).map(kind=>[kind,this.buildReason(p,kind)])) as View['buildable'];
   }
-  view(id:number,now:number):View{
+  view(id:number,now:number,afterShot=0):View{
     const p=this.players.get(id)!;
     const gun=activeGun(p);
     syncWeapon(p);
-    const hits=p.hits.splice(0,p.hits.length);
-    const hurts=p.hurts.splice(0,p.hurts.length);
+    const hits=p.hits.slice(-32);
+    const hurts=p.hurts.slice(-32);
     const mates=new Set([...this.players.values()].filter(q=>q.state.team===p.state.team).map(q=>q.state.id));
     return {code:this.code,host:this.host,self:id,phase:this.phase,now,deadline:this.deadline,winner:this.winner,
       players:[...this.players.values()].map(q=>{
         const shown=liveWeapon(q.bag,q.hand);
         const base=shown===q.state.weapon?{...q.state}:{...q.state,weapon:shown};
         const sharePick=this.phase==='prepare'&&mates.has(q.state.id);
-        return {...base,pick:sharePick?q.pick:q.state.id===id?q.pick:null,ready:q.ready};
+        const held=q.bag[q.hand];
+        return {...base,pick:sharePick?q.pick:q.state.id===id?q.pick:null,ready:q.ready,
+          hand:q.hand,heldItem:held?.kind==='item'?held.id:null,reload:q.reload,blocked:q.blocked};
       }),zone:this.zone,caches:this.caches,buildings:this.buildings,
       bag:p.bag.map(slot=>slot?{...slot}:null),hand:p.hand,
       wood:p.wood,meds:medCount(p.bag),ammo:gun&&gun.id!=='knife'?gun.clip:0,reserve:gun&&gun.id!=='knife'?gun.reserve:0,
@@ -534,7 +595,8 @@ export class Room {
       pick:p.pick,lootable:this.lootTarget(p),
       motto:this.phase==='battle'&&p.state.hp>0&&nearMotto(p.state),
       buildable:this.buildable(p),notice:p.notice,ack:p.ack,
-      hits,hurts,pings:this.pings.filter(ping=>ping.team===p.state.team||!ping.danger),
-      theater:this.theater,zoneAt:this.zone?0:this.zoneAt,death:p.state.hp<=0?p.death:null,ready:p.ready};
+      hits,hurts,pings:this.pings.filter(ping=>ping.team===p.state.team||!ping.danger),shots:this.shots.filter(shot=>shot.id>afterShot),nextShot:p.nextShot,
+      theater:this.theater,zoneAt:this.zone?0:this.zoneAt,death:p.state.hp<=0?p.death:null,ready:p.ready,
+      bufferedTriggerSeq:p.semiTrigger?.seq};
   }
 }

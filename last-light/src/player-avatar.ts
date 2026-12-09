@@ -71,13 +71,13 @@ export function characterModel(id:CharacterId){
   return clone(template) as THREE.Group;
 }
 
-export interface PlayerPose {skate?:boolean;speed:number;crouch:boolean;prone?:boolean;aim:boolean;airborne:boolean;attack:number;reload:number;armed:boolean;time:number;}
+export interface PlayerPose {skate?:boolean;speed:number;crouch:boolean;prone?:boolean;aim:boolean;airborne:boolean;attack:number;reload:number;armed:boolean;time:number;sprinting?:boolean;}
 export class PlayerAvatar {
   root=new THREE.Group();model:THREE.Group;weapon=new THREE.Group();muzzle=new THREE.Object3D();
   private targetBones:Map<string,THREE.Bone>;
   private links:{key:string;target:THREE.Bone;direction:THREE.Vector3;rest:THREE.Quaternion}[]=[];
   private weaponId:WeaponId='deagle';private owned:THREE.BufferGeometry[]=[];
-  private hipsRest:THREE.Vector3;private soleHeight:number;private gait=0;
+  private hipsRest:THREE.Vector3;private soleHeight:number;private gait=0;private muzzleFlash?:THREE.Mesh;private flashLeft=0;
   constructor(public id:CharacterId){
     this.model=characterModel(id);this.root.add(this.model);this.root.name=`player-${id}`;
     this.targetBones=bones(this.model,id);
@@ -93,17 +93,23 @@ export class PlayerAvatar {
     const hip=this.targetBones.get('hips');if(!hip)throw new Error(`${id}: missing hips bone`);
     this.hipsRest=hip.getWorldPosition(V());
     this.soleHeight=Math.min(...['leftfoot','rightfoot'].map(k=>this.targetBones.get(k)?.getWorldPosition(V()).y??.08));
+    this.muzzleFlash=new THREE.Mesh(new THREE.SphereGeometry(.075,8,6),new THREE.MeshBasicMaterial({color:'#ffd28b',transparent:true,opacity:.9,depthWrite:false}));
+    this.muzzleFlash.visible=false;this.muzzleFlash.frustumCulled=false;
     this.setWeapon('deagle');
   }
   setWeapon(id:WeaponId){
     this.weapon.removeFromParent();this.owned.forEach(g=>g.dispose());this.owned=[];
     const model=buildWeapon(id);model.hands.forEach(h=>h.removeFromParent());model.firstPersonParts?.forEach(h=>h.removeFromParent());
     this.weapon=model.root;this.muzzle=model.muzzle;this.weaponId=id;
-    this.weapon.traverse(o=>{if(o instanceof THREE.Mesh){o.castShadow=true;if(!o.geometry.userData.shared)this.owned.push(o.geometry);}});this.root.add(this.weapon);
+    this.weapon.traverse(o=>{if(o instanceof THREE.Mesh){o.castShadow=true;if(o!==this.muzzleFlash&&!o.geometry.userData.shared)this.owned.push(o.geometry);}});
+    this.root.add(this.weapon);this.weapon.updateWorldMatrix(true,true);
+    this.muzzleFlash!.position.copy(this.weapon.worldToLocal(this.muzzle.getWorldPosition(V())));this.weapon.add(this.muzzleFlash!);
   }
   update(dt:number,p:PlayerPose){
     const moving=p.speed>.25&&!p.skate;this.gait+=p.speed*dt*3.7;
     if(p.skate)p={...p,crouch:true};
+    if(this.muzzleFlash)this.muzzleFlash.visible=this.flashLeft>0&&p.armed&&!isMelee(this.weaponId);
+    this.flashLeft=Math.max(0,this.flashLeft-dt);
     const stride=moving?Math.min(.72,p.speed*.16):0;
     this.model.position.y=0;this.root.updateWorldMatrix(true,true);
     const hip=this.targetBones.get('hips')!,pos=this.hipsRest.clone();
@@ -118,7 +124,7 @@ export class PlayerAvatar {
       else if(/^(left|right)leg$/.test(link.key)){const angle=p.prone?-Math.PI/2-Math.sin(phase)*.12:p.crouch?-.64:p.airborne?-.7:swing-Math.max(0,-Math.sin(phase))*stride*.9;direction=V(0,-Math.cos(angle),-Math.sin(angle));}
       else if(/^(left|right)arm$/.test(link.key)){const angle=p.prone?Math.PI/2-Math.sin(phase)*.14:-swing*.6;direction=V(side*.12,-Math.cos(angle),-Math.sin(angle));}
       else if(/forearm$/.test(link.key)){const angle=p.prone?Math.PI/2-.35:-swing*.6+.16;direction=V(side*.04,-Math.cos(angle),-Math.sin(angle));}
-      else if(['spine','spine1','spine2','neck'].includes(link.key))delta.setFromAxisAngle(V(1,0,0),p.prone?-Math.PI/2:p.crouch?-.17:moving?-.035:0);
+      else if(['spine','spine1','spine2','neck'].includes(link.key))delta.setFromAxisAngle(V(1,0,0),p.prone?-Math.PI/2:p.crouch?-.17:p.aim?-.12:moving?-.035:0);
       else if(/hand$/.test(link.key))delta.copy(deltas.get(link.key.replace('hand','forearm'))??delta);
       if(direction&&link.direction.lengthSq()>.5)delta.setFromUnitVectors(link.direction,direction.normalize());
       deltas.set(link.key,delta);
@@ -132,8 +138,9 @@ export class PlayerAvatar {
     if(!p.armed)return;
     const chest=this.targetBones.get('spine2')??hip;const y=this.root.worldToLocal(chest.getWorldPosition(V())).y;
     const melee=isMelee(this.weaponId),swing=melee?Math.sin(p.attack*Math.PI):0;
-    this.weapon.position.set(.16,y+(melee?-.12:.10)-Math.sin(p.reload*Math.PI)*.15,-.28);
-    this.weapon.rotation.set((melee?-.1:-.06)-swing*.9, -swing*.5,Math.sin(p.reload*Math.PI)*.4+swing*.35);
+    const reloadDip=Math.sin(Math.PI*THREE.MathUtils.clamp(p.reload,0,1));
+    this.weapon.position.set(.16,y+(melee?-.12:p.aim?.2:.10)-reloadDip*.15,-.28+(p.aim?-.04:0));
+    this.weapon.rotation.set((melee?-.1:p.aim?-.02:-.06)-swing*.9-p.attack*.12, -swing*.5,Math.sin(p.reload*Math.PI)*.4+swing*.35+(p.sprinting?.16:0));
     this.root.updateWorldMatrix(true,true);
     for(const [side,key] of [['R','right'],['L','left']] as const){
       if(side==='L'&&melee&&this.weaponId!=='katana')continue;
@@ -143,5 +150,6 @@ export class PlayerAvatar {
       reachHand(a,b,c,this.weapon.localToWorld(V().fromArray(grip)));
     }
   }
-  dispose(){this.owned.forEach(g=>g.dispose());this.root.removeFromParent();}
+  shot(){this.flashLeft=.055;}
+  dispose(){this.owned.forEach(g=>g.dispose());this.muzzleFlash?.geometry.dispose();(this.muzzleFlash?.material as THREE.Material|undefined)?.dispose();this.root.removeFromParent();}
 }

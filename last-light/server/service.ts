@@ -22,7 +22,7 @@ function safeInput(input:Partial<Input>|undefined):Input{
   const number=(v:unknown,max:number)=>typeof v==='number'&&Number.isFinite(v)?Math.max(-max,Math.min(v,max)):0;
   if(!input)return {...IDLE};
   return {forward:number(input.forward,1),side:number(input.side,1),yaw:number(input.yaw,Math.PI*2),
-    pitch:number(input.pitch,1.52),sprint:input.sprint===true,fire:input.fire===true};
+    pitch:number(input.pitch,1.52),sprint:input.sprint===true,fire:input.fire===true,aim:input.aim===true};
 }
 const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export function createService(){
@@ -80,10 +80,11 @@ export function createService(){
           const action=item.action as Action;
           const clientAt=typeof item.clientAt==='number'&&Number.isFinite(item.clientAt)?item.clientAt:now;
           if((action.type==='trigger'||action.type==='jump')&&now-clientAt>ACTION_STALE_MS)continue;
-          room.act(id,action,now);
+          room.act(id,action,now,item.seq);
         }
       }
-      return reply(200,room.view(id,now));
+      const afterShot=Number.isSafeInteger(data.afterShot)?data.afterShot:0;
+      return reply(200,room.view(id,now,afterShot));
     }catch(error){return reply(400,{error:error instanceof SyntaxError?'请求格式无效':error instanceof Error?error.message:'房间请求失败'});}
   }
   return {handle,close(){clearInterval(timer);for(const room of rooms.values())room.dispose();rooms.clear();sessions.clear();}};

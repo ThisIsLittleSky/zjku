@@ -54,6 +54,7 @@ export class Arena {
     const a=this.actors.get(id);
     if(a?.grounded){a.vy=6.8;a.grounded=false;}
   }
+  grounded(id:number){return this.actors.get(id)?.grounded??true;}
   /** 沿朝向短距冲刺，遇障即停；返回脚底坐标。 */
   dash(id:number,yaw:number,distance:number):Point|null{
     const a=this.actors.get(id);if(!a||distance<=0)return null;
@@ -111,7 +112,7 @@ export class Arena {
     a.body.setNextKinematicTranslation(q);
     return {...q,y:q.y-HALF};
   }
-  aim(id:number,p:Point,input:Input,range:number,now=0,rewindMs=0){
+  aimResult(id:number,p:Point,input:Input,range:number,now=0,rewindMs=0){
     const c=Math.cos(input.pitch);
     const dir={x:-Math.sin(input.yaw)*c,y:Math.sin(input.pitch),z:-Math.cos(input.yaw)*c};
     const origin={...p,y:p.y+1.52};
@@ -126,10 +127,20 @@ export class Arena {
         actor.body.setTranslation(center(past),true);
       }
     }
-    const hit=this.world.castRay(new R.Ray(origin,dir),range,true,undefined,undefined,this.actors.get(id)?.collider);
+    const hit=this.world.castRayAndGetNormal(new R.Ray(origin,dir),range,true,undefined,undefined,this.actors.get(id)?.collider);
     const target=hit?this.owners.get(hit.collider.handle):undefined;
+    const impact=hit?{x:origin.x+dir.x*hit.timeOfImpact,y:origin.y+dir.y*hit.timeOfImpact,z:origin.z+dir.z*hit.timeOfImpact}
+      :{x:origin.x+dir.x*range,y:origin.y+dir.y*range,z:origin.z+dir.z*range};
     for(const [other,pos] of saved)this.actors.get(other)?.body.setTranslation(pos,true);
-    return target;
+    return {target,impact,normal:hit?.normal,blocked:!!hit&&target===undefined};
+  }
+  aim(id:number,p:Point,input:Input,range:number,now=0,rewindMs=0){
+    return this.aimResult(id,p,input,range,now,rewindMs).target;
+  }
+  muzzleBlocked(id:number,p:Point,yaw:number,pitch=0){
+    const c=Math.cos(pitch),start={x:p.x,y:p.y+1.35,z:p.z},dir={x:-Math.sin(yaw)*c,y:Math.sin(pitch),z:-Math.cos(yaw)*c};
+    return !!this.world.castRay(new R.Ray(start,dir),.72,true,undefined,undefined,
+      this.actors.get(id)?.collider,undefined,collider=>!this.owners.has(collider.handle));
   }
   canReach(id:number,p:Point,item:Point){
     const start={...p,y:p.y+1.5},dx=item.x-p.x,dy=item.y+.5-start.y,dz=item.z-p.z;

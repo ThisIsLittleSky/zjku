@@ -31,20 +31,24 @@ export class ImpactFeedback {
   private scene:THREE.Scene;
   constructor(scene:THREE.Scene){this.scene=scene;this.mesh=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1,0),new THREE.MeshBasicMaterial(),96);this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);this.mesh.frustumCulled=false;this.mesh.count=0;scene.add(this.mesh);}
   emit(hit:THREE.Intersection){
-    const kind=this.lastSurface=surfaceOf(hit.object,hit.face?.materialIndex);
+    const kind=surfaceOf(hit.object,hit.face?.materialIndex);
     const transform=hit.object.matrixWorld.clone();
     if(hit.object instanceof THREE.InstancedMesh&&hit.instanceId!==undefined){const instance=new THREE.Matrix4();hit.object.getMatrixAt(hit.instanceId,instance);transform.multiply(instance);}
     const normal=(hit.face?.normal.clone()??new THREE.Vector3(0,1,0)).applyNormalMatrix(new THREE.Matrix3().getNormalMatrix(transform));
+    this.emitAt(hit.point,normal,kind,!hit.object.userData.body);
+  }
+  emitAt(point:THREE.Vector3,normal:THREE.Vector3,kind:SurfaceKind,leaveMark=true){
+    this.lastSurface=kind;
     const color=new THREE.Color(kind==='metal'?'#ffd285':kind==='glass'?'#cce5e8':kind==='wood'?'#9a744b':kind==='grass'||kind==='soil'?'#756a48':kind==='fabric'?'#77796b':'#b5afa2');
     for(let i=0;i<8;i++){
       if(this.particles.length>=96)this.particles.shift();
       const velocity=normal.clone().multiplyScalar(.5+Math.random()*1.6).add(new THREE.Vector3(Math.random()-.5,Math.random()*.8,Math.random()-.5));
       const life=kind==='metal'?.18+Math.random()*.2:.35+Math.random()*.35;
-      this.particles.push({p:hit.point.clone().addScaledVector(normal,.015),v:velocity,life,total:life,size:kind==='metal'?.012:.018+Math.random()*.016,color});
+      this.particles.push({p:point.clone().addScaledVector(normal,.015),v:velocity,life,total:life,size:kind==='metal'?.012:.018+Math.random()*.016,color});
     }
-    if(kind!=='fabric'&&!hit.object.userData.body){
+    if(kind!=='fabric'&&leaveMark){
       if(this.marks.length>=48)this.scene.remove(this.marks.shift()!.mesh);
-      const mark=new THREE.Mesh(this.markGeometry,this.markMaterial);mark.position.copy(hit.point).addScaledVector(normal,.008);mark.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1),normal);this.scene.add(mark);this.marks.push({mesh:mark,life:14});
+      const mark=new THREE.Mesh(this.markGeometry,this.markMaterial);mark.position.copy(point).addScaledVector(normal,.008);mark.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1),normal);this.scene.add(mark);this.marks.push({mesh:mark,life:14});
     }
   }
   update(dt:number){

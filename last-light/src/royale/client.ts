@@ -1,9 +1,11 @@
 import './royale.css';
 import {Field} from './scene.ts';
+import {LookInput} from '../look-input.ts';
+import {pendingGunInput,reloadHint} from './gun-input.ts';
 import {drawMap,mapPoint} from './map.ts';
 import {CHARACTERS} from '../collection.ts';
-import {ARMS,BAG_SLOTS,BLADE_CHARGE_MS,COLORS,CONSUMABLES,HOUSES,IDLE,SITES,TEAMS,TEAM_COLORS,zoneGap,
-  type Action,type BagSlot,type House,type Input,type Site,type View,type Weapon} from './rules.ts';
+import {ARMS,BAG_SLOTS,BLADE_CHARGE_MS,COLORS,CONSUMABLES,HOUSES,IDLE,SEMI_TRIGGER_BUFFER_MS,SITES,TEAMS,TEAM_COLORS,isAutomatic,zoneGap,
+  type Action,type BagSlot,type House,type Input,type ShotEvent,type Site,type View,type Weapon} from './rules.ts';
 
 const el=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById(id) as T;
 const show=(id:string,on:boolean)=>{el(id).hidden=!on;};
@@ -14,7 +16,12 @@ const keys=new Set<string>();
 let field:Field|undefined,loading:Promise<void>|undefined,view:View|undefined;
 let token=sessionStorage.getItem(key)??'',seq=0,actions:{seq:number;action:Action;clientAt:number}[]=[];
 let firing=false,mapOpen=false,aimFallback=false,dragging=false,inFlight=false,pollTimer=0,predictRaf=0;
+let firingSlot=-1;
 let chargeAt=0;
+const lookInput=new LookInput();
+const predictedShots=new Map<number,number>(); // action sequence → firing slot until the room acknowledges it
+let localCooldownUntil=0,lastShotId=0;
+const shotPlayback:{shot:ShotEvent;due:number;predicted:boolean}[]=[];
 let rosterKey='',statusTimer=0,lastViewAt=performance.now(),hitTimer=0,elimTimer=0,lootTimer=0,deathTimer=0;
 let mapFocus:Site|undefined,pickPending=false,pickReject='',warnedZone=-1,bannerTimer=0;
 let lootBusy=false,lastHitId=0,lastHurtId=0,wantLock=false,lastPingAt=0;
@@ -61,8 +68,8 @@ function showDeathCard(v:View){
 function flashHurt(dx:number,dz:number){
   const root=el('hit-dir');
   const yaw=field?.yaw??0;
-  const world=Math.atan2(dx,dz);
-  const rel=((world-yaw)%(Math.PI*2)+Math.PI*2)%(Math.PI*2);
+  const bearing=Math.atan2(dx,-dz)+yaw;
+  const rel=((bearing%(Math.PI*2))+Math.PI*2)%(Math.PI*2);
   const side=rel<Math.PI/4||rel>7*Math.PI/4?'front':rel<3*Math.PI/4?'right':rel<5*Math.PI/4?'back':'left';
   root.querySelectorAll('i').forEach(i=>i.classList.toggle('on',i.getAttribute('data-side')===side));
   root.classList.add('on');
@@ -116,8 +123,9 @@ async function post<T>(path:string,body:unknown,credential=token):Promise<T>{
 }
 function enqueue(action:Action){
   if(!token||actions.length>=32)return;
-  actions.push({seq:++seq,action,clientAt:Date.now()});
+  actions.push({seq:++seq,action,clientAt:view?serverNow(view):Date.now()});
   if(!inFlight)schedule(0);
+  return seq;
 }
 function schedule(delay:number){
   clearTimeout(pollTimer);pollTimer=window.setTimeout(()=>void sync(),delay);
@@ -125,7 +133,7 @@ function schedule(delay:number){
 function me(){return view?.players.find(p=>p.id===view!.self);}
 function active(){return view?.phase==='prepare'||view?.phase==='battle';}
 function controls(){return active()&&!mapOpen&&(!!document.pointerLockElement||aimFallback)&&document.hasFocus();}
-function release(){keys.clear();firing=false;dragging=false;if(field)field.aiming=false;}
+function release(){keys.clear();firing=false;dragging=false;chargeAt=0;if(field)field.aiming=false;}
 function unlock(){release();aimFallback=false;if(document.pointerLockElement)document.exitPointerLock();}
 function enterBattle(){
   mapVisible(false);
@@ -151,6 +159,7 @@ function helpVisible(on:boolean){
   if(on)unlock();
 }
 function reset(){
+  clearCombat();
   token='';sessionStorage.removeItem(key);clearTimeout(pollTimer);seq=0;actions=[];rosterKey='';view=undefined;
   if(field){field.view=undefined;field.blueprint=null;field.spectateId=0;field.predict=undefined;}
   pickPending=false;pickReject='';warnedZone=-1;lootBusy=false;wantLock=false;hidePickStatus();setInteraction('');setZoneGuide('');
@@ -163,21 +172,132 @@ function currentWeapon():Weapon{
   const held=view.bag[view.hand];
   return held?.kind==='weapon'?held.id:mine.weapon;
 }
+function gunInput(v:View){
+  return pendingGunInput(v.bag,v.hand,actions);
+}
+function clearCombat(){
+  predictedShots.clear();
+  shotPlayback.length=0;
+  lastShotId=lastHitId=lastHurtId=localCooldownUntil=0;
+  release();
+  field?.resetCombat();
+  display('handling-state','');
+  el('ammo').classList.remove('low');
+}
+function serverNow(v:View){return v.now+performance.now()-lastViewAt;}
+function availableClip(hand:number,clip:number){
+  let count=clip;
+  for(const slot of predictedShots.values())if(slot===hand)count--;
+  return Math.max(0,count);
+}
+function requestReload(v:View){
+  const pending=gunInput(v),slot=v.bag[pending.hand];
+  const clip=slot?.kind==='weapon'?availableClip(pending.hand,slot.clip):0;
+  const reload=me()?.reload;
+  const hint=reloadHint(pending,slot,clip,!!reload&&serverNow(v)<reload.end);
+  if(hint){status(hint,900);return;}
+  enqueue({type:'reload',slot:pending.hand});
+}
+function pullTrigger(pending:ReturnType<typeof gunInput>){
+  const v=view,p=me();
+  if(!v||!field||!p)return;
+  const hand=pending.hand,slot=v.bag[hand];
+  if(slot?.kind!=='weapon')return;
+  const weapon=slot.id,gun=ARMS[weapon].capacity>0;
+  firingSlot=hand;
+  firing=isAutomatic(weapon);
+  const trigger={type:'trigger',slot:hand,yaw:field.yaw,pitch:field.shotPitch()} as const;
+  if(pending.changedHand||pending.changedInventory||pending.reload){
+    // Preserve action order when the room has yet to confirm the held gun or its reload.
+    enqueue(trigger);
+    return;
+  }
+  const now=serverNow(v);
+  if(p.reload){
+    if(now>=p.reload.end)enqueue(trigger);
+    return;
+  }
+  const sprint=(keys.has('ShiftLeft')||keys.has('ShiftRight'))&&keys.has('KeyW')&&!keys.has('KeyS')&&v.stamina>v.maxStamina*.22;
+  if(gun&&(p.blocked||field.blocked||p.sprinting||sprint))return;
+  const remaining=Math.max(v.nextShot,localCooldownUntil)-now;
+  if(remaining>0){
+    if(gun&&!isAutomatic(weapon)&&remaining<=SEMI_TRIGGER_BUFFER_MS&&availableClip(hand,slot.clip)>0)enqueue(trigger);
+    return;
+  }
+  const seq=enqueue(trigger);
+  if(seq===undefined)return;
+  if(gun&&availableClip(hand,slot.clip)<=0){
+    if(!slot.reserve){field.sound.dryFire();status('空仓 · 没有备弹',900);}
+    return;
+  }
+  // Multiple clicks may reach the room in one request. Only predict the first unconfirmed shot.
+  if(gun&&(predictedShots.size||pending.trigger||v.bufferedTriggerSeq!==undefined))return;
+  localCooldownUntil=now+ARMS[weapon].delay;
+  if(gun)predictedShots.set(seq,v.hand);
+  field.localShot(weapon);
+  if(gun)updateAmmo(v);
+}
+function updateAmmo(v:View){
+  const held=v.bag[v.hand];
+  if(held?.kind!=='weapon'||!ARMS[held.id].capacity)return;
+  const clip=availableClip(v.hand,held.clip);
+  el('ammo').innerHTML=`${String(clip).padStart(2,'0')} <small>/ ${held.reserve}</small>`;
+  el('ammo').classList.toggle('low',clip<=Math.max(1,Math.round(ARMS[held.id].capacity*.25)));
+}
+function updateHandling(v:View){
+  const p=me(),slot=v.bag[v.hand];
+  let label='';
+  if(v.phase==='battle'&&p?.hp&&!field?.blueprint&&!mapOpen&&slot?.kind==='weapon'&&ARMS[slot.id].capacity){
+    if(p.reload){
+      const remaining=Math.max(0,p.reload.end-serverNow(v));
+      label='正在换弹 · '+(remaining/1000).toFixed(1)+' 秒';
+    }else if(p.blocked||field?.blocked)label='枪口受阻';
+    else if(!availableClip(v.hand,slot.clip))label=slot.reserve?'空仓 · R 换弹':'空仓 · 没有备弹';
+  }
+  display('handling-state',label);
+}
+function playShots(time:number){
+  while(shotPlayback.length&&shotPlayback[0].due<=time){
+    const {shot,predicted}=shotPlayback.shift()!;
+    if(!field||!view)continue;
+    field.presentShot(shot);
+    if(shot.shooter!==view.self||predicted||!me()?.hp)continue;
+    if(shot.slot===view.hand&&currentWeapon()===shot.weapon)field.localShot(shot.weapon);
+    else field.sound.shot(shot.weapon);
+  }
+}
+function receiveShots(v:View,restoring:boolean){
+  const newShots=v.shots.filter(shot=>shot.id>lastShotId);
+  if(!newShots.length)return;
+  lastShotId=newShots[newShots.length-1].id;
+  const recent=newShots.filter(shot=>v.now-shot.at<=600);
+  if(restoring||!recent.length)return;
+  const now=performance.now();
+  // Preserve the spacing inside a delayed batch. Start with the first fresh shot immediately.
+  const last=shotPlayback[shotPlayback.length-1];
+  const base=last?Math.max(now,last.due+Math.max(0,recent[0].at-last.shot.at)):now;
+  for(const shot of recent){
+    const predicted=shot.shooter===v.self&&shot.actionSeq!==undefined&&predictedShots.has(shot.actionSeq);
+    shotPlayback.push({shot,predicted,due:base+shot.at-recent[0].at});
+  }
+  playShots(now);
+}
 async function sync(){
   const session=token;if(!session||inFlight)return;
   inFlight=true;let delay=80;
-  const input:Input={...IDLE,yaw:field?.yaw??0,pitch:field?.pitch??0};
+  const input:Input={...IDLE,yaw:field?.yaw??0,pitch:field?.shotPitch()??0};
   if(controls()&&me()?.hp){
     input.forward=Number(keys.has('KeyW'))-Number(keys.has('KeyS'));
     input.side=Number(keys.has('KeyD'))-Number(keys.has('KeyA'));
     input.sprint=keys.has('ShiftLeft')||keys.has('ShiftRight');input.fire=firing&&!field?.blueprint;
+    input.aim=!!field?.aiming&&!field.blueprint;
   }
   try{
-    const v=await post<View>('sync',{input,actions:actions.slice(0,16)},session);
+    const v=await post<View>('sync',{input,actions:actions.slice(0,16),afterShot:lastShotId},session);
     if(token!==session)return;
     actions=actions.filter(a=>a.seq>v.ack);seq=Math.max(seq,v.ack);
     render(v);delay=v.phase==='lobby'||v.phase==='finished'?450:75;
-    if(actions.length)delay=0;
+    if(actions.length||input.fire!==(firing&&controls()&&!field?.blueprint))delay=0;
   }catch(e){
     if(token!==session)return;
     if(e instanceof RequestError&&e.status===401){reset();status(e.message);return;}
@@ -186,6 +306,7 @@ async function sync(){
 }
 function submitPick(x:number,z:number){
   if(view?.phase!=='prepare')return;
+  field?.sound.init();
   pickPending=true;pickReject='';
   setPickStatus('pending','确认中…');
   setQuest('PREPARE / DROP','选择出生点','正在确认落点');
@@ -218,6 +339,7 @@ function updateCombatHud(v:View,mine:NonNullable<ReturnType<typeof me>>){
   display('meds-chip','医疗 '+v.meds);
   display('wood-chip','建材 '+v.wood);
   renderBag(v);
+  el('ammo').classList.remove('low');
   if(v.phase==='prepare'){
     display('weapon-label','准备阶段');
     el('ammo').innerHTML='无敌';
@@ -233,7 +355,7 @@ function updateCombatHud(v:View,mine:NonNullable<ReturnType<typeof me>>){
       const label=held?.kind==='weapon'?ARMS[held.id].name:ARMS[mine.weapon].name;
       display('weapon-label',label);
       if(held?.kind==='weapon'&&ARMS[held.id].capacity){
-        el('ammo').innerHTML=`${String(held.clip).padStart(2,'0')} <small>/ ${held.reserve}</small>`;
+        updateAmmo(v);
       }else if(held?.kind==='weapon'&&held.id==='katana'){
         el('ammo').innerHTML=`蓄力剑气 <small>/ 右键冲刺</small>`;
       }else{
@@ -274,7 +396,7 @@ function consumeEvents(v:View){
     if(hit.kind==='elim')elims++;else hits++;
   }
   if(elims){flashHit(true);field?.sound.tone(220,.18,.18,90);}
-  else if(hits){flashHit(false);if(hits>1)field?.sound.tone(520,.04,.05,400);}
+  else if(hits){flashHit(false);field?.sound.tone(520,.04,.065,400);}
   let zone=false;
   for(const hurt of v.hurts??[]){
     if(hurt.id<=lastHurtId)continue;
@@ -285,8 +407,18 @@ function consumeEvents(v:View){
   setZoneHurt(zone);
 }
 function render(v:View){
-  const previous=view;view=v;lastViewAt=performance.now();
+  const previous=view;
+  if(!previous||previous.phase!==v.phase&&v.phase!=='finished')clearCombat();
+  view=v;lastViewAt=performance.now();
   const mine=me()!;const playing=active();
+  if(previous&&previous.hand!==v.hand&&v.hand!==firingSlot){firing=false;chargeAt=0;}
+  field?.sync(v);
+  receiveShots(v,!previous);
+  if(!previous){
+    lastHitId=v.hits.at(-1)?.id??0;
+    lastHurtId=v.hurts.at(-1)?.id??0;
+  }
+  for(const n of predictedShots.keys())if(n<=v.ack&&n!==v.bufferedTriggerSeq)predictedShots.delete(n);
   consumeEvents(v);
   if(previous?.phase!==v.phase){
     if(field){field.blueprint=null;field.spectateId=0;field.hardSnap=true;}
@@ -366,7 +498,7 @@ function render(v:View){
     }
     updateHints();
   }
-  field?.sync(v);
+  updateHandling(v);
   if(v.notice&&v.notice!==previous?.notice){
     if(v.notice.startsWith('已领取')){showLootTip(v.notice);lootBusy=false;}
     else if(v.notice==='已被领取'){showLootTip(v.notice);lootBusy=false;status(v.notice);}
@@ -501,16 +633,20 @@ function updateHints(){
   setInteraction(interaction);display('clock',clock);
   drawMap(minimap,v,undefined,{heading:field?.yaw??p.yaw});
 }
+let lastPredictionFrame=0;
 function predictLoop(time:number){
   predictRaf=requestAnimationFrame(predictLoop);
+  playShots(time);
+  const dt=Math.min(.05,Math.max(0,time-lastPredictionFrame)/1000);
+  lastPredictionFrame=time;
   if(!field||!view||view.phase!=='battle'||!me()?.hp||!controls())return;
-  const dt=Math.min(.05,1/60);
   const input={
     forward:Number(keys.has('KeyW'))-Number(keys.has('KeyS')),
     side:Number(keys.has('KeyD'))-Number(keys.has('KeyA')),
     sprint:keys.has('ShiftLeft')||keys.has('ShiftRight'),
   };
   field.stepPredict(dt,input);
+  updateHandling(view);
 }
 setInterval(updateHints,200);
 predictRaf=requestAnimationFrame(predictLoop);
@@ -615,14 +751,18 @@ window.addEventListener('keydown',e=>{
       enqueue({type:'loot',cacheId:view.lootable.id});
     }
   }
-  if(e.code==='KeyR')enqueue({type:'reload'});
+  if(e.code==='KeyR'&&!field?.blueprint)requestReload(view);
   if(e.code==='KeyB'&&field){field.blueprint=field.blueprint?null:'shelter';firing=false;updateHints();}
   if(field?.blueprint&&(e.code==='KeyQ'||e.code==='KeyE')){field.turnBlueprint(e.code==='KeyQ'?-1:1);updateHints();}
   if(field?.blueprint&&/^Digit[123]$/.test(e.code)){field.blueprint=houses[Number(e.code.at(-1))-1];updateHints();}
-  else if(/^Digit[1-5]$/.test(e.code))enqueue({type:'equip',slot:Number(e.code.at(-1))-1});
+  else if(/^Digit[1-5]$/.test(e.code)){
+    const slot=Number(e.code.at(-1))-1;
+    if(view.bag[slot]&&slot!==gunInput(view).hand){firing=false;chargeAt=0;if(field)field.aiming=false;}
+    enqueue({type:'equip',slot});
+  }
 });
 window.addEventListener('keyup',e=>keys.delete(e.code));window.addEventListener('blur',release);
-document.addEventListener('pointerlockchange',()=>{if(!document.pointerLockElement)release();});
+document.addEventListener('pointerlockchange',()=>{lookInput.reset();if(!document.pointerLockElement)release();});
 el('world').addEventListener('mousedown',async e=>{
   if(!active()||mapOpen||!el('help').hidden||!field)return;
   if(!controls()){
@@ -639,18 +779,16 @@ el('world').addEventListener('mousedown',async e=>{
     dragging=true;field.aiming=true;return;
   }
   if(e.button!==0||view?.phase!=='battle'||!me()?.hp)return;
+  const pending=gunInput(view),hand=pending.hand,held=view.bag[hand];
   if(field.blueprint){
     const anchor=field.ghostAnchor();
     enqueue({type:'build',kind:field.blueprint,x:anchor?.x,z:anchor?.z,yaw:anchor?.yaw,rot:anchor?.rot});
-  }else if(view.bag[view.hand]?.kind==='item'){
-    enqueue({type:'trigger'});
-  }else if(currentWeapon()==='katana'){
+  }else if(held?.kind==='item'){
+    enqueue({type:'trigger',slot:hand});
+  }else if(held?.kind==='weapon'&&held.id==='katana'){
     chargeAt=performance.now();
   }else{
-    firing=true;
-    const weapon=currentWeapon();
-    field.localShot(weapon);
-    enqueue({type:'trigger'});
+    pullTrigger(pending);
   }
 });
 window.addEventListener('mouseup',e=>{
@@ -661,14 +799,18 @@ window.addEventListener('mouseup',e=>{
       enqueue({type:charged?'blade':'trigger'});
     }
     chargeAt=0;firing=false;
+    if(token&&!inFlight)schedule(0);
   }
   if(e.button===2){dragging=false;if(field)field.aiming=false;}
 });
 window.addEventListener('contextmenu',e=>{if(active())e.preventDefault();});
 window.addEventListener('mousemove',e=>{
   if(!field||!controls()||(!document.pointerLockElement&&!dragging))return;
-  field.yaw=(field.yaw-e.movementX*.0023)%(Math.PI*2);
-  field.pitch=Math.max(-1.48,Math.min(1.48,field.pitch-e.movementY*.0023));
+  const movement=lookInput.sample(e.movementX,e.movementY);
+  if(!movement)return;
+  const scale=.002*field.lookScale();
+  field.yaw=(field.yaw-movement.x*scale)%(Math.PI*2);
+  field.pitch=Math.max(-1.48,Math.min(1.48,field.pitch-movement.y*scale));
 });
 if(token){
   show('entry',false);status('正在恢复房间…',0);

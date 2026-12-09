@@ -174,13 +174,14 @@ export class Equipment {
   /**
    * @param reloading seconds left on the reload (0 when not reloading)
    */
-  update(dt: number, t: number, moving: boolean, aim: boolean, reloading: number, board: boolean, sprint = false, speed = moving ? 2.4 : 0) {
+  update(dt: number, t: number, moving: boolean, aim: boolean, reloading: number, board: boolean, sprint = false, speed = moving ? 2.4 : 0, reloadDuration?: number) {
     const gun = this.gun;
     if (!gun) return;
     const meleeWeapon = isMelee(this.id);
 
     // --- reload bookkeeping: detect a new reload so the animation knows its length
-    if (reloading > this.reloadShown && reloading > 0) this.reloadTotal = reloading;
+    if (reloadDuration !== undefined) this.reloadTotal = reloadDuration;
+    else if (reloading > this.reloadShown && reloading > 0) this.reloadTotal = reloading;
     this.reloadShown = reloading;
     const reloadProgress = reloading > 0 ? THREE.MathUtils.clamp(1 - reloading / Math.max(.001, this.reloadTotal), 0, 1) : 0;
 
@@ -202,9 +203,9 @@ export class Equipment {
     this.meleeAge += dt;
 
     // --- muzzle flash / smoke
+    const flashOn = this.flashTime > 0;
     this.flashTime -= dt;
     this.smokeTime -= dt;
-    const flashOn = this.flashTime > 0;
     this.flash.visible = flashOn;
     this.flashCore.visible = flashOn;
     this.flash.rotation.z += dt * 30;

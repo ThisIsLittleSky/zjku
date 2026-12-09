@@ -17,6 +17,7 @@ docs/
 │   └── implementation-plan-history.md  已完成的历史施工计划
 ├── design/
 │   ├── battle-royale.md             多人房间、全校区物资、选点、建造、毒圈与决赛圈
+│   ├── battle-royale-gunplay-review.md  大逃杀枪械交互实施记录、修复前对照与双端验收
 │   ├── android-inventory.md         安卓 FPS 竞品调研、触屏背包设计与独立演练
 │   ├── character-realism.md         人物与装备写实化设计记录
 │   ├── bugfix-plan.md               2026-11-20 历史缺陷台账与施工记录
@@ -36,6 +37,7 @@ docs/
 ## 按任务阅读
 
 - **开房与组队比赛**见[明湖生存赛玩法与运行](design/battle-royale.md)，包含局域网加入方式、材料消耗和缩圈时间表。
+- **核对大逃杀射击与换弹手感**见[枪械交互评估与实施记录](design/battle-royale-gunplay-review.md)，可查修复前后差异与双端验收场景。
 
 - **体验安卓装备切换**：打开[竞品调研与安卓背包设计](design/android-inventory.md)，可安装独立 APK 或在浏览器体验同一套横屏界面。
 - **首次运行项目**：先看 [`项目概览`](project/overview.md)，再从 [`应用入口`](../last-light/README.md)启动开发服务器。

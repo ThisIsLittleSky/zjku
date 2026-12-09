@@ -82,10 +82,12 @@ export function itemCount(bag:(BagSlot|null)[],id:ConsumableId){
 export function liveWeapon(bag:(BagSlot|null)[],hand:number):Weapon{
   const slot=bag[hand];
   if(!slot||slot.kind!=='weapon')return 'knife';
-  if(!ARMS[slot.id].capacity)return slot.id;
-  return slot.clip>0?slot.id:'knife';
+  return slot.id;
 }
 export function isMeleeWeapon(id:Weapon){return ARMS[id].capacity===0;}
+export function isGun(id:Weapon):id is Gun{return !isMeleeWeapon(id);}
+export function isAutomatic(id:Weapon){return id==='ak'||id==='thompson';}
+export const SEMI_TRIGGER_BUFFER_MS=90;
 export function holdingItem(bag:(BagSlot|null)[],hand:number){
   const slot=bag[hand];
   return slot?.kind==='item'?slot:undefined;
@@ -170,6 +172,7 @@ export function placeLabel(p:Point){
 export interface Member extends Point {
   id:number;name:string;team:number;hp:number;yaw:number;weapon:Weapon;shots:number;kills:number;
   character:CharacterId;stamina:number;maxStamina:number;pick?:Point|null;ready?:boolean;
+  aim:boolean;airborne:boolean;sprinting:boolean;blocked:boolean;reload:{slot:number;weapon:Gun;start:number;end:number}|null;heldItem:ConsumableId|null;hand:number;
 }
 export interface Cache extends Point {id:number;grade:Grade}
 export interface Zone {
@@ -183,10 +186,12 @@ export interface DeathCard {
 }
 export interface Ping {id:number;team:number;x:number;y:number;z:number;danger:boolean;label:string;until:number}
 export interface Wound {source:string;weapon:Weapon|'zone';amount:number;at:number;from?:Point}
-export interface Input {forward:number;side:number;yaw:number;pitch:number;fire:boolean;sprint:boolean}
-export const IDLE:Input={forward:0,side:0,yaw:0,pitch:0,fire:false,sprint:false};
+export interface Input {forward:number;side:number;yaw:number;pitch:number;fire:boolean;sprint:boolean;aim:boolean}
+export const IDLE:Input={forward:0,side:0,yaw:0,pitch:0,fire:false,sprint:false,aim:false};
 export type Action =
-  | {type:'start'|'jump'|'lobby'|'trigger'|'reload'|'ready'|'motto'|'blade'|'dash'}
+  | {type:'start'|'jump'|'lobby'|'ready'|'motto'|'blade'|'dash'}
+  | {type:'trigger';slot?:number;yaw?:number;pitch?:number}
+  | {type:'reload';slot?:number}
   | {type:'loot';cacheId?:number}
   | {type:'team';team:number}
   | {type:'pick';x:number;z:number}
@@ -200,9 +205,11 @@ export interface View {
   ammo:number;reserve:number;wood:number;meds:number;healAt:number;built:number;
   stamina:number;maxStamina:number;
   buildable:Record<House,string|null>;notice:string;ack:number;
-  hits:HitEvent[];hurts:HurtEvent[];pings:Ping[];
+  hits:HitEvent[];hurts:HurtEvent[];pings:Ping[];shots:ShotEvent[];nextShot:number;
+  bufferedTriggerSeq?:number;
   theater:Theater;zoneAt:number;death:DeathCard|null;ready:boolean;
 }
+export interface ShotEvent {id:number;shooter:number;at:number;weapon:Gun;slot:number;origin:Point;impact:Point|null;normal?:Point;kind:'miss'|'wall'|'hit'|'elim';actionSeq?:number}
 export const distance=(a:Point,b:Point)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z);
 /** 到当前安全区边界的平面距离：正值在圈外，负值在圈内。 */
 export const zoneGap=(p:{x:number;z:number},c:Circle)=>Math.hypot(p.x-c.x,p.z-c.z)-c.r;

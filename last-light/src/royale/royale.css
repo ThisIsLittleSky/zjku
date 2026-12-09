@@ -29,6 +29,8 @@ header,.hud-top,.hud-bottom{display:flex;align-items:center;gap:1rem}header{just
 .ready-list{margin:.35rem 0 .8rem;color:#dce7af;font-size:.9rem}
 #follow-mate,#prep-lock,#ready-again{width:100%;margin:.35rem 0}
 .reticle{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);text-shadow:0 1px 3px #000;font:18px monospace;color:#fff}
+#handling-state{position:absolute;top:calc(50% + 1.1rem);left:50%;transform:translateX(-50%);color:#ffe6b2;text-shadow:0 1px 4px #000,0 0 8px #000;font-weight:650;font-size:.85rem;white-space:nowrap}
+.ammo.low{color:#ffc485}
 .hitmarker{position:absolute;top:50%;left:50%;width:22px;height:22px;transform:translate(-50%,-50%) rotate(45deg);border:2px solid #e6d28a;opacity:0;pointer-events:none;box-shadow:0 0 10px #e6d28a66}.hitmarker.on{opacity:1;transition:opacity .05s}.hitmarker.off{opacity:0;transition:opacity .28s ease}
 .spectate-bar{position:absolute;top:4.6rem;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:.55rem;padding:.45rem .7rem;background:#101e18f2;border:1px solid #7f9470;border-radius:6px;pointer-events:auto;z-index:2}.spectate-bar.hidden{display:none!important}.spectate-bar span{font-weight:700;color:#e6d28a}.spectate-bar button{padding:.35rem .55rem;font-size:.78rem}
 .build-hud{position:absolute;left:50%;bottom:6.8rem;transform:translateX(-50%);width:min(420px,92vw);padding:.7rem .8rem;background:#101e18f5;border:1px solid #8a9f6e;border-radius:8px;pointer-events:none}.build-hud.hidden{display:none!important}

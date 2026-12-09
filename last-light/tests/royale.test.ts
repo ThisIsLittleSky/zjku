@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
+import R from '@dimforge/rapier3d-compat';
 import {campusSnapshot,createService} from '../server/service.ts';
 import {Room} from '../server/room.ts';
 import {CHARACTER_IDS} from '../src/collection.ts';
-import {DURATIONS,FINALE_HOLD_MS,FINALE_MOVE_MS,FULL_THEATER,MIN_PREP_MS,RADII,SITES,ZONE_GRACE_MS,distance,zoneGap} from '../src/royale/rules.ts';
+import {ARMS,DURATIONS,FINALE_HOLD_MS,FINALE_MOVE_MS,FULL_THEATER,MIN_PREP_MS,RADII,SEMI_TRIGGER_BUFFER_MS,SITES,ZONE_GRACE_MS,distance,zoneGap} from '../src/royale/rules.ts';
 const skins=CHARACTER_IDS.filter(id=>id!=='soldier');
 
 const snapshot=await campusSnapshot();
@@ -162,6 +163,137 @@ test('bag keeps duplicate guns with separate magazines and only reports real loo
     room.act(a,{type:'loot',cacheId:3},30_050);
     assert.match(p.notice,/沙鹰|弹药|医疗|建材/);
     assert.ok(!/未领取/.test(p.notice)||/沙鹰/.test(p.notice)||p.bag.some(s=>s?.kind==='weapon'&&s.id==='deagle'));
+  }finally{room.dispose();}
+});
+test('reload is timed and cancellable, empty guns stay held, and semi-auto is edge driven',()=>{
+  const {room,a,b}=lobby();
+  try{
+    room.act(b,{type:'team',team:1},0);room.act(a,{type:'start'},0);room.act(a,{type:'pick',x:55,z:104},0);room.act(b,{type:'pick',x:22,z:165},0);room.tick(room.deadline);
+    const p=room.players.get(a)!;
+    p.bag[1]={kind:'weapon',id:'deagle',clip:7,reserve:12};p.hand=1;room.act(a,{type:'trigger'},room.deadline+10,41);
+    assert.equal(p.bag[1]?.kind==='weapon'&&p.bag[1].clip,6);
+    assert.equal(room.view(a,room.deadline+10).shots.at(-1)?.actionSeq,41);
+    p.input.fire=true;room.tick(room.deadline+1_500);assert.equal(p.bag[1]?.kind==='weapon'&&p.bag[1].clip,6);
+    room.act(a,{type:'reload'},room.deadline+1_510);assert.equal(p.bag[1]?.kind==='weapon'&&p.bag[1].clip,6);assert.ok(p.reload);
+    room.tick(room.deadline+3_009);assert.equal(p.bag[1]?.kind==='weapon'&&p.bag[1].clip,6);
+    room.tick(room.deadline+3_010);assert.equal(p.bag[1]?.kind==='weapon'&&p.bag[1].clip,7);assert.equal(p.reload,null);
+    p.bag[1]={kind:'weapon',id:'deagle',clip:0,reserve:12};p.hand=1;room.act(a,{type:'trigger'},room.deadline+3_700);
+    assert.equal(p.state.weapon,'deagle');assert.equal(p.bag[1]?.kind==='weapon'&&p.bag[1].clip,0);assert.ok(p.reload);
+    p.bag[2]={kind:'weapon',id:'ak',clip:2,reserve:4};room.act(a,{type:'equip',slot:2},room.deadline+3_701);
+    assert.equal(p.reload,null);assert.equal(p.bag[1]?.kind==='weapon'&&p.bag[1].clip,0);
+    assert.equal(room.view(a,room.deadline+3_701).players.find(x=>x.id===a)?.weapon,'ak');
+    p.bag[2]={kind:'weapon',id:'ak',clip:2,reserve:10};p.hand=2;p.input.fire=true;
+    p.seen=room.deadline+4_000;room.tick(room.deadline+4_000);const n=p.state.shots;p.seen=room.deadline+4_250;room.tick(room.deadline+4_250);assert.equal(p.state.shots,n+1);
+    assert.ok(room.view(b,room.deadline+4_250).shots.some(s=>s.shooter===a&&s.weapon==='ak'));
+    p.bag[3]={kind:'weapon',id:'awp',clip:5,reserve:5};room.act(a,{type:'equip',slot:3},room.deadline+4_300);
+    p.input.fire=true;p.seen=room.deadline+4_600;room.act(a,{type:'trigger'},room.deadline+4_600,42);
+    const lastShot=room.view(b,room.deadline+4_600).shots.at(-1)!;
+    assert.equal(lastShot.weapon,'awp');assert.equal(lastShot.actionSeq,42);
+    assert.deepEqual(room.view(b,room.deadline+4_600,lastShot.id).shots,[]);
+    const awpShots=p.state.shots;p.seen=room.deadline+5_800;room.tick(room.deadline+5_800);assert.equal(p.state.shots,awpShots);
+    const wall=room.arena!.world.createCollider(R.ColliderDesc.cuboid(.3,.5,.3).setTranslation(0,1.35,-.4));
+    room.arena!.world.step();
+    const actor=room.arena!.actors.get(a)!;actor.body.setTranslation({x:0,y:.85,z:0},true);Object.assign(p.state,{x:0,y:0,z:0,yaw:0});
+    p.input.yaw=0;p.input.pitch=0;assert.equal(room.arena!.muzzleBlocked(a,p.state,0,0),true);
+    assert.equal(room.arena!.muzzleBlocked(a,p.state,Math.PI/2,0),false);
+    room.arena!.world.removeCollider(wall,true);
+    actor.body.setTranslation({x:0,y:26.85,z:0},true);actor.grounded=true;Object.assign(p.state,{x:0,y:26,z:0});
+    assert.equal(room.arena!.grounded(a),true);
+  }finally{room.dispose();}
+});
+for(const weapon of ['deagle','awp'] as const)test(weapon+' preserves the first buffered aim and never fires before cooldown',()=>{
+  const {room,a,b}=lobby();
+  try{
+    room.act(a,{type:'start'},0);
+    room.act(a,{type:'pick',x:55,z:104},0);
+    room.tick(room.deadline);
+    const p=room.players.get(a)!,t=room.deadline+20;
+    const gun={kind:'weapon' as const,id:weapon,clip:4,reserve:2};
+    p.bag[1]=gun;
+    room.act(a,{type:'equip',slot:1},t);
+    room.act(a,{type:'trigger',pitch:1},t,1);
+    const ready=t+ARMS[weapon].delay,windowStart=ready-SEMI_TRIGGER_BUFFER_MS;
+    room.act(a,{type:'trigger'},windowStart-1,2);
+    assert.equal(room.view(a,windowStart-1).bufferedTriggerSeq,undefined);
+    room.act(a,{type:'trigger',yaw:Math.PI/2,pitch:.9},windowStart,3);
+    assert.equal(room.view(a,windowStart).bufferedTriggerSeq,3);
+    assert.equal(room.view(b,windowStart).bufferedTriggerSeq,undefined);
+    room.tick(ready-1);
+    assert.equal(gun.clip,3);
+    room.act(a,{type:'trigger',yaw:0,pitch:.4},ready,4);
+    room.tick(ready);
+    const after=room.view(a,ready),shot=after.shots.at(-1)!;
+    assert.equal(gun.clip,2);
+    assert.equal(after.bufferedTriggerSeq,undefined);
+    assert.equal(shot.actionSeq,3);
+    assert.equal(shot.at,ready);
+    assert.ok(shot.impact&&shot.impact.x<shot.origin.x&&Math.abs(shot.impact.z-shot.origin.z)<.001);
+    room.tick(ready+ARMS[weapon].delay);
+    assert.equal(gun.clip,2);
+  }finally{room.dispose();}
+});
+test('buffered semi-auto clicks expire or cancel on switch and successful reload',()=>{
+  const {room,a,b}=lobby();
+  try{
+    room.act(b,{type:'team',team:1},0);room.act(a,{type:'start'},0);room.act(a,{type:'pick',x:55,z:104},0);room.act(b,{type:'pick',x:22,z:165},0);room.tick(room.deadline);
+    const p=room.players.get(a)!;const t=room.deadline+20;
+    p.bag[1]={kind:'weapon',id:'deagle',clip:7,reserve:12};room.act(a,{type:'equip',slot:1},t);
+    room.act(a,{type:'trigger'},t,101);
+    room.act(a,{type:'trigger'},t+320,102);
+    room.act(a,{type:'trigger'},t+330,103);
+    room.act(a,{type:'trigger'},t+399,104);
+    assert.equal(p.bag[1]?.kind==='weapon'&&p.bag[1].clip,6);
+    room.tick(t+399);assert.equal(p.bag[1]?.kind==='weapon'&&p.bag[1].clip,6);
+    room.tick(t+400);assert.equal(p.bag[1]?.kind==='weapon'&&p.bag[1].clip,5);
+    assert.equal(room.view(b,t+400).shots.at(-1)?.actionSeq,102);
+    room.act(a,{type:'trigger'},t+720,105);
+    room.tick(t+1_121);assert.equal(p.bag[1]?.kind==='weapon'&&p.bag[1].clip,5);
+    room.act(a,{type:'trigger'},t+1_200,106);
+    room.act(a,{type:'trigger'},t+1_520,107);
+    room.act(a,{type:'equip',slot:0},t+1_530);
+    room.act(a,{type:'equip',slot:1},t+1_540);
+    room.tick(t+1_600);assert.equal(p.bag[1]?.kind==='weapon'&&p.bag[1].clip,4);
+    room.act(a,{type:'trigger'},t+1_600,108);
+    room.act(a,{type:'trigger'},t+1_920,109);
+    const deagle=p.bag[1]!;if(deagle?.kind==='weapon')deagle.reserve=0;
+    room.act(a,{type:'reload'},t+1_930);assert.ok(p.semiTrigger);
+    if(deagle?.kind==='weapon')deagle.reserve=12;
+    room.act(a,{type:'reload'},t+1_940);assert.equal(p.semiTrigger,null);
+    room.tick(t+2_000);assert.equal(p.bag[1]?.kind==='weapon'&&p.bag[1].clip,3);
+  }finally{room.dispose();}
+});
+test('last bullet, dry fire and two identical rifles keep the firing slot and its reload distinct',()=>{
+  const {room,a,b}=lobby();
+  try{
+    room.act(a,{type:'start'},0);
+    room.tick(room.deadline);
+    const player=room.players.get(a)!;
+    const first={kind:'weapon' as const,id:'ak' as const,clip:1,reserve:0};
+    const second={...first,clip:11,reserve:8};
+    player.bag[1]=first;player.bag[2]=second;
+    let t=room.deadline+100;
+    room.act(a,{type:'equip',slot:1},t);
+    room.act(a,{type:'trigger',slot:1,pitch:1.4},t,4);
+    const last=room.view(b,t).shots.at(-1)!;
+    assert.equal(last.weapon,'ak');
+    assert.equal(last.slot,1);
+    assert.equal(first.clip,0);
+    t+=300;
+    room.act(a,{type:'trigger',slot:1},t,5);
+    assert.equal(room.view(a,t).players.find(p=>p.id===a)?.weapon,'ak');
+    assert.deepEqual(room.view(b,t,last.id).shots,[]);
+    room.act(a,{type:'equip',slot:2},++t);
+    room.act(a,{type:'trigger',slot:1},++t,6);
+    assert.equal(second.clip,11);
+    room.act(a,{type:'reload',slot:2},++t);
+    const loading=room.view(b,t).players.find(p=>p.id===a)?.reload;
+    assert.equal(loading?.slot,2);
+    room.act(a,{type:'equip',slot:2},++t);
+    assert.deepEqual(player.reload,loading);
+    room.act(a,{type:'equip',slot:1},++t);
+    room.tick(t+2200);
+    assert.deepEqual([first.clip,first.reserve,second.clip,second.reserve],[0,0,11,8]);
+    assert.equal(room.view(b,t+2200).players.find(p=>p.id===a)?.reload,null);
   }finally{room.dispose();}
 });
 test('team picks, early deploy, finale move, pings and rematch ready',()=>{

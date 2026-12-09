@@ -40,6 +40,7 @@
   <div id="spectate-bar" class="spectate-bar hidden"><span id="spectate-label">正在观战</span><button id="spectate-prev" type="button">上一名</button><button id="spectate-next" type="button">下一名</button></div>
   <div id="zone-mark" class="zone-mark hidden" aria-hidden="true"><b>◇</b><span id="zone-mark-label"></span></div>
   <div id="reticle" class="reticle">＋</div>
+  <div id="handling-state"></div>
   <div id="hitmarker" class="hitmarker" aria-hidden="true"></div>
   <div id="hitmarker-elim" class="hitmarker elim" aria-hidden="true"></div>
   <div id="hit-dir" class="hit-dir" aria-hidden="true"><i data-side="front"></i><i data-side="back"></i><i data-side="left"></i><i data-side="right"></i></div>
@@ -81,7 +82,7 @@
 <section id="help" class="overlay" hidden><article class="panel help-panel"><header><div><small>CONTROLS</small><h2>操作指南</h2></div><button id="help-close" type="button">关闭</button></header>
   <div class="help-grid">
     <div><b>移动与视角</b><p>WASD 移动 · Shift 冲刺 · 空格跳跃<br>点击场景接管视角 · 右键瞄准 · Esc 释放鼠标</p></div>
-    <div><b>战斗与补给</b><p>左键开火 / 使用手上物品 · R 换弹 · AWP 开镜后 T 变倍<br>F 搜索可及物资箱或校徽彩蛋（武士刀 + 医疗包）<br>1–5 切换五格物品栏（医疗包 / 食物 / 大力丸切到手后左键使用）<br>武士刀：短按斩击 · 蓄力松手剑气 · 右键冲刺</p></div>
+    <div><b>战斗与补给</b><p>左键开火。AK 和汤普森可按住连发，沙鹰和 AWP 逐次点击。右键瞄准，AWP 开镜后 T 变倍。<br>R 换弹，切换栏位会中断换弹。空仓有备弹时扣扳机会开始换弹。<br>F 搜箱或触发校徽彩蛋，1–5 切换栏位。耗材拿在手上时左键使用。<br>武士刀短按斩击，蓄力松手发出剑气，右键冲刺。</p></div>
     <div><b>建造与地图</b><p>B 进入建造 · 1/2/3 选屋型 · Q/E 旋转 · 左键放置<br>M 战术地图 · 单击标点 / 双击危险</p></div>
     <div><b>观战</b><p>淘汰后跟随队友 · Q / E 或空格切换存活队友</p></div>
   </div>
