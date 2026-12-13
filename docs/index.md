@@ -40,6 +40,7 @@ docs/
 - **核对大逃杀射击与换弹手感**见[枪械交互评估与实施记录](design/battle-royale-gunplay-review.md)，可查修复前后差异与双端验收场景。
 
 - **体验安卓装备切换**：打开[竞品调研与安卓背包设计](design/android-inventory.md)，可安装独立 APK 或在浏览器体验同一套横屏界面。
+- **校园参观与拍照**见[参观操作](project/overview.md#校园参观)，涵盖实景对照、地点传送、飞行和照片导出。
 - **首次运行项目**：先看 [`项目概览`](project/overview.md)，再从 [`应用入口`](../last-light/README.md)启动开发服务器。
 - **了解或修改单人战役**：看 [`当前玩法`](campaign/current-gameplay.md)；改章节时以 `last-light/src/campaign/script.ts`、`runner.ts` 为准。
 - **安排滑板、C4、操场点火与模型动作改造**：看 [`2026-11-24 专项调研与计划`](campaign/gameplay-upgrade-plan-2026-11-24.md)，包含北楼北侧点位、交互顺序、Blender 制作与验收；含首轮实现与待验收差异。

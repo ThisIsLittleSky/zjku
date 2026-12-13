@@ -1,5 +1,7 @@
 import * as T from 'three';
 import R from '@dimforge/rapier3d-compat';
+import {clampPitch} from '../emplacement.ts';
+import {followEmplacement,minigunMuzzle,updateEmplacedMinigun} from '../emplaced-minigun.ts';
 import {Campus} from '../world.ts';
 import {PlayerAvatar} from '../player-avatar.ts';
 import {CHARACTERS,CHARACTER_IDS,type CharacterId} from '../collection.ts';
@@ -96,7 +98,11 @@ export class Field {
     const ear=this.camera.position;
     const distance=Math.hypot(shot.origin.x-ear.x,shot.origin.y-ear.y,shot.origin.z-ear.z),angle=Math.atan2(shot.origin.x-ear.x,ear.z-shot.origin.z)+this.yaw;
     let muzzle:{x:number;y:number;z:number}=shot.origin;
-    if(shot.shooter!==me.id){
+    if(shot.weapon==='minigun'){
+      muzzle=minigunMuzzle(this.scene)??shot.origin;
+      if(shot.shooter===me.id){this.sound.noise(.16,.24,1500,'highpass');this.sound.tone(95,.08,.16,45);}
+      else this.sound.distantShot('thompson',distance,Math.sin(angle));
+    }else if(shot.shooter!==me.id){
       const peer=this.actors.get(shot.shooter);this.sound.distantShot(shot.weapon,distance,Math.sin(angle));
       if(peer){peer.attack=1;peer.avatar.shot();peer.avatar.root.updateWorldMatrix(true,true);muzzle=peer.avatar.muzzle.getWorldPosition(new T.Vector3());}
     }else muzzle=this.equipment.muzzleWorld;
@@ -142,6 +148,21 @@ export class Field {
   }
   turnBlueprint(dir:1|-1){
     this.blueprintRot=normRot(this.blueprintRot+dir*90);
+  }
+  portrait(canvas:HTMLCanvasElement,id:CharacterId){
+    const preview=new T.Scene(),avatar=new PlayerAvatar(id);
+    const camera=new T.PerspectiveCamera(34,canvas.width/canvas.height,.1,20);
+    camera.position.set(.7,1.1,-3.45);camera.lookAt(0,.9,0);
+    preview.background=new T.Color('#142b40');
+    const key=new T.DirectionalLight(0xfff2d8,2.2);key.position.set(3,4,-4);
+    preview.add(key,new T.HemisphereLight(0xeefaff,0xbac8db,1.9),avatar.root);
+    avatar.update(.1,{speed:0,crouch:false,aim:false,airborne:false,attack:0,reload:0,armed:false,time:0});
+    try{
+      const renderer=this.renderer;
+      renderer.setSize(canvas.width,canvas.height,false);
+      renderer.render(preview,camera);
+      canvas.getContext('2d')!.drawImage(renderer.domElement,0,0,canvas.width,canvas.height);
+    }finally{avatar.dispose();this.resize();}
   }
   private resize(){this.camera.aspect=innerWidth/innerHeight;this.camera.updateProjectionMatrix();this.renderer.setSize(innerWidth,innerHeight);}
   async init(){
@@ -219,6 +240,10 @@ export class Field {
     for(const [id,c] of this.crates)if(!active||!v.caches.some(q=>q.id===id)){c.removeFromParent();this.crates.delete(id);}
     if(active)for(const c of v.caches)if(!this.crates.has(c.id)){
       const g=new T.Group();g.position.set(c.x,c.y,c.z);
+      if(c.drop){
+        this.box(g,0,-.5,0,.52,.31,.44,'#425463');this.box(g,0,-.31,0,.54,.06,.46,'#93e2ff');
+        this.crates.set(c.id,g);this.scene.add(g);continue;
+      }
       this.box(g,0,.34,0,1.3,.65,.8,'#394c3f');this.box(g,0,.7,0,1.34,.12,.85,COLORS[c.grade]);
       this.box(g,0,1.45,0,.16,1.4,.16,COLORS[c.grade]);this.crates.set(c.id,g);this.scene.add(g);
     }
@@ -228,7 +253,8 @@ export class Field {
       houseParts(b).forEach((s,i)=>this.box(h,s.x,s.y,s.z,s.w,s.h,s.d,i?'#997a57':'#526f65'));
       this.scene.add(h);this.houses.set(b.id,h);
     }
-    if(old?.phase!==v.phase){
+    if(old?.phase!==v.phase||(old.station.owner===v.self)!==(v.station.owner===v.self)){
+      this.moveSpeed=0;this.sprinting=false;this.kick=this.adsBlend=0;
       this.camera.position.set(me.x,me.y+1.52,me.z);
       this.predict={x:me.x,y:me.y,z:me.z,vy:0,grounded:true};
       this.hardSnap=true;
@@ -298,6 +324,10 @@ export class Field {
     const dt=Math.min(.08,(time-(this.last||time))/1000);this.last=time;
     const me=v.players.find(p=>p.id===v.self)!;
     const follow=this.follow(v);
+    const station=v.station,mounted=station.owner===me.id,onSeat=station.owner===follow.id;
+    if(mounted)this.pitch=clampPitch(this.pitch);
+    const yaw=mounted?this.yaw:station.yaw,pitch=mounted?this.pitch:station.pitch;
+    updateEmplacedMinigun(this.scene,dt,yaw,pitch,true,station.firing,station.heat);
     const blend=1-Math.exp(-18*dt);
     const usePredict=me.hp>0&&v.phase==='battle'&&this.predict&&follow.id===me.id;
     const eye=usePredict
@@ -324,7 +354,7 @@ export class Field {
       if(g.visible&&speed>.7&&a.stepTimer>(p.sprinting? .38:.52)){this.sound.enemyStep(Math.hypot(p.x-me.x,p.z-me.z),p.sprinting?1.2:.8);a.stepTimer=0;}
       if(g.visible)a.avatar.update(dt,{
         speed,crouch:false,aim:!!p.aim,airborne:!!p.airborne,attack:a.attack,reload,
-        armed:v.phase==='battle'&&!p.heldItem,time:time/1000,
+        armed:p.id!==station.owner&&v.phase==='battle'&&!p.heldItem,time:time/1000,
       });
       if(g.visible&&p.reload){
         const progress=reload,stage=reloadBeat(progress);
@@ -336,7 +366,7 @@ export class Field {
     this.muzzleObstruction();this.blocked=!!me.blocked;
     this.equipment.obstruction=Math.max(this.equipment.obstruction,this.blocked?.85:0);
     const activeSlot=v.bag[v.hand],activeWeapon=activeSlot?.kind==='weapon'?activeSlot.id:me.weapon;
-    const aim=this.aiming&&activeSlot?.kind==='weapon'&&!this.blueprint&&!this.sprinting&&!this.blocked&&!me.airborne&&!me.reload&&this.equipment.obstruction<.2&&activeWeapon!=='knife'&&v.phase==='battle'&&me.hp>0;
+    const aim=!mounted&&this.aiming&&activeSlot?.kind==='weapon'&&!this.blueprint&&!this.sprinting&&!this.blocked&&!me.airborne&&!me.reload&&this.equipment.obstruction<.2&&activeWeapon!=='knife'&&v.phase==='battle'&&me.hp>0;
     this.adsBlend=T.MathUtils.damp(this.adsBlend,aim?1:0,14,dt);
     const scoped=aim&&activeWeapon==='awp'&&this.adsBlend>.96&&this.equipment.obstruction<.2;
     const targetFov=aim?(activeWeapon==='awp'?magnifiedFov(72,this.scopeZoom):54):72;
@@ -347,14 +377,15 @@ export class Field {
     const reload=me.reload?.slot===v.hand?Math.max(0,(me.reload.end-this.serverNow())/1000):0;
     const duration=me.reload?(me.reload.end-me.reload.start)/1000:undefined;
     this.equipment.update(dt,time/1000,this.moveSpeed>.2,aim,reload,false,this.sprinting,this.moveSpeed,duration);
-    this.equipment.root.visible=v.phase==='battle'&&me.hp>0&&activeSlot?.kind!=='item'&&!this.blueprint&&!(activeWeapon==='awp'&&this.adsBlend>.85);
-    if(this.itemKind)this.itemModel.visible=v.phase==='battle'&&me.hp>0&&!this.blueprint;
+    this.equipment.root.visible=!mounted&&v.phase==='battle'&&me.hp>0&&activeSlot?.kind!=='item'&&!this.blueprint&&!(activeWeapon==='awp'&&this.adsBlend>.85);
+    if(this.itemKind)this.itemModel.visible=!mounted&&v.phase==='battle'&&me.hp>0&&!this.blueprint;
     if(me.reload&&reload>0){
       const progress=this.reloadProgress(me.reload.start,me.reload.end);
       const stage=reloadBeat(progress);
       if(stage>this.reloadStage){this.sound.reloadStage(activeWeapon==='deagle'?'pistol':'rifle',stage===1?'out':stage===2?'in':'bolt');this.reloadStage=stage;}
     }
-    this.camera.rotation.set(this.pitch+this.kick,this.yaw,0,'YXZ');
+    if(onSeat)followEmplacement(this.camera,yaw,pitch);
+    else this.camera.rotation.set(this.pitch+this.kick,this.yaw,0,'YXZ');
     this.kick=Math.max(0,this.kick-dt*.6);
     this.impacts.update(dt);
     for(let i=this.traces.length-1;i>=0;i--){const trace=this.traces[i];trace.life-=dt;(trace.line.material as T.LineBasicMaterial).opacity=.58*Math.max(0,trace.life/trace.total);if(trace.life<=0){trace.line.removeFromParent();trace.line.geometry.dispose();(trace.line.material as T.Material).dispose();this.traces.splice(i,1);}}

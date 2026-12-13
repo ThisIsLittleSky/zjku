@@ -20,8 +20,8 @@ export type QteId = 'cpr' | 'aed' | 'tug' | 'skate' | 'fire' | 'minigun' | 'quiz
 
 export type ItemId =
  | 'letter' | 'knife' | 'deagle' | 'katana' | 'ak' | 'awp' | 'thompson' | 'm72' | 'butterfly'
- | 'medkit' | 'food-burger' | 'food-fries' | 'food-chicken'
- | 'key-car' | 'flare' | 'lighter' | 'c4' | 'strength-pill' | 'relic' | 'extinguisher'
+ | 'medkit' | 'food-burger' | 'food-fries' | 'food-chicken' | 'cover'
+ | 'key-car' | 'flare' | 'lighter' | 'c4' | 'strength-pill' | 'extinguisher'
  | 'ammo-pistol' | 'ammo-rifle' | 'ammo-sniper' | 'ammo-rocket';
 
 export interface DialogueLine {who:string; text:string; tone?:'npc'|'radio'|'self';}
@@ -102,7 +102,7 @@ export interface Host {
   toast(text:string):void;
   /** 对话是否还在播（不播完不推进步骤，免得下一句把上一句顶掉） */
   isTalking():boolean;
-  /** 在操场起降点点燃信号棒：成功返回 true（主循环里顺手把直升机叫来） */
+  /** 在操场起降点点燃信号棒：成功返回 true，当即开始守点 */
   flareSignal():boolean;
   hasItem(item:ItemId):boolean;
   consumeItem(item:ItemId):boolean;

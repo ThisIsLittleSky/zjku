@@ -1,15 +1,21 @@
 import './royale.css';
+import './match.css';
+import '../compass.css';
+import {Compass} from '../compass.ts';
+import '../controls.css';
+import {bindSlotWheel,FieldPack,KnockoutFeed,clockText,renderReport,type Gear} from '../field-ui';
 import {Field} from './scene.ts';
 import {LookInput} from '../look-input.ts';
 import {pendingGunInput,reloadHint} from './gun-input.ts';
 import {drawMap,mapPoint} from './map.ts';
 import {CHARACTERS} from '../collection.ts';
-import {ARMS,BAG_SLOTS,BLADE_CHARGE_MS,COLORS,CONSUMABLES,HOUSES,IDLE,SEMI_TRIGGER_BUFFER_MS,SITES,TEAMS,TEAM_COLORS,isAutomatic,zoneGap,
+import {ARMS,BAG_SLOTS,BLADE_CHARGE_MS,COLORS,CONSUMABLES,SUPPLIES,HOUSES,IDLE,SEMI_TRIGGER_BUFFER_MS,SITES,TEAMS,TEAM_COLORS,isAutomatic,zoneGap,
   type Action,type BagSlot,type House,type Input,type ShotEvent,type Site,type View,type Weapon} from './rules.ts';
 
 const el=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById(id) as T;
 const show=(id:string,on:boolean)=>{el(id).hidden=!on;};
 const display=(id:string,message:string)=>{if(el(id).textContent!==message)el(id).textContent=message;};
+const compass=new Compass(el('bearing'));
 const key='minghu-royale-session';
 const houses=Object.keys(HOUSES) as House[];
 const keys=new Set<string>();
@@ -28,6 +34,24 @@ let lootBusy=false,lastHitId=0,lastHurtId=0,wantLock=false,lastPingAt=0;
 const chart=el<HTMLCanvasElement>('field-map'),overview=el<HTMLCanvasElement>('overview-map');
 const minimap=el<HTMLCanvasElement>('minimap');
 const team=el<HTMLSelectElement>('team'),nickname=el<HTMLInputElement>('nickname'),code=el<HTMLInputElement>('code');
+const leaveDialog=el<HTMLDialogElement>('leave-dialog'),pack=el<HTMLDialogElement>('pack');
+const feed=new KnockoutFeed(el('hud'));
+bindSlotWheel(()=>{
+  if(!field||!controls()||view?.phase!=='battle'||mounted()||!me()?.hp||pack.open||leaveDialog.open||!el('help').hidden)return;
+  return {
+    slots:view.bag,hand:gunInput(view).hand,
+    rotate:field.blueprint?dir=>{field!.turnBlueprint(dir);updateHints();}:undefined,
+    select:slot=>{firing=false;chargeAt=0;field!.aiming=false;enqueue({type:'equip',slot});},
+  };
+});
+const inventory=new FieldPack(pack,{
+  close:()=>pack.close(),
+  take:id=>enqueue({type:'loot',cacheId:id}),
+  select:(slot,quick)=>enqueue({type:quick&&view?.bag[slot]?.kind==='item'?'consume':'equip',slot}),
+  swap:(from,to)=>enqueue({type:'swap',from,to}),
+  drop:slot=>enqueue({type:'drop',slot}),
+},true);
+code.value=new URLSearchParams(location.search).get('room')?.slice(0,6).toUpperCase()??'';
 nickname.value=localStorage.getItem('minghu-royale-name')??'';
 TEAMS.forEach((name,i)=>team.add(new Option(name,String(i))));
 drawMap(overview);
@@ -35,10 +59,11 @@ el('build-options').replaceChildren(...houses.map((kind,i)=>{
   const button=document.createElement('button');
   button.type='button';button.className='build-option';button.dataset.house=kind;
   button.innerHTML=`<b>${i+1}. ${HOUSES[kind].name}</b>${HOUSES[kind].cost} 建材`;
-  button.onclick=()=>{if(field&&view?.phase==='battle'&&(me()?.hp??0)>0){field.blueprint=kind;firing=false;updateHints();}};
+  button.onclick=()=>{if(field&&view?.phase==='battle'&&!mounted()&&(me()?.hp??0)>0){field.blueprint=kind;firing=false;updateHints();}};
   return button;
 }));
 function status(message:string,ms=3500){
+  if(pack.open){inventory.notify(message);return;}
   display('status',message);clearTimeout(statusTimer);
   if(ms)statusTimer=window.setTimeout(()=>display('status',''),ms);
 }
@@ -61,7 +86,9 @@ function showDeathCard(v:View){
   const killer=v.death.killer?`击杀者 ${v.death.killer}`:'安全区淘汰';
   const weapon=v.death.weapon==='zone'?'圈伤':v.death.weapon?ARMS[v.death.weapon].name:'未知';
   const parts=v.death.wounds.map(w=>`${w.source} ${w.amount}`).join(' · ');
-  card.innerHTML=`<small>淘汰报告</small><strong>${killer}</strong><span>${weapon}</span><p>${parts||'承伤构成未知'}</p>`;
+  card.replaceChildren(...['淘汰报告 · 个人淘汰 '+me()?.kills,killer,weapon,parts||'承伤构成未知'].map((text,i)=>{
+    const row=document.createElement(['small','strong','span','p'][i]);row.textContent=text;return row;
+  }));
   card.classList.remove('hidden');
   clearTimeout(deathTimer);deathTimer=window.setTimeout(()=>card.classList.add('hidden'),5200);
 }
@@ -130,6 +157,7 @@ function enqueue(action:Action){
 function schedule(delay:number){
   clearTimeout(pollTimer);pollTimer=window.setTimeout(()=>void sync(),delay);
 }
+function mounted(v=view){return !!v&&v.station.owner===v.self;}
 function me(){return view?.players.find(p=>p.id===view!.self);}
 function active(){return view?.phase==='prepare'||view?.phase==='battle';}
 function controls(){return active()&&!mapOpen&&(!!document.pointerLockElement||aimFallback)&&document.hasFocus();}
@@ -159,6 +187,7 @@ function helpVisible(on:boolean){
   if(on)unlock();
 }
 function reset(){
+  pack.close();leaveDialog.close();display('latency','明湖校区　/　多人对战');
   clearCombat();
   token='';sessionStorage.removeItem(key);clearTimeout(pollTimer);seq=0;actions=[];rosterKey='';view=undefined;
   if(field){field.view=undefined;field.blueprint=null;field.spectateId=0;field.predict=undefined;}
@@ -176,6 +205,7 @@ function gunInput(v:View){
   return pendingGunInput(v.bag,v.hand,actions);
 }
 function clearCombat(){
+  feed.reset();
   predictedShots.clear();
   shotPlayback.length=0;
   lastShotId=lastHitId=lastHurtId=localCooldownUntil=0;
@@ -247,7 +277,11 @@ function updateAmmo(v:View){
 function updateHandling(v:View){
   const p=me(),slot=v.bag[v.hand];
   let label='';
-  if(v.phase==='battle'&&p?.hp&&!field?.blueprint&&!mapOpen&&slot?.kind==='weapon'&&ARMS[slot.id].capacity){
+  if(mounted(v)){
+    const {overheat,reload}=v.station;
+    if(overheat>0)label='过热冷却 · '+Math.ceil(overheat)+' 秒';
+    else if(reload>0)label='自动换弹 · '+reload.toFixed(1)+' 秒';
+  }else if(v.phase==='battle'&&p?.hp&&!field?.blueprint&&!mapOpen&&slot?.kind==='weapon'&&ARMS[slot.id].capacity){
     if(p.reload){
       const remaining=Math.max(0,p.reload.end-serverNow(v));
       label='正在换弹 · '+(remaining/1000).toFixed(1)+' 秒';
@@ -261,7 +295,7 @@ function playShots(time:number){
     const {shot,predicted}=shotPlayback.shift()!;
     if(!field||!view)continue;
     field.presentShot(shot);
-    if(shot.shooter!==view.self||predicted||!me()?.hp)continue;
+    if(shot.weapon==='minigun'||shot.shooter!==view.self||predicted||!me()?.hp)continue;
     if(shot.slot===view.hand&&currentWeapon()===shot.weapon)field.localShot(shot.weapon);
     else field.sound.shot(shot.weapon);
   }
@@ -293,15 +327,17 @@ async function sync(){
     input.aim=!!field?.aiming&&!field.blueprint;
   }
   try{
+    const sent=performance.now();
     const v=await post<View>('sync',{input,actions:actions.slice(0,16),afterShot:lastShotId},session);
     if(token!==session)return;
+    display('latency','明湖校区　/　连接正常　'+Math.round(performance.now()-sent)+' ms');
     actions=actions.filter(a=>a.seq>v.ack);seq=Math.max(seq,v.ack);
     render(v);delay=v.phase==='lobby'||v.phase==='finished'?450:75;
     if(actions.length||input.fire!==(firing&&controls()&&!field?.blueprint))delay=0;
   }catch(e){
     if(token!==session)return;
     if(e instanceof RequestError&&e.status===401){reset();status(e.message);return;}
-    status('连接中断，正在重连…');delay=900;
+    display('latency','连接中断，正在重连…');status('连接中断，正在重连…');delay=900;
   }finally{inFlight=false;if(token===session)schedule(delay);else if(token)schedule(0);}
 }
 function submitPick(x:number,z:number){
@@ -325,7 +361,8 @@ function renderBag(v:View){
     const active=i===v.hand;
     return `<div class="slot${active?' active':''}${slot?'':' empty'}" data-slot="${i}"><b>${i+1}</b>${count>1?`<i class="count">×${count}</i>`:''}<span>${slotLabel(slot)}</span></div>`;
   });
-  root.innerHTML=cells.join('');
+  const html=cells.join('');
+  if(root.dataset.layout!==html){root.dataset.layout=html;root.innerHTML=html;}
 }
 function updateCombatHud(v:View,mine:NonNullable<ReturnType<typeof me>>){
   const living=mine.hp>0?mine:field?.follow(v)??mine;
@@ -346,6 +383,10 @@ function updateCombatHud(v:View,mine:NonNullable<ReturnType<typeof me>>){
   }else if(mine.hp<=0){
     display('weapon-label',TEAMS[living.team]+' · '+living.name);
     el('ammo').innerHTML=`${hp} <small>生命</small>`;
+  }else if(mounted(v)){
+    display('weapon-label','加特林 · 温度 '+Math.round(v.station.heat*100)+'%');
+    el('ammo').innerHTML=v.station.belt+' <small>/ 200</small>';
+    el('ammo').classList.toggle('low',v.station.overheat>0);
   }else{
     const held=v.bag[v.hand];
     if(held?.kind==='item'){
@@ -366,7 +407,7 @@ function updateCombatHud(v:View,mine:NonNullable<ReturnType<typeof me>>){
 }
 function renderRoster(v:View){
   const mine=me()!;
-  const roster=JSON.stringify([v.host,v.players.map(p=>[p.id,p.name,p.team])]);
+  const roster=JSON.stringify([v.host,v.players.map(p=>[p.id,p.name,p.team,p.ready])]);
   if(roster===rosterKey)return;
   rosterKey=roster;
   const root=el('roster');
@@ -381,7 +422,9 @@ function renderRoster(v:View){
     for(const p of members){
       const row=document.createElement('li');
       const tags=[p.id===v.host?'房主':'',p.id===v.self?'你':''].filter(Boolean);
-      row.innerHTML=`${p.name}${tags.length?` <span class="you">· ${tags.join(' · ')}</span>`:''}`;
+      row.textContent=p.name+(tags.length?' · '+tags.join(' · '):'');
+      const badge=document.createElement('span');badge.textContent=p.ready?'✓ 已准备':'等待中';
+      badge.className=p.ready?'ok':'pending';row.append(badge);
       list.append(row);
     }
     block.append(title,list);return [block];
@@ -393,7 +436,11 @@ function consumeEvents(v:View){
   for(const hit of v.hits??[]){
     if(hit.id<=lastHitId)continue;
     lastHitId=hit.id;
-    if(hit.kind==='elim')elims++;else hits++;
+    if(hit.kind==='elim'){
+      elims++;
+      const later=v.hits.filter(h=>h.id>hit.id&&h.kind==='elim').length;
+      feed.show(hit.target??'对方玩家',hit.method?ARMS[hit.method].name:'你',Math.max(1,me()!.kills-later));
+    }else hits++;
   }
   if(elims){flashHit(true);field?.sound.tone(220,.18,.18,90);}
   else if(hits){flashHit(false);field?.sound.tone(520,.04,.065,400);}
@@ -412,6 +459,10 @@ function render(v:View){
   view=v;lastViewAt=performance.now();
   const mine=me()!;const playing=active();
   if(previous&&previous.hand!==v.hand&&v.hand!==firingSlot){firing=false;chargeAt=0;}
+  if(mounted(previous)!==mounted(v)){
+    release();
+    if(field)field.blueprint=null;
+  }
   field?.sync(v);
   receiveShots(v,!previous);
   if(!previous){
@@ -460,9 +511,25 @@ function render(v:View){
     }
   }
   show('lobby',v.phase==='lobby');show('entry',false);show('room',v.phase==='lobby');
+  if(!playing){pack.close();leaveDialog.close();helpVisible(false);}
+  if(playing){
+    const members=v.players.filter(p=>p.team===mine.team);
+    el<HTMLButtonElement>('follow-mate').disabled=!members.some(p=>p.id!==mine.id&&p.pick);
+    display('mate-picks',v.phase==='prepare'?members.map(p=>p.name+(p.pick?'　✓ 已确认':'　选择中')).join('\n'):'');
+    display('squad',members.filter(p=>p.id!==mine.id).map(p=>p.name+'　'+(p.hp>0?Math.ceil(p.hp)+' HP':'已淘汰')).join('\n'));
+    show('pack-open',v.phase==='battle'&&mine.hp>0&&!mounted(v));
+    if(mine.hp<=0)pack.close();
+    if(pack.open)inventory.render(packData(v));
+    display('nearby',v.lootable&&!field?.blueprint?nearby(v):'');
+  }
   show('hud',playing);show('result',v.phase==='finished');
   if(v.phase==='lobby'){
     display('room-code',v.code);
+    display('toggle-ready',mine.ready?'取消准备':'准备');
+    display('skin',CHARACTERS[mine.character].name);
+    if(previous?.phase!=='lobby'||previous.self!==v.self||previous.code!==v.code||previous.players.find(p=>p.id===v.self)?.character!==mine.character){
+      field?.portrait(el<HTMLCanvasElement>('portrait'),mine.character);
+    }
     renderRoster(v);
     const enough=new Set(v.players.map(p=>p.team)).size>=2;
     const hint=el('start-hint');
@@ -476,15 +543,21 @@ function render(v:View){
   }else if(v.phase==='finished'){
     display('result-title',v.winner===null?'本局平局':TEAMS[v.winner]+'队胜利');
     display('summary',mine.name+' · '+TEAMS[mine.team]+'队 · 淘汰 '+mine.kills+' 人');
+    const teams=v.standings??[],rank=teams.find(t=>t.team===mine.team)?.rank;
+    renderReport(el('match-report'),[['队伍排名',rank?'#'+rank:'—'],['淘汰',mine.kills],['造成伤害',Math.round(v.damageDealt??0)],['生存时间',clockText((v.survivalMs??0)/1000)]]);
+    display('final-cause',v.death?'淘汰来源　'+(v.death.killer??'安全区'):'');
+    display('standings',teams.map(t=>'#'+(t.rank||'—')+'　'+TEAMS[t.team]+'队　 ·　淘汰 '+t.kills+(t.team===mine.team?'　我的队伍':'')).join('\n'));
+    el<HTMLButtonElement>('ready-again').disabled=!!mine.ready;
+    display('ready-again',mine.ready?'已就绪':'再来一局 · 就绪');
     const ready=v.players.filter(p=>p.ready).map(p=>p.name);
     display('ready-list',ready.length?`再来一局就绪：${ready.join('、')}`:'尚无队友标记就绪');
     const host=v.self===v.host;
     show('again',host);
     el('result-wait').hidden=host;
-    if(v.death)showDeathCard(v);
+    el('death-card').classList.add('hidden');
   }else{
     const living=v.players.filter(p=>p.hp>0);
-    display('survivors',new Set(living.map(p=>p.team)).size+' 队 / '+living.length+' 人存活');
+    display('survivors',new Set(living.map(p=>p.team)).size+' 队 / '+living.length+' 存活　'+mine.kills+' 淘汰');
     updateCombatHud(v,mine);
     if(mine.hp<=0){
       if(field)field.blueprint=null;
@@ -500,10 +573,11 @@ function render(v:View){
   }
   updateHandling(v);
   if(v.notice&&v.notice!==previous?.notice){
-    if(v.notice.startsWith('已领取')){showLootTip(v.notice);lootBusy=false;}
+    if(pack.open&&v.notice.startsWith('已领取'))inventory.notify(v.notice);
+    if(v.notice.startsWith('已领取')){if(!pack.open)showLootTip(v.notice);lootBusy=false;}
     else if(v.notice==='已被领取'){showLootTip(v.notice);lootBusy=false;status(v.notice);}
     else if(v.notice==='已使用医疗包'||v.notice.includes('医疗')||v.notice.includes('生命'))status(v.notice);
-    else if(v.notice!=='命中'&&!v.notice.startsWith('已淘汰'))status(v.notice);
+    else if(v.notice!=='命中'&&!v.notice.startsWith('已淘汰')&&!(pack.open&&v.notice.startsWith('已拿起')))status(v.notice);
     if(lootBusy&&(v.notice.startsWith('已领取')||v.notice==='已被领取'||v.notice.includes('物资箱')))lootBusy=false;
   }
 }
@@ -570,6 +644,7 @@ function updateSpectate(v:View,p:NonNullable<ReturnType<typeof me>>){
 function updateHints(){
   if(!view||!active())return;
   const v=view,p=me()!,now=v.now+Math.min(1500,performance.now()-lastViewAt);
+  el('chart').classList.toggle('urgent',v.phase==='prepare'&&v.deadline-now<5000);
   const seconds=(deadline:number)=>Math.max(0,Math.ceil((deadline-now)/1000))+' 秒';
   let clock='',interaction='';
   updateCombatHud(v,p);
@@ -607,10 +682,10 @@ function updateHints(){
       interaction='<span class="key">F</span> 摸一摸校徽背面';
       updateZoneMark(v,p,outside);
     }else if(v.lootable){
-      interaction=`<span class="key">F</span> 搜索 ${v.lootable.grade} 级物资箱`;
+      interaction=`<span class="key">F</span> ${v.lootable.drop?'拾取 '+slotLabel(v.lootable.drop):'搜索 '+v.lootable.grade+' 级物资箱'}`;
       updateZoneMark(v,p,outside);
       if(outside)setQuest('ZONE / MOVE','离开毒圈',`安全区还有 ${Math.round(gap)} 米`);
-      else if(warnedZone!==z.index)setQuest('BATTLE / LOOT','搜索物资',`可搜索 ${v.lootable.grade} 级物资箱`);
+      else if(warnedZone!==z.index)setQuest('BATTLE / LOOT','搜索物资',v.lootable.drop?'地面有可拾取物品':`可搜索 ${v.lootable.grade} 级物资箱`);
     }else{
       updateZoneMark(v,p,outside);
       if(outside)setQuest('ZONE / MOVE','离开毒圈',`安全区还有 ${Math.round(gap)} 米`);
@@ -623,11 +698,16 @@ function updateHints(){
     clock=v.zoneAt?'毒圈 '+seconds(v.zoneAt):'毒圈即将出现';
     if(p.hp>0&&!field?.blueprint&&!lootBusy){
       if(v.motto)interaction='<span class="key">F</span> 摸一摸校徽背面';
-      else if(v.lootable)interaction=`<span class="key">F</span> 搜索 ${v.lootable.grade} 级物资箱`;
+      else if(v.lootable)interaction=`<span class="key">F</span> ${v.lootable.drop?'拾取 '+slotLabel(v.lootable.drop):'搜索 '+v.lootable.grade+' 级物资箱'}`;
       setQuest('BATTLE / LOOT','落地搜刮',v.zoneAt?`毒圈将在 ${seconds(v.zoneAt)} 后出现`:'抓紧搜箱与转移');
     }
     display('map-status',clock+'　·　全校区物资已开放 · 毒圈尚未出现');
     setZoneGuide('');el('zone-mark').classList.add('hidden');
+  }
+  if(v.phase==='battle'&&p.hp>0&&!field?.blueprint&&v.station.nearby){
+    if(mounted(v))interaction='<span class="key">左键</span> 连发　<span class="key">F</span> 离开加特林';
+    else if(v.station.owner===null)interaction='<span class="key">F</span> 使用加特林'+(v.lootable?'　<span class="key">C</span> 拾取':'');
+    else if(!v.lootable)interaction='加特林已被占用';
   }
   if(!controls()&&!mapOpen&&p.hp>0&&!interaction&&!field?.blueprint)interaction='点击场景控制视角';
   setInteraction(interaction);display('clock',clock);
@@ -637,6 +717,7 @@ let lastPredictionFrame=0;
 function predictLoop(time:number){
   predictRaf=requestAnimationFrame(predictLoop);
   playShots(time);
+  if(field&&view?.phase==='battle')compass.update(field.camera.rotation.y,field.camera.position);
   const dt=Math.min(.05,Math.max(0,time-lastPredictionFrame)/1000);
   lastPredictionFrame=time;
   if(!field||!view||view.phase!=='battle'||!me()?.hp||!controls())return;
@@ -645,7 +726,7 @@ function predictLoop(time:number){
     side:Number(keys.has('KeyD'))-Number(keys.has('KeyA')),
     sprint:keys.has('ShiftLeft')||keys.has('ShiftRight'),
   };
-  field.stepPredict(dt,input);
+  if(!mounted(view))field.stepPredict(dt,input);
   updateHandling(view);
 }
 setInterval(updateHints,200);
@@ -674,6 +755,13 @@ el('follow-mate').onclick=()=>{
   if(!target?.pick){status('暂无队友落点可跟随');return;}
   submitPick(target.pick.x,target.pick.z);
 };
+el('toggle-ready').onclick=()=>enqueue({type:'ready'});
+el('invite').onclick=async()=>{
+  const link=new URL('./royale.html',location.href);
+  link.searchParams.set('room',view!.code);
+  try{await navigator.clipboard.writeText(link.href);status('邀请链接已复制');}
+  catch{window.prompt('复制邀请链接',link.href);}
+};
 el('copy-code').onclick=async()=>{
   const text=el('room-code').textContent?.trim()??'';
   try{await navigator.clipboard.writeText(text);status('房间码已复制');}
@@ -687,10 +775,45 @@ el('help-close').onclick=()=>helpVisible(false);
 el('spectate-prev').onclick=()=>{field?.cycleSpectate(-1);updateHints();};
 el('spectate-next').onclick=()=>{field?.cycleSpectate(1);updateHints();};
 team.onchange=()=>enqueue({type:'team',team:Number(team.value)});
-document.querySelectorAll<HTMLButtonElement>('.leave').forEach(b=>b.onclick=async()=>{
+document.querySelectorAll<HTMLButtonElement>('.leave').forEach(b=>b.onclick=()=>{
+  if(active()){unlock();leaveDialog.showModal();}else void leave();
+});
+el('confirm-leave').onclick=()=>{void leave();};
+async function leave(){
   try{await post('leave',{});reset();status('已离开房间');}
   catch(e){if(e instanceof RequestError&&e.status===401)reset();else status('离开失败，请重试');}
-});
+}
+
+function nearby(v:View){
+  const drop=v.lootable!.drop;
+  if(drop)return '地面物品\n'+slotLabel(drop)+(drop.kind==='item'?' ×'+drop.count:'');
+  const grade=v.lootable!.grade,items=SUPPLIES[grade];
+  return [grade+' 级物资箱',ARMS[items.weapon].name,items.meds?'医疗 ×'+items.meds:'',items.wood?'建材 ×'+items.wood:'',
+    items.burger?'汉堡 ×'+items.burger:'',items.chicken?'炸鸡 ×'+items.chicken:'',v.bag.every(Boolean)?'背包已满':''].filter(Boolean).join('\n');
+}
+function describe(slot:BagSlot):Gear{
+  if(slot.kind==='item'){
+    const item=CONSUMABLES[slot.id];
+    return {kind:'补给',name:item.name,detail:'× '+slot.count+'　'+(item.heal?'生命 +'+item.heal:'提升体力上限')};
+  }
+  return {kind:'装备',name:slotLabel(slot),locked:slot.id==='knife',
+    detail:ARMS[slot.id].capacity?slot.clip+' / '+slot.reserve:'近战装备'};
+}
+function packData(v:View){
+  const near=(v.nearby??[]).map(c=>{
+    if(c.drop)return {id:c.id,...describe(c.drop)};
+    const bundle=SUPPLIES[c.grade];
+    const detail=[ARMS[bundle.weapon].name,bundle.meds?'医疗 ×'+bundle.meds:'',bundle.wood?'建材 ×'+bundle.wood:''].filter(Boolean).join(' · ');
+    return {id:c.id,name:c.grade+' 级物资箱',kind:'物资箱' as const,detail};
+  });
+  return {slots:v.bag.map(slot=>slot?describe(slot):null),near,hand:v.hand,health:me()!.hp,
+    reserve:'建材　'+v.wood+'\n医疗　'+v.meds};
+}
+el('pack-open').onclick=()=>{
+  if(!view||view.phase!=='battle'||mounted()||!me()?.hp||mapOpen||!el('help').hidden)return;
+  unlock();inventory.open(packData(view));pack.showModal();
+};
+pack.onclose=()=>{if(view?.phase==='battle'&&me()?.hp)enterBattle();};
 el('show-map').onclick=()=>mapVisible(true);el('close-map').onclick=()=>{
   if(view?.phase==='battle')enterBattle();
   else mapVisible(false);
@@ -724,8 +847,13 @@ function refreshSites(){
 }
 refreshSites();
 window.addEventListener('keydown',e=>{
+  if(leaveDialog.open)return;
+  if(pack.open){inventory.key(e);return;}
+  if(e.code==='Tab'&&view?.phase==='battle'&&me()?.hp&&!mapOpen&&el('help').hidden){
+    e.preventDefault();if(!e.repeat)el('pack-open').click();return;
+  }
   if(e.code==='Escape'&&!el('help').hidden){e.preventDefault();helpVisible(false);return;}
-  if(!active())return;
+  if(!active()||!el('help').hidden)return;
   if(e.code==='KeyM'||(e.code==='Escape'&&mapOpen)){
     e.preventDefault();
     if(!e.repeat){
@@ -740,14 +868,19 @@ window.addEventListener('keydown',e=>{
     if(e.code==='KeyE'||e.code==='Space'){e.preventDefault();field?.cycleSpectate(1);updateHints();return;}
   }
   if(!controls()||!mine?.hp)return;
+  if(view?.phase==='battle'&&e.code==='KeyF'&&!e.repeat&&view.station.nearby&&!field?.blueprint&&(mounted(view)||view.station.owner===null)){
+    release();enqueue({type:mounted(view)?'dismount':'mount'});return;
+  }
+  if(mounted())return;
   keys.add(e.code);if(e.code==='Space')e.preventDefault();
   if(e.repeat||view?.phase!=='battle')return;
   if(e.code==='KeyT'&&field?.aiming&&currentWeapon()==='awp')status(`瞄准镜 ${field.toggleScopeZoom()}×`);
   if(e.code==='Space'){field?.localJump();enqueue({type:'jump'});}
-  if(e.code==='KeyF'){
-    if(view.motto)enqueue({type:'motto'});
+  if(e.code==='KeyG')enqueue({type:'drop',slot:gunInput(view).hand});
+  if(e.code==='KeyF'||e.code==='KeyC'){
+    if(e.code==='KeyF'&&view.motto)enqueue({type:'motto'});
     else if(view.lootable){
-      lootBusy=true;setInteraction('搜索中…');
+      lootBusy=!view.lootable.drop;setInteraction('拾取中…');
       enqueue({type:'loot',cacheId:view.lootable.id});
     }
   }
@@ -769,6 +902,11 @@ el('world').addEventListener('mousedown',async e=>{
     field.sound.init();
     try{await field.renderer.domElement.requestPointerLock();}
     catch{aimFallback=true;status('右键拖动观察，左键射击');}
+    return;
+  }
+  if(mounted()){
+    if(e.button===0){firing=true;enqueue({type:'stationShot'});}
+    if(e.button===2)dragging=true;
     return;
   }
   if(e.button===2){

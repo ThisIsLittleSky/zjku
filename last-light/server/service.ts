@@ -79,7 +79,7 @@ export function createService(){
           p.ack=item.seq;
           const action=item.action as Action;
           const clientAt=typeof item.clientAt==='number'&&Number.isFinite(item.clientAt)?item.clientAt:now;
-          if((action.type==='trigger'||action.type==='jump')&&now-clientAt>ACTION_STALE_MS)continue;
+          if((action.type==='trigger'||action.type==='stationShot'||action.type==='mount'||action.type==='jump')&&now-clientAt>ACTION_STALE_MS)continue;
           room.act(id,action,now,item.seq);
         }
       }

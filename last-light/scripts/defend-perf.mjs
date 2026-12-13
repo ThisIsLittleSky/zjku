@@ -28,7 +28,7 @@ try {
   await page.evaluate(()=>{
     const game=window.__game, quality=document.querySelector('#quality');
     quality.value='performance';quality.dispatchEvent(new Event('change'));
-    game.hold();game.campaignTo(13);game.teleport(-169,-206);game.look(Math.PI,.02);
+    game.hold();game.campaignTo(13);game.campaignStep(1);game.teleport(-169,-206);game.look(Math.PI,.02);
     // Let the simulation run at full load without the unattended player dying.
     game.damage(-100000);
   });

@@ -20,6 +20,9 @@ test('new avatar and ammunition fields round-trip while legacy saves remain vali
  assert.equal(isSave(legacy),true);
  const current={...legacy,character:'furina',thirdPerson:true,weapon:'m72',ammo:{...legacy.ammo,m72:1,thompson:30},reserve:{...legacy.reserve,m72:2,thompson:120}};
  assert.equal(isSave(JSON.parse(JSON.stringify(current))),true);
+ const tour={...current,mode:'explore',thirdPerson:false,frontView:true};
+ assert.equal(isSave(JSON.parse(JSON.stringify(tour))),true);
+ assert.equal(isSave({...tour,frontView:'yes'}),false);
  for(const broken of [{...current,character:'missing'},{...current,thirdPerson:'yes'},{...current,ammo:{...current.ammo,m72:2}},{...current,reserve:{...current.reserve,thompson:-1}},{...current,ammo:legacy.ammo}])assert.equal(isSave(broken),false);
  assert.equal(WEAPONS.m72.capacity,1);
 });

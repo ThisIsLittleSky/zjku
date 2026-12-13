@@ -1,10 +1,11 @@
+import {EMPLACEMENT,clampPitch,seatEye,newBelt,advanceBelt,spendRound} from '../src/emplacement.ts';
 import {Arena} from './arena.ts';
 import {WEAPONS} from '../src/state.ts';
 import {ARMS,BAG_SLOTS,BLADE_DASH_RANGE,BLADE_WAVE_DAMAGE,BLADE_WAVE_RANGE,BLADE_WAVE_WIDTH,BOUNDS,CACHE_COUNTS,CONSUMABLES,CENTER,DURATIONS,FINALE_HOLD_MS,FINALE_MOVE_MS,FULL_THEATER,HOUSES,IDLE,LAG_COMP_MS,
   MIN_PREP_MS,MOTTO_MEDKITS,PREP_MS,RADII,SEMI_TRIGGER_BUFFER_MS,STAMINA_DRAIN,STAMINA_MAX,STAMINA_REGEN,SUPPLIES,TEAMS,ZONE_GRACE_MS,distance,emptyBag,fillMagazine,
   holdingItem,isAutomatic,isGun,liveWeapon,medCount,nearMotto,normRot,placeLabel,randomCharacter,
   type Action,type BagSlot,type Building,type Cache,type Circle,type ConsumableId,type DeathCard,type HitEvent,type HurtEvent,
-  type Input,type Member,type Phase,type Ping,type Point,type Rot,type ShotEvent,type Theater,type View,type Weapon,type Wound,type Zone} from '../src/royale/rules.ts';
+  type Input,type Member,type Phase,type Ping,type Point,type Rot,type ShotEvent,type Theater,type View,type Weapon,type DamageWeapon,type Wound,type Zone} from '../src/royale/rules.ts';
 
 const INPUT_TIMEOUT_MS=400;
 
@@ -17,7 +18,7 @@ function participant(id:number,name:string,team:number,now:number){
     pick:null as Point|null,notice:'',ack:0,nextShot:0,nextHeal:0,sprintLocked:false,relicTaken:false,
     hits:[] as HitEvent[],hurts:[] as HurtEvent[],wounds:[] as Wound[],death:null as DeathCard|null,
     semiTrigger:null as {at:number;hand:number;aim:Input;seq?:number}|null,
-    hitSeq:0,hurtSeq:0,ready:false,reload:null as Member['reload'],blocked:false};
+    damageDealt:0,survivalMs:0,hitSeq:0,hurtSeq:0,ready:false,reload:null as Member['reload'],blocked:false};
 }
 type Player=ReturnType<typeof participant>;
 function activeGun(p:Player){
@@ -84,19 +85,57 @@ export class Room {
     if(!this.host)this.host=id;
     return id;
   }
+  private station={owner:null as number|null,yaw:0,pitch:0,lastFire:-Infinity,...newBelt()};
+  private returnSpot?:Point;
+  private nearStation(p:Player){
+    const s=p.state;
+    return this.phase==='battle'&&s.hp>0&&Math.abs(s.y-.36)<1.25&&
+      Math.hypot(s.x-EMPLACEMENT.x,s.z-EMPLACEMENT.z)<3.6&&
+      this.arena!.canReach(s.id,s,EMPLACEMENT);
+  }
+  private releaseStation(id:number){
+    if(this.station.owner!==id)return;
+    this.station.owner=null;this.station.lastFire=-Infinity;
+    const p=this.players.get(id);
+    const spot=this.returnSpot;this.returnSpot=undefined;
+    if(!p)return;
+    p.input.fire=false;
+    if(p.state.hp>0&&this.arena?.actors.has(id)){
+      const exit=(spot&&this.arena.landing(spot.x,spot.z,0))??this.arena.landing(EMPLACEMENT.x,EMPLACEMENT.z+2.4,2);
+      if(exit){this.arena.reposition(id,exit);Object.assign(p.state,exit);}
+    }
+  }
+  private deployedAt=0;
+  private dropId=0;
+  private scores=new Map<number,{team:number;rank:number;kills:number}>();
+  private recordExit(player:Player){
+    if(this.phase!=='battle'&&this.phase!=='prepare')return;
+    const team=player.state.team,score=this.scores.get(team);
+    if(!score||score.rank)return;
+    if([...this.players.values()].some(p=>p!==player&&p.state.team===team&&p.state.hp>0))return;
+    score.rank=[...this.scores.values()].filter(t=>!t.rank).length;
+  }
   leave(id:number){
+    this.releaseStation(id);
+    const leaving=this.players.get(id);
+    if(leaving)this.recordExit(leaving);
     this.arena?.remove(id);this.players.delete(id);
     if(this.host===id)this.host=this.players.keys().next().value??0;
     this.settle();
   }
   dispose(){this.arena?.world.free();this.arena=undefined;}
-  private settle(){
+  private settle(now=this.lastTick){
     if(this.phase!=='prepare'&&this.phase!=='battle')return;
     const teams=new Set([...this.players.values()].filter(p=>p.state.hp>0).map(p=>p.state.team));
     if(teams.size>1)return;
+    for(const p of this.players.values())if(p.state.hp>0)p.survivalMs=this.deployedAt?Math.max(0,now-this.deployedAt):0;
+    if(this.station.owner!==null)this.releaseStation(this.station.owner);
     this.phase='finished';this.winner=teams.values().next().value??null;
+    if(this.winner!==null)this.scores.get(this.winner)!.rank=1;
   }
   private begin(now:number){
+    this.station={owner:null,yaw:0,pitch:0,lastFire:-Infinity,...newBelt()};
+    this.scores.clear();
     this.arena=new Arena(this.snapshot);
     this.theater=FULL_THEATER;this.zone=null;this.zoneAt=0;
     this.phase='prepare';this.deadline=now+PREP_MS;this.lastTick=now;
@@ -106,7 +145,7 @@ export class Room {
       p.state.x=CENTER.x+(i%4-1.5)*2;p.state.z=CENTER.z+(Math.floor(i/4)-1.5)*2;i++;
       p.pick=null;p.state.pick=null;p.ready=false;p.hits=[];p.hurts=[];p.wounds=[];p.death=null;
       p.bag=emptyBag();p.hand=0;p.wood=1;p.state.hp=100;p.state.kills=0;p.state.shots=0;
-      p.state.character=randomCharacter();p.state.maxStamina=STAMINA_MAX;p.state.stamina=STAMINA_MAX;
+      this.scores.set(p.state.team,{team:p.state.team,rank:0,kills:0});p.state.maxStamina=STAMINA_MAX;p.state.stamina=STAMINA_MAX;
       p.sprintLocked=false;p.relicTaken=false;syncWeapon(p);
       p.reload=null;p.semiTrigger=null;p.nextShot=0;p.input={...IDLE};
     }
@@ -153,7 +192,7 @@ export class Room {
       occupied.push(q);Object.assign(p.state,q);arena.spawn(p.state.id,q);p.input={...IDLE,yaw:p.state.yaw};p.notice='';
       syncWeapon(p);arena.record(p.state.id,q,now);
     }
-    arena.world.step();this.phase='battle';
+    arena.world.step();this.phase='battle';this.deployedAt=now;
     this.zone=null;this.zoneAt=now+ZONE_GRACE_MS;
   }
   private newZone(index:number,from:Circle,start:number){
@@ -204,23 +243,28 @@ export class Room {
     const t=Math.max(0,Math.min(1,(now-z.warnEnd)/(z.end-z.warnEnd)));
     for(const k of ['x','z','r'] as const)z.current[k]=z.from[k]+(z.target[k]-z.from[k])*t;
   }
-  private kill(victim:Player,killer:Player|null,weapon:Weapon|'zone',now:number){
+  private kill(victim:Player,killer:Player|null,weapon:DamageWeapon|'zone',now:number){
+    this.releaseStation(victim.state.id);
+    victim.survivalMs=Math.max(0,now-this.deployedAt);
     victim.reload=null;victim.semiTrigger=null;
     const wounds=victim.wounds.slice(-8).map(w=>({source:w.source,amount:Math.round(w.amount)}));
     victim.death={
       killer:killer?killer.state.name:null,
       weapon,
-      wounds:wounds.length?wounds:[{source:weapon==='zone'?'安全区':ARMS[weapon as Weapon]?.name??'伤害',amount:100}],
+      wounds:wounds.length?wounds:[{source:weapon==='zone'?'安全区':ARMS[weapon]?.name??'伤害',amount:100}],
     };
-    victim.state.hp=0;this.arena?.remove(victim.state.id);
-    if(killer)killer.state.kills++;
+    this.recordExit(victim);victim.state.hp=0;this.arena?.remove(victim.state.id);
+    if(killer){
+      const hit=killer.hits.at(-1);
+      if(hit?.kind==='elim'&&weapon!=='zone'){hit.target=victim.state.name;hit.method=weapon;}
+      killer.state.kills++;this.scores.get(killer.state.team)!.kills++;}
   }
   private noteHit(attacker:Player,elim:boolean,now:number){
     const id=++attacker.hitSeq;
     attacker.hits.push({id,kind:elim?'elim':'hit',at:now});
     if(attacker.hits.length>12)attacker.hits.shift();
   }
-  private noteHurt(victim:Player,source:'gun'|'zone',amount:number,from:Point|undefined,weapon:Weapon|'zone'|undefined,now:number){
+  private noteHurt(victim:Player,source:'gun'|'zone',amount:number,from:Point|undefined,weapon:DamageWeapon|'zone'|undefined,now:number){
     const id=++victim.hurtSeq;
     const dx=from?from.x-victim.state.x:0,dz=from?from.z-victim.state.z:0;
     victim.hurts.push({id,source,dx,dz,amount,at:now,weapon:weapon==='zone'?undefined:weapon});
@@ -241,6 +285,9 @@ export class Room {
     if(this.phase!=='prepare'&&this.phase!=='battle'){this.lastTick=now;return;}
     if(this.phase==='battle')this.updateZone(now);
     const dt=Math.min(.1,Math.max(0,now-this.lastTick)/1000);this.lastTick=now;
+    const operator=this.station.owner===null?undefined:this.players.get(this.station.owner);
+    if(operator&&now-operator.seen>3000)this.releaseStation(operator.state.id);
+    advanceBelt(this.station,dt,!!operator&&operator.input.fire&&now-operator.seen<=INPUT_TIMEOUT_MS);
     for(const [id,p] of this.players){
       const s=p.state;if(s.hp<=0)continue;
       const input=now-p.seen<=INPUT_TIMEOUT_MS?p.input:{...IDLE,yaw:s.yaw};s.yaw=input.yaw;
@@ -254,9 +301,13 @@ export class Room {
         if(p.sprintLocked&&s.stamina>=s.maxStamina*.22)p.sprintLocked=false;
         const moving=Math.hypot(input.forward,input.side)>0;
         const sprint=!!input.sprint&&!!input.forward&&input.forward>0&&moving&&!p.sprintLocked&&s.stamina>1;
-        const drive={...input,sprint};s.sprinting=sprint;
-        s.stamina=Math.max(0,Math.min(s.maxStamina,s.stamina+dt*(sprint?-STAMINA_DRAIN:STAMINA_REGEN)));
-        Object.assign(s,this.arena!.move(id,drive,dt));
+        const mounted=this.station.owner===id;
+        const drive={...input,sprint};s.sprinting=!mounted&&sprint;
+        s.stamina=Math.max(0,Math.min(s.maxStamina,s.stamina+dt*(s.sprinting?-STAMINA_DRAIN:STAMINA_REGEN)));
+        if(mounted){
+          this.station.yaw=s.yaw;
+          if(now-p.seen<=INPUT_TIMEOUT_MS)this.station.pitch=clampPitch(input.pitch);
+        }else Object.assign(s,this.arena!.move(id,drive,dt));
         s.airborne=!this.arena!.grounded(id);
         this.arena!.record(id,s,now);
         if(this.zone){
@@ -273,6 +324,10 @@ export class Room {
     if(this.phase==='battle'){
       this.arena!.world.step();
       for(const p of this.players.values())if(p.state.hp>0){
+        if(this.station.owner===p.state.id){
+          if(now-p.seen<=INPUT_TIMEOUT_MS&&p.input.fire)this.stationShot(p,now);
+          continue;
+        }
         this.finishReload(p,now);
         const pending=p.semiTrigger;
         if(pending){
@@ -289,7 +344,7 @@ export class Room {
         p.state.aim=armed&&fresh&&p.input.aim&&!p.state.sprinting&&!p.state.airborne&&!p.reload&&!p.blocked;
         if(slot&&isAutomatic(slot.id)&&fresh&&p.input.fire)this.fire(p,now);
       }
-      this.settle();
+      this.settle(now);
     }
   }
   private finishReload(p:Player,now:number){
@@ -319,14 +374,28 @@ export class Room {
     }
     p.nextShot=now+stats.delay;s.shots++;
     syncWeapon(p);
+    this.resolveHit(p,weapon,now,aim,actionSeq);
+  }
+  private stationShot(p:Player,now:number){
+    const station=this.station;
+    if(station.owner!==p.state.id||!spendRound(station))return;
+    station.lastFire=now;
+    station.yaw=p.input.yaw;station.pitch=clampPitch(p.input.pitch);
+    p.state.shots++;
+    this.resolveHit(p,'minigun',now,{...p.input,pitch:station.pitch});
+  }
+  private resolveHit(p:Player,weapon:DamageWeapon,now:number,aim:Input,actionSeq?:number){
+    const s=p.state,stats=ARMS[weapon];
+    const origin=weapon==='minigun'?seatEye(aim.yaw,aim.pitch):{x:s.x,y:s.y+1.52,z:s.z};
     const rewind=Math.min(LAG_COMP_MS,Math.max(0,now-p.seen));
-    const result=this.arena!.aimResult(s.id,s,aim,stats.range,now,rewind),target=result.target;
+    const result=this.arena!.aimResult(s.id,s,aim,stats.range,now,rewind,origin),target=result.target;
     const enemy=target===undefined?undefined:this.players.get(target);
-    const shot:ShotEvent|undefined=isGun(weapon)?{id:++this.shotSeq,shooter:s.id,at:now,weapon,slot:p.hand,origin:{x:s.x,y:s.y+1.52,z:s.z},impact:result.impact,
+    const shot:ShotEvent|undefined=weapon==='minigun'||isGun(weapon)?{id:++this.shotSeq,shooter:s.id,at:now,weapon,slot:weapon==='minigun'?-1:p.hand,origin,impact:result.impact,
       kind:result.blocked?'wall':'miss',normal:result.blocked?result.normal:undefined,actionSeq}:undefined;
     if(shot){this.shots.push(shot);if(this.shots.length>128)this.shots.shift();}
     if(!enemy||enemy.state.team===s.team||enemy.state.hp<=0)return;
     const dmg=stats.damage;
+    p.damageDealt+=Math.min(enemy.state.hp,dmg);
     enemy.state.hp=Math.max(0,enemy.state.hp-dmg);
     this.noteHurt(enemy,'gun',dmg,s,weapon,now);
     this.noteHit(p,!enemy.state.hp,now);
@@ -349,6 +418,7 @@ export class Room {
       if(Math.abs(dx*(-fz)+dz*fx)>BLADE_WAVE_WIDTH)continue;
       if(!this.arena!.canReach(s.id,s,enemy.state))continue;
       const dmg=BLADE_WAVE_DAMAGE;
+      p.damageDealt+=Math.min(enemy.state.hp,dmg);
       enemy.state.hp=Math.max(0,enemy.state.hp-dmg);
       this.noteHurt(enemy,'gun',dmg,s,'katana',now);
       this.noteHit(p,!enemy.state.hp,now);
@@ -356,7 +426,7 @@ export class Room {
       if(!enemy.state.hp)this.kill(enemy,p,'katana',now);
     }
     p.notice=hits?`剑气命中 ${hits}`:'剑气掠过';
-    this.settle();
+    this.settle(now);
   }
   private dash(p:Player,now:number){
     if(now<p.nextShot)return;
@@ -369,16 +439,17 @@ export class Room {
   act(id:number,action:Action,now:number,seq?:number){
     const p=this.players.get(id)!,s=p.state;
     if(action.type==='lobby'&&this.phase==='finished'&&id===this.host){
-      this.dispose();this.phase='lobby';this.winner=null;this.zone=null;this.zoneAt=0;this.buildings=[];this.caches=[];this.pings=[];
+      this.dispose();this.deployedAt=0;this.phase='lobby';this.winner=null;this.zone=null;this.zoneAt=0;this.buildings=[];this.caches=[];this.pings=[];
       this.theater=FULL_THEATER;
       for(const [key,old] of this.players)this.players.set(key,{...participant(key,old.state.name,old.state.team,old.seen),ack:old.ack});
       return;
     }
     if(action.type==='ready'&&this.phase==='finished'){p.ready=true;p.notice='已准备再来一局';return;}
     if(this.phase==='lobby'){
+      if(action.type==='ready'){p.ready=!p.ready;return;}
       if(action.type==='team'&&Number.isInteger(action.team)&&TEAMS[action.team]){
         if([...this.players.values()].filter(q=>q.state.team===action.team&&q!==p).length>=4){p.notice='该队已满';return;}
-        s.team=action.team;p.notice='';
+        s.team=action.team;p.ready=false;p.notice='';
       }
       if(action.type==='start'&&id===this.host){
         if(new Set([...this.players.values()].map(q=>q.state.team)).size<2){p.notice='至少需要两支队伍';return;}
@@ -406,6 +477,24 @@ export class Room {
       return;
     }
     if(this.phase!=='battle'||s.hp<=0)return;
+    if(action.type==='mount'){
+      if(this.station.owner!==null){p.notice='机位已被占用';return;}
+      if(!this.nearStation(p)){p.notice='请靠近操场中央的加特林';return;}
+      Object.assign(this.station,{owner:id,yaw:p.input.yaw,pitch:clampPitch(p.input.pitch)});
+      const feet={x:EMPLACEMENT.x,y:.38,z:EMPLACEMENT.z};
+      if(distance(s,feet)>1.5)this.returnSpot={x:s.x,y:s.y,z:s.z};
+      this.arena!.reposition(id,feet);Object.assign(s,feet,{aim:false,sprinting:false,airborne:false});
+      p.reload=null;p.semiTrigger=null;p.input.fire=false;p.blocked=false;
+      p.notice='已使用加特林 · F 离开';return;
+    }
+    if(action.type==='dismount'){
+      if(this.station.owner===id){this.releaseStation(id);p.notice='已离开加特林';}
+      return;
+    }
+    if(action.type==='stationShot'){
+      this.stationShot(p,now);this.settle(now);return;
+    }
+    if(this.station.owner===id)return;
     this.finishReload(p,now);
     if((action.type==='trigger'||action.type==='reload')&&action.slot!==undefined&&action.slot!==p.hand)return;
     if(action.type==='jump')this.arena!.jump(id);
@@ -422,7 +511,7 @@ export class Room {
         if(gun&&isGun(gun.id)&&!isAutomatic(gun.id)&&gun.clip>0&&!p.reload&&remaining>0&&remaining<=SEMI_TRIGGER_BUFFER_MS){
           p.semiTrigger={at:now,hand:p.hand,aim,seq};
         }else this.fire(p,now,seq,aim);
-        this.settle();
+        this.settle(now);
       }
     }
     if(action.type==='blade')this.blade(p,now);
@@ -433,6 +522,33 @@ export class Room {
       if(!gun||!ARMS[gun.id].capacity){p.notice='当前没有可换弹的枪';return;}
       if(p.reload){p.notice='正在换弹';return;}
       if(!this.startReload(p,now)){p.notice=gun.reserve<=0?'没有备弹':gun.clip>=ARMS[gun.id].capacity?'弹匣已满':'无法换弹';return;}
+    }
+    if(action.type==='drop'||action.type==='consume'){
+      const i=action.slot;
+      if(!Number.isInteger(i)||i<0||i>=BAG_SLOTS)return;
+      const slot=p.bag[i];
+      if(!slot){p.notice='当前格为空';return;}
+      if(action.type==='consume'){
+        if(slot.kind!=='item')return;
+        switchHand(p,i);this.useHeld(p,now);return;
+      }
+      if(slot.id==='knife'){p.notice='初始装备不能丢弃';return;}
+      if(s.airborne){p.notice='落地后才能丢弃';return;}
+      this.caches.push({id:--this.dropId,grade:'D',x:s.x,y:s.y,z:s.z,drop:slot});
+      p.bag[i]=null;
+      if(p.hand===i){
+        const next=p.bag.findIndex(item=>item?.id==='knife');
+        switchHand(p,next<0?i:next);
+      }
+      p.notice='已丢弃整格';return;
+    }
+    if(action.type==='swap'){
+      const {from,to}=action;
+      if(![from,to].every(n=>Number.isInteger(n)&&n>=0&&n<BAG_SLOTS)||from===to||!p.bag[from])return;
+      [p.bag[from],p.bag[to]]=[p.bag[to],p.bag[from]];
+      if(p.hand===from||p.hand===to)switchHand(p,p.hand===from?to:from);
+      p.notice='已整理背包';
+      return;
     }
     if(action.type==='equip'&&Number.isInteger(action.slot)&&action.slot>=0&&action.slot<BAG_SLOTS){
       const slot=p.bag[action.slot];
@@ -450,8 +566,21 @@ export class Room {
           p.notice='请靠近可见的物资箱';return;
         }
       }
-      const c=wanted??this.lootTarget(p);
+      const c=wanted??this.reachableCaches(p)[0];
       if(!c){p.notice='请靠近可见的物资箱';return;}
+      if(c.drop){
+        const drop=c.drop;
+        if(drop.kind==='item'){
+          if(!addItems(p.bag,drop.id,drop.count)){p.notice='背包已满';return;}
+        }else{
+          const empty=p.bag.indexOf(null);
+          if(empty<0){p.notice='背包已满';return;}
+          p.bag[empty]={...drop};
+        }
+        this.caches=this.caches.filter(q=>q!==c);
+        p.notice='已领取 '+(drop.kind==='item'?CONSUMABLES[drop.id].name:ARMS[drop.id].name);
+        return;
+      }
       const pack=SUPPLIES[c.grade];
       const parts:string[]=[];
       const kept=p.bag.filter(slot=>slot?.kind==='weapon').map(slot=>(slot as Extract<BagSlot,{kind:'weapon'}>).id);
@@ -511,17 +640,17 @@ export class Room {
         :this.arena!.plot(s,yaw,kind,rot);
       if(!q){p.notice='前方八米需要平整空地，请避开建筑和玩家';return;}
       const plan=HOUSES[kind];
-      if(this.caches.some(c=>Math.abs(c.x-q.x)<plan.w/2+1&&Math.abs(c.z-q.z)<plan.d/2+1&&Math.abs(c.y-q.y)<4)){
+      if(this.caches.some(c=>!c.drop&&Math.abs(c.x-q.x)<plan.w/2+1&&Math.abs(c.z-q.z)<plan.d/2+1&&Math.abs(c.y-q.y)<4)){
         p.notice='落点与物资箱重叠，请换个位置';return;
       }
       const b:Building={...q,id:this.buildings.length+1,kind,owner:id,born:now,rot:rot as Rot};
       this.arena!.construct(b);this.buildings.push(b);p.wood-=plan.cost;p.notice='已建造'+plan.name;
     }
   }
-  private lootTarget(p:Player){
-    if(this.phase!=='battle'||p.state.hp<=0||!this.arena)return null;
+  private reachableCaches(p:Player){
+    if(this.phase!=='battle'||p.state.hp<=0||!this.arena)return [];
     const nearby=this.caches.filter(c=>distance(c,p.state)<=4).sort((a,b)=>distance(a,p.state)-distance(b,p.state));
-    return nearby.find(item=>this.arena!.canReach(p.state.id,p.state,item))??null;
+    return nearby.filter(item=>this.arena!.canReach(p.state.id,p.state,item));
   }
   private useHeld(p:Player,now:number){
     const slot=holdingItem(p.bag,p.hand);if(!slot)return;
@@ -564,7 +693,7 @@ export class Room {
       ?this.arena.landing(action.x,action.z,1)
       :this.arena.plot(p.state,yaw,kind,rot);
     if(!q)return '前方八米需要平整空地，请避开建筑和玩家';
-    if(this.caches.some(c=>Math.abs(c.x-q.x)<plan.w/2+1&&Math.abs(c.z-q.z)<plan.d/2+1&&Math.abs(c.y-q.y)<4)){
+    if(this.caches.some(c=>!c.drop&&Math.abs(c.x-q.x)<plan.w/2+1&&Math.abs(c.z-q.z)<plan.d/2+1&&Math.abs(c.y-q.y)<4)){
       return '落点与物资箱重叠，请换个位置';
     }
     return null;
@@ -577,9 +706,13 @@ export class Room {
     const gun=activeGun(p);
     syncWeapon(p);
     const hits=p.hits.slice(-32);
+    const nearby=this.station.owner===id?[]:this.reachableCaches(p);
+    const {owner,yaw,pitch,belt,heat,reload,overheat,lastFire}=this.station;
     const hurts=p.hurts.slice(-32);
     const mates=new Set([...this.players.values()].filter(q=>q.state.team===p.state.team).map(q=>q.state.id));
-    return {code:this.code,host:this.host,self:id,phase:this.phase,now,deadline:this.deadline,winner:this.winner,
+    return {code:this.code,host:this.host,self:id,phase:this.phase,now,
+      station:{owner,yaw,pitch,belt,heat,reload,overheat,firing:now-lastFire<130,nearby:owner===id||this.nearStation(p)},
+      deadline:this.deadline,winner:this.winner,
       players:[...this.players.values()].map(q=>{
         const shown=liveWeapon(q.bag,q.hand);
         const base=shown===q.state.weapon?{...q.state}:{...q.state,weapon:shown};
@@ -592,11 +725,13 @@ export class Room {
       wood:p.wood,meds:medCount(p.bag),ammo:gun&&gun.id!=='knife'?gun.clip:0,reserve:gun&&gun.id!=='knife'?gun.reserve:0,
       healAt:p.nextHeal,built:this.buildings.filter(b=>b.owner===id).length,
       stamina:p.state.stamina,maxStamina:p.state.maxStamina,
-      pick:p.pick,lootable:this.lootTarget(p),
+      pick:p.pick,lootable:nearby[0]??null,nearby,damageDealt:p.damageDealt,
+      survivalMs:p.state.hp>0&&this.phase==='battle'?Math.max(0,now-this.deployedAt):p.survivalMs,
       motto:this.phase==='battle'&&p.state.hp>0&&nearMotto(p.state),
       buildable:this.buildable(p),notice:p.notice,ack:p.ack,
       hits,hurts,pings:this.pings.filter(ping=>ping.team===p.state.team||!ping.danger),shots:this.shots.filter(shot=>shot.id>afterShot),nextShot:p.nextShot,
       theater:this.theater,zoneAt:this.zone?0:this.zoneAt,death:p.state.hp<=0?p.death:null,ready:p.ready,
+      standings:this.phase==='finished'?[...this.scores.values()].sort((a,b)=>a.rank-b.rank):undefined,
       bufferedTriggerSeq:p.semiTrigger?.seq};
   }
 }

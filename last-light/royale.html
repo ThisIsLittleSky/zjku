@@ -1,12 +1,12 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>明湖生存赛 · 多人大逃杀</title></head>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="/references/emblem.png"><title>明湖生存赛 · 多人大逃杀</title></head>
 <body>
 <div id="world"></div>
 <main id="lobby" class="desk">
-  <header><a href="./">← 返回主菜单</a><span>明湖校区　/　多人对战</span></header>
+  <header><a href="./">← 返回主菜单</a><span id="latency">明湖校区　/　多人对战</span></header>
   <div class="lobby-grid">
     <section class="brief"><small>MINGHU　/　BATTLE ROYALE</small><h1>明湖生存赛</h1>
-      <p>在空中集结，标记你的落点。搜集物资，搭建掩体，带队进入最后的安全区。</p>
+      <p>在空中集结，标记你的落点。搜集物资，搭建掩体，与队友一起进入安全区。</p>
       <canvas id="overview-map" width="650" height="650" aria-label="校园物资分布"></canvas>
     </section>
     <section class="panel" id="entry"><small>ROOM ACCESS</small><h2>进入房间</h2>
@@ -18,8 +18,9 @@
     </section>
     <section class="panel" id="room" hidden>
       <small>TEAM ROOM</small>
-      <div class="room-code-row"><h2>房间 <strong id="room-code"></strong></h2><button id="copy-code" type="button">复制房间码</button></div>
+      <div class="room-code-row"><h2>房间 <strong id="room-code"></strong></h2><button id="invite" type="button">复制邀请链接</button><button id="copy-code" type="button">复制房间码</button></div>
       <p id="start-hint" class="start-hint">开赛条件：至少两支队伍各有一人</p>
+      <div class="squad-info"><canvas id="portrait" width="144" height="164"></canvas><div><small>本局角色</small><h3 id="skin"></h3><button id="toggle-ready">准备</button></div></div>
       <label>我的队伍<select id="team"></select></label>
       <div id="roster" class="roster-teams"></div>
       <button id="start-match" class="primary">开始比赛</button>
@@ -31,10 +32,11 @@
   <div class="hud-top">
     <div><small id="phase-label"></small><strong id="clock"></strong></div>
     <span id="survivors"></span>
-    <button id="show-map">战术地图 M</button>
+    <button id="show-map">地图 M</button><button id="pack-open">背包 Tab</button>
     <button id="help-open" type="button">操作指南</button>
     <button class="leave">离开</button>
   </div>
+  <div id="squad"></div><div id="bearing"></div><div id="nearby"></div>
   <div id="quest-panel" class="quest-panel"><i class="quest-bar"></i><div class="quest-count" id="quest-count">FIELD OBJECTIVE</div><h3 id="quest-title">选择出生点</h3><p id="quest-text">点击地图确认落点</p></div>
   <div id="quest-banner-stack" class="quest-banner-stack"></div>
   <div id="spectate-bar" class="spectate-bar hidden"><span id="spectate-label">正在观战</span><button id="spectate-prev" type="button">上一名</button><button id="spectate-next" type="button">下一名</button></div>
@@ -72,26 +74,28 @@
   <div id="map-status"></div><div id="pick-status" class="pick-status" hidden></div>
   <div id="theater-label" class="theater-label"></div>
   <div class="chart-grid"><canvas id="field-map" width="800" height="800" aria-label="点击校园地图选择出生点"></canvas>
-  <aside><h3>物资分布</h3><div id="sites"></div>
+  <aside><div id="mate-picks"></div>
     <button id="follow-mate" type="button" hidden>跟随队友落区</button>
     <button id="prep-lock" type="button" hidden>准备接管视角</button>
     <button id="enter-battle" class="primary enter-battle" hidden>进入战斗</button>
-    <p>实线为当前安全区，虚线为下一安全区。三角为自己朝向，同色点为队友。打开地图时比赛继续计时。单击地图标点，双击标危险。</p>
+    <h3>物资分布</h3><div id="sites"></div><p>实线为当前安全区，虚线为下一安全区。三角为自己朝向，同色点为队友。打开地图时比赛继续计时。单击地图标点，双击标危险。</p>
   </aside></div>
 </article></section>
 <section id="help" class="overlay" hidden><article class="panel help-panel"><header><div><small>CONTROLS</small><h2>操作指南</h2></div><button id="help-close" type="button">关闭</button></header>
   <div class="help-grid">
     <div><b>移动与视角</b><p>WASD 移动 · Shift 冲刺 · 空格跳跃<br>点击场景接管视角 · 右键瞄准 · Esc 释放鼠标</p></div>
-    <div><b>战斗与补给</b><p>左键开火。AK 和汤普森可按住连发，沙鹰和 AWP 逐次点击。右键瞄准，AWP 开镜后 T 变倍。<br>R 换弹，切换栏位会中断换弹。空仓有备弹时扣扳机会开始换弹。<br>F 搜箱或触发校徽彩蛋，1–5 切换栏位。耗材拿在手上时左键使用。<br>武士刀短按斩击，蓄力松手发出剑气，右键冲刺。</p></div>
+    <div><b>战斗与补给</b><p>左键开火。AK 和汤普森可按住连发，沙鹰和 AWP 逐次点击。右键瞄准，AWP 开镜后 T 变倍。<br>R 换弹，切换栏位会中断换弹。空仓有备弹时扣扳机会开始换弹。<br>F 交互或拾取，C 专门拾取，G 丢弃整格，1–5 或滚轮选格。Tab 打开背包，左键选中、右键使用补给、拖动交换位置。耗材拿在手上时左键使用。<br>操场中央按 F 使用加特林，按住左键连发，再按 F 离开。<br>武士刀短按斩击，蓄力松手发出剑气，右键冲刺。</p></div>
     <div><b>建造与地图</b><p>B 进入建造 · 1/2/3 选屋型 · Q/E 旋转 · 左键放置<br>M 战术地图 · 单击标点 / 双击危险</p></div>
     <div><b>观战</b><p>淘汰后跟随队友 · Q / E 或空格切换存活队友</p></div>
   </div>
 </article></section>
-<section id="result" class="overlay" hidden><article class="panel result-panel"><small>MATCH RESULT</small><h1 id="result-title"></h1><p id="summary"></p>
-  <p id="ready-list" class="ready-list"></p>
+<section id="result" class="overlay" hidden><article class="panel result-panel"><small>MATCH RESULT</small><h1 id="result-title"></h1><p id="summary"></p><div class="report-grid" id="match-report"></div><p id="final-cause"></p>
+  <div id="standings"></div><p id="ready-list" class="ready-list"></p>
   <p id="result-wait" class="result-wait" hidden>等待房主带全员返回房间</p>
   <button id="ready-again" type="button">再来一局 · 就绪</button>
   <button id="again" class="primary">全员返回房间</button><button class="leave">离开房间</button>
 </article></section>
+<dialog id="pack" aria-label="物品管理"></dialog>
+<dialog id="leave-dialog" class="panel"><h2>离开本局？</h2><p>离开后无法重新加入正在进行的比赛。</p><form method="dialog"><button autofocus>继续比赛</button> <button id="confirm-leave">确认离开</button></form></dialog>
 <div id="status" role="status" aria-live="polite"></div>
 <script type="module" src="/src/royale/client.ts"></script></body></html>

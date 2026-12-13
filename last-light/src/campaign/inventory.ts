@@ -15,6 +15,7 @@ export const ITEMS:Record<ItemId, ItemDef>={
  m72:{id:'m72',name:'M72 LAW 火箭筒',kind:'weapon',slot:true,droppable:true,weapon:'m72'},
  butterfly:{id:'butterfly',name:'蝴蝶刀',kind:'weapon',slot:true,droppable:true,weapon:'butterfly'},
  medkit:{id:'medkit',name:'急救包',kind:'heal',slot:true,droppable:true,heal:50},
+ cover:{id:'cover',name:'折叠掩体',kind:'tool',slot:false,droppable:false,note:'拾取后按 B 放置'},
  'food-burger':{id:'food-burger',name:'汉堡',kind:'food',slot:true,droppable:true,heal:25},
  'food-chicken':{id:'food-chicken',name:'炸鸡',kind:'food',slot:true,droppable:true,heal:30},
  'food-fries':{id:'food-fries',name:'薯条',kind:'food',slot:true,droppable:true,heal:15},
@@ -26,7 +27,6 @@ export const ITEMS:Record<ItemId, ItemDef>={
  c4:{id:'c4',name:'C4 炸弹',kind:'key',slot:true,droppable:false,note:'任务物品；在明德楼 B 安装'},
  'strength-pill':{id:'strength-pill',name:'大力丸',kind:'heal',slot:true,droppable:true,heal:0,note:'永久提高耐力上限；是否服用不影响拔河'},
  /** 校徽后的隐藏奖励：随时可按 F 取，取一次就够。 */
- relic:{id:'relic',name:'神器 · 明湖之眼',kind:'key',slot:true,droppable:true,note:'校徽后面刻着它：长夜里也不熄的东西'},
  'ammo-pistol':{id:'ammo-pistol',name:'手枪弹 50 发',kind:'ammo',slot:false,droppable:false,ammo:{id:'deagle',n:50}},
  'ammo-rifle':{id:'ammo-rifle',name:'步枪弹 60 发',kind:'ammo',slot:false,droppable:false,ammo:{id:'ak',n:60}},
  'ammo-sniper':{id:'ammo-sniper',name:'狙击弹 20 发',kind:'ammo',slot:false,droppable:false,ammo:{id:'awp',n:20}},
@@ -48,6 +48,13 @@ export class Inventory {
  /** 枪械当前弹匣；非枪格保持 0。 */
  private clips:number[]=Array(SLOTS).fill(0);
 
+ swap(a:number,b:number){
+  if(![a,b].every(i=>Number.isInteger(i)&&i>=0&&i<SLOTS)||a===b)return false;
+  for(const list of [this.slots,this.counts,this.clips]){
+   [list[a],list[b]]=[list[b],list[a]];
+  }
+  return true;
+ }
  get items(){return this.slots.slice();}
  at(index:number){return this.slots[index]??null;}
  /** 这一格叠了几个（空格返回 0）。 */

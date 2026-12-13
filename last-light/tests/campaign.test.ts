@@ -51,6 +51,30 @@ test('north C4 guards must be cleared and blocked installation never consumes th
  c.hold(10);assert.equal(armed,1);
 });
 
+test('ignition starts one continuous flight countdown and landing unlocks boarding',()=>{
+ const f=fakeHost();const c=new Campaign(f.host);
+ let lit=false,landed=false;
+ f.host.flareSignal=()=>lit;
+ f.host.extractReady=()=>landed;
+ c.enterChapter(13);f.moveTo(-173,-206);
+ c.interact();c.update(10);assert.equal(c.stepDef.id,'signal');
+ lit=true;c.interact();assert.equal(c.stepDef.id,'defend');assert.equal(c.flightRemaining,100);
+ f.moveTo(-130,-190);c.update(42);assert.equal(c.flightRemaining,58);
+ const restored=new Campaign(f.host);restored.restore(c.snapshot());
+ restored.update(57.99);assert.equal(restored.stepDef.id,'defend');
+ restored.update(.01);assert.equal(restored.stepDef.id,'board');
+ f.moveTo(-169,-200);restored.interact();assert.equal(restored.stepDef.id,'board');
+ landed=true;restored.interact();assert.equal(restored.chapter,14);
+ restored.update(.01);assert.equal(restored.done,true);
+});
+
+test('removed emblem souvenir frees its old slot without discarding other rewards',()=>{
+ const bag=new Inventory();
+ bag.load(JSON.parse('{"slots":["relic","katana","flare"]}'));
+ assert.equal(bag.at(0),null);assert.equal(bag.at(1),'katana');assert.equal(bag.at(2),'flare');
+ assert.equal(Object.hasOwn(ITEMS,'relic'),false);
+});
+
 test('every chapter has steps and sits inside the campus bounds',()=>{
  assert.equal(CHAPTER_COUNT,CHAPTERS.length);
  assert.ok(stepTotal()>20,'章节总数太少');
@@ -210,4 +234,18 @@ test('a rooftop step cannot be cleared from street level',()=>{
  rig.moveTo(climb.x,climb.z,9);               // 站到圆顶
  campaign.update(.1);
  assert.notEqual(campaign.stepDef.id,'climb','上了圆顶应该过关');
+});
+
+test('inventory drag keeps stacked quantities and the selected slot data together',()=>{
+ const bag=new Inventory();
+ const a=bag.add('medkit'),b=bag.add('food-burger');
+ bag.add('medkit');
+ assert.equal(bag.swap(a,-1),false);
+ assert.equal(bag.swap(a,b),true);
+ assert.equal(bag.at(a),'food-burger');
+ assert.equal(bag.at(b),'medkit');
+ assert.equal(bag.countAt(b),2);
+ assert.equal(bag.swap(b,9),true);
+ assert.equal(bag.at(b),null);
+ assert.equal(bag.countAt(9),2);
 });

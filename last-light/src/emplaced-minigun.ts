@@ -1,8 +1,10 @@
 import * as THREE from 'three';
 import {copyAsset,loadAsset} from './asset-library.ts';
-let gun:{yaw:THREE.Group;pitch:THREE.Group;rotor:THREE.Group;muzzle:THREE.Object3D;metal:THREE.MeshStandardMaterial;flash:THREE.Mesh;velocity:number}|undefined;
+import {clampPitch,seatEye} from './emplacement.ts';
+type Mount={yaw:THREE.Group;pitch:THREE.Group;rotor:THREE.Group;muzzle:THREE.Object3D;metal:THREE.MeshStandardMaterial;flash:THREE.Mesh;velocity:number};
+const mounts=new WeakMap<THREE.Scene,Mount>();
 export function buildEmplacedMinigun(scene:THREE.Scene,x:number,z:number){
- const root=new THREE.Group();root.name='emplaced-six-barrel-minigun';root.position.set(x,0,z);scene.add(root);
+ const root=new THREE.Group();root.userData.animated=true;root.name='emplaced-six-barrel-minigun';root.position.set(x,0,z);scene.add(root);
  const dark=new THREE.MeshStandardMaterial({color:'#343d43',metalness:.85,roughness:.38});
  const steel=new THREE.MeshStandardMaterial({color:'#8a949c',metalness:.9,roughness:.26});
  const brass=new THREE.MeshStandardMaterial({color:'#a99350',metalness:.7,roughness:.35});
@@ -28,7 +30,7 @@ export function buildEmplacedMinigun(scene:THREE.Scene,x:number,z:number){
  const muzzle=new THREE.Object3D();muzzle.position.set(0,0,-1.65);pitch.add(muzzle);
  const flash=new THREE.Mesh(new THREE.OctahedronGeometry(.17),new THREE.MeshBasicMaterial({color:0xffdc79,depthWrite:false}));
  flash.scale.z=2.4;flash.position.z=-.23;flash.visible=false;muzzle.add(flash);
- const mount={yaw,pitch,rotor,muzzle,metal:hot,flash,velocity:0};gun=mount;
+ const mount={yaw,pitch,rotor,muzzle,metal:hot,flash,velocity:0};mounts.set(scene,mount);
  if(typeof document!=='undefined')void loadAsset('gatling').then(ok=>{
   if(!ok)return;
   const model=copyAsset('gatling')!.root;
@@ -50,11 +52,18 @@ export function buildEmplacedMinigun(scene:THREE.Scene,x:number,z:number){
  });
  return root;
 }
-export function updateEmplacedMinigun(dt:number,yaw:number,pitch:number,mounted:boolean,firing:boolean,heat:number){
+export function updateEmplacedMinigun(scene:THREE.Scene,dt:number,yaw:number,pitch:number,mounted:boolean,firing:boolean,heat:number){
+ const gun=mounts.get(scene);
  if(!gun)return;
- if(mounted){gun.yaw.rotation.y=yaw;gun.pitch.rotation.x=pitch;}
+ if(mounted){gun.yaw.rotation.y=yaw;gun.pitch.rotation.x=clampPitch(pitch);}
  gun.velocity=THREE.MathUtils.damp(gun.velocity,firing?45:0,firing?9:3,dt);gun.rotor.rotation.z+=gun.velocity*dt;
  gun.flash.visible=firing&&Math.sin(gun.rotor.rotation.z*6)>.1;
  gun.metal.emissive.setRGB(heat*.55,heat*.045,0);
 }
-export function minigunMuzzle(){return gun?.muzzle.getWorldPosition(new THREE.Vector3());}
+export function followEmplacement(camera:THREE.Camera,yaw:number,pitch:number){
+ const eye=seatEye(yaw,pitch);
+ camera.position.set(eye.x,eye.y,eye.z);
+ camera.rotation.set(clampPitch(pitch),yaw,0,'YXZ');
+ camera.updateMatrixWorld();
+}
+export function minigunMuzzle(scene:THREE.Scene){return mounts.get(scene)?.muzzle.getWorldPosition(new THREE.Vector3());}

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {clone} from 'three/addons/utils/SkeletonUtils.js';
-import {copyAsset, boneKey, reachHand} from './asset-library';
+import {copyAsset, boneKey, reachHand, attachSoldierAccessories} from './asset-library';
 import {CHARACTERS, type CharacterId} from './collection';
 import {buildWeapon} from './weapons';
 import {isMelee, type WeaponId} from './state';
@@ -54,7 +54,6 @@ function bindAsuka(group:THREE.Group,height:number){
 }
 
 function normalise(root:THREE.Object3D,height:number,rotation=V()){
-  root.traverse(o=>{if(o instanceof THREE.SkinnedMesh)o.skeleton.pose();});
   const oriented=new THREE.Group();oriented.add(root);oriented.rotation.set(rotation.x,rotation.y,rotation.z);oriented.updateMatrixWorld(true);
   const box=new THREE.Box3().setFromObject(oriented),scale=height/box.getSize(V()).y;
   const group=new THREE.Group();group.add(oriented);oriented.scale.setScalar(scale);oriented.position.set(-(box.min.x+box.max.x)*scale/2,-box.min.y*scale,-(box.min.z+box.max.z)*scale/2);group.updateMatrixWorld(true);return group;
@@ -64,6 +63,12 @@ export function characterModel(id:CharacterId){
   if(!template){
     const asset=copyAsset(id==='soldier'?'soldier-tactical':id);if(!asset)throw new Error(`Character asset not loaded: ${id}`);
     if(id==='miku'){const props:THREE.Object3D[]=[];asset.root.traverse(o=>{if(o instanceof THREE.Mesh&&(Array.isArray(o.material)?o.material:[o.material]).some(m=>m.name==='tsx_bot205_wp'))props.push(o);});props.forEach(o=>o.removeFromParent());}
+    // This GLB uses different bind units at the root. Skeleton.pose() scales its hips
+    // by ~10^6, so use its authored idle pose and bind the separate headset first.
+    if(id==='soldier'){
+      asset.root.updateMatrixWorld(true);
+      attachSoldierAccessories(asset.root,bones(asset.root).get('head')!);
+    }else asset.root.traverse(o=>{if(o instanceof THREE.SkinnedMesh)o.skeleton.pose();});
     template=normalise(asset.root,CHARACTERS[id].height,id==='asuka'?V(0,-Math.PI/2,0):id==='furina'?V(Math.PI/2,0,0):V());
     if(id==='asuka')template=bindAsuka(template,CHARACTERS[id].height);
     template.rotation.y=Math.PI;template.updateMatrixWorld(true);prepared.set(id,template);
@@ -110,6 +115,7 @@ export class PlayerAvatar {
     if(p.skate)p={...p,crouch:true};
     if(this.muzzleFlash)this.muzzleFlash.visible=this.flashLeft>0&&p.armed&&!isMelee(this.weaponId);
     this.flashLeft=Math.max(0,this.flashLeft-dt);
+    const relaxed=this.id==='soldier'&&!p.armed&&!p.skate&&!p.prone;
     const stride=moving?Math.min(.72,p.speed*.16):0;
     this.model.position.y=0;this.root.updateWorldMatrix(true,true);
     const hip=this.targetBones.get('hips')!,pos=this.hipsRest.clone();
@@ -120,10 +126,10 @@ export class PlayerAvatar {
       const side=link.key.startsWith('left')?-1:1;
       const phase=this.gait+(side===1?Math.PI:0),swing=Math.sin(phase)*stride;
       let direction:THREE.Vector3|undefined,delta=new THREE.Quaternion();
-      if(/upleg$/.test(link.key)){const angle=p.prone?-Math.PI/2+Math.sin(phase)*.16*(moving?1:.3):p.crouch?.64:p.airborne?.35:swing;direction=V(side*.035,-Math.cos(angle),-Math.sin(angle));}
+      if(/upleg$/.test(link.key)){const angle=p.prone?-Math.PI/2+Math.sin(phase)*.16*(moving?1:.3):p.crouch?.64:p.airborne?.35:swing;direction=V(side*(relaxed?.09:.035),-Math.cos(angle),-Math.sin(angle));}
       else if(/^(left|right)leg$/.test(link.key)){const angle=p.prone?-Math.PI/2-Math.sin(phase)*.12:p.crouch?-.64:p.airborne?-.7:swing-Math.max(0,-Math.sin(phase))*stride*.9;direction=V(0,-Math.cos(angle),-Math.sin(angle));}
-      else if(/^(left|right)arm$/.test(link.key)){const angle=p.prone?Math.PI/2-Math.sin(phase)*.14:-swing*.6;direction=V(side*.12,-Math.cos(angle),-Math.sin(angle));}
-      else if(/forearm$/.test(link.key)){const angle=p.prone?Math.PI/2-.35:-swing*.6+.16;direction=V(side*.04,-Math.cos(angle),-Math.sin(angle));}
+      else if(/^(left|right)arm$/.test(link.key)){const angle=p.prone?Math.PI/2-Math.sin(phase)*.14:-swing*.6;direction=V(side*(relaxed?.34:.12),-Math.cos(angle),-Math.sin(angle));}
+      else if(/forearm$/.test(link.key)){const angle=p.prone?Math.PI/2-.35:-swing*.6+(relaxed?.32:.16);direction=V(side*.04,-Math.cos(angle),-Math.sin(angle));}
       else if(['spine','spine1','spine2','neck'].includes(link.key))delta.setFromAxisAngle(V(1,0,0),p.prone?-Math.PI/2:p.crouch?-.17:p.aim?-.12:moving?-.035:0);
       else if(/hand$/.test(link.key))delta.copy(deltas.get(link.key.replace('hand','forearm'))??delta);
       if(direction&&link.direction.lengthSq()>.5)delta.setFromUnitVectors(link.direction,direction.normalize());

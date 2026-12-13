@@ -50,6 +50,12 @@ export class Arena {
     const actor=this.actors.get(id);
     if(actor){this.owners.delete(actor.collider.handle);this.world.removeRigidBody(actor.body);this.actors.delete(id);}
   }
+  reposition(id:number,feet:Point){
+    const a=this.actors.get(id)!;
+    a.body.setTranslation(center(feet),true);
+    a.body.setNextKinematicTranslation(center(feet));
+    a.grounded=true;a.vy=0;a.hist=[];
+  }
   jump(id:number){
     const a=this.actors.get(id);
     if(a?.grounded){a.vy=6.8;a.grounded=false;}
@@ -112,10 +118,10 @@ export class Arena {
     a.body.setNextKinematicTranslation(q);
     return {...q,y:q.y-HALF};
   }
-  aimResult(id:number,p:Point,input:Input,range:number,now=0,rewindMs=0){
+  aimResult(id:number,p:Point,input:Input,range:number,now=0,rewindMs=0,eye?:Point){
     const c=Math.cos(input.pitch);
     const dir={x:-Math.sin(input.yaw)*c,y:Math.sin(input.pitch),z:-Math.cos(input.yaw)*c};
-    const origin={...p,y:p.y+1.52};
+    const origin=eye??{...p,y:p.y+1.52};
     const saved=new Map<number,{x:number;y:number;z:number}>();
     if(rewindMs>0&&now>0){
       const at=now-rewindMs;

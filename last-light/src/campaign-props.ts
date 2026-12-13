@@ -1,3 +1,4 @@
+import {EMPLACEMENT} from './emplacement.ts';
 import {buildEmplacedMinigun} from './emplaced-minigun.ts';
 import * as THREE from 'three';
 import type {Campus} from './world.ts';
@@ -49,9 +50,9 @@ export const CAMPAIGN_PROPS = {
  // 地面高度取 pavedDeck 顶面 0.145（world.ts）。绳子整体沿世界 X 轴，
  // 与明德楼南立面（沿 X 从 -77 拉到 33）平行，中心落在门厅轴线 -22 上。
  rope: {x: -22, z: -120, y: .145},
- minigun: {x: -169, z: -206},
+ minigun: EMPLACEMENT,
  c4: {x: -30, z: -211},
- shop: {x: -168, z: -78},
+ shop: {x: -168, z: -74},
  roofDeck: {x: 57, z: 30, y: 24.55},
 };
 

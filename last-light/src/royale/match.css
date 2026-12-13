@@ -1,0 +1,83 @@
+/* 大厅、选点、比赛与观战共用冰蓝色操作提示 */
+:root{--ice:#91dafc;--edge:#8dbfd347;--surface:#0d1d2bec;background:#08121e;color:#f3f7fc}
+.desk{background:radial-gradient(circle at 20% 45%,#254a6344,transparent 58%),linear-gradient(100deg,#091723f7,#071425c9),url('/references/航拍南校门5.jpg') center/cover fixed;padding-block:clamp(16px,3vh,32px)}
+header{border-color:var(--edge)}
+header span,p,.panel label,.roster-team li{color:#c3d4e4}
+small,.panel strong,.brief small,#map-status,.quest-count,.roster-team h4{color:var(--ice)}
+.lobby-grid{margin:clamp(16px,3vh,44px) auto 0;gap:5vw;grid-template-columns:1fr minmax(380px,1fr)}
+.brief{align-content:center;justify-items:start;gap:15px}
+.brief h1{font:700 clamp(44px,5vw,80px)/1.12 'Microsoft YaHei',sans-serif;letter-spacing:.03em}
+.brief canvas{width:min(100%,46vh);border-radius:8px;border:1px solid var(--edge);box-shadow:0 15px 48px #030a1444}
+.panel,.overlay article,.hud-top,.hud-bottom,.quest-panel,.quest-banner,.interaction,#status{background:var(--surface);border-color:var(--edge);color:#eef6ff;box-shadow:0 12px 48px #0003}
+.panel,.overlay article{padding:clamp(16px,2.2vw,34px);border-top:2px solid var(--ice)}
+.panel{gap:13px}
+.panel form{gap:16px}
+.panel h2{font-size:23px}
+.panel :is(input,select),button,.roster-team,.slot-bar .slot{background:#182f43;color:#d7eafa;border-color:#8bc0d948}
+button{transition:background .18s,transform .18s;min-height:34px}
+button:hover:not(:disabled),button:focus-visible,a:focus-visible,input:focus-visible{outline-color:var(--ice)}
+button:active{transform:scale(.975)}
+button.primary,#follow-mate{background:linear-gradient(115deg,#bceaff,#75c9fb);color:#081e31;font-weight:700}
+#access label:nth-of-type(2){border-top:1px solid var(--edge);padding-top:18px;margin-top:7px}
+#code{text-transform:uppercase;letter-spacing:.12em}
+#entry{padding-block:clamp(28px,5vh,60px)}
+#entry h2{margin:0 0 14px}
+#room{gap:10px}
+#room :is(button,select){padding:.55rem .75rem}
+.squad-info,.roster-team li{display:flex;align-items:center;gap:16px}
+.squad-info{background:linear-gradient(105deg,#142b40,#142b401a);border-radius:6px}
+.squad-info h3{margin:2px 0 5px}
+#portrait{width:88px;border-radius:6px}
+.roster-team li{justify-content:space-between;word-break:break-all}
+.roster-team .ok{color:#8deed1}
+.pending{color:#a5bacd}
+#room .leave{color:#ffc7ae;background:transparent;border:0}
+.start-hint{background:#173245}
+#roster{max-height:22vh}
+.room-code-row{gap:6px}
+.room-code-row button{font-size:12px}
+.overlay{background:#050c18ca}
+#chart article{padding:16px 20px}
+#chart header{padding-bottom:8px}
+#chart.urgent #map-status{color:#ffad82;font-weight:700}
+#chart .pick-status{margin:4px 0;padding:6px 12px}
+#chart .chart-grid{margin-top:10px;grid-template-columns:minmax(0,min(65vh,64vw)) minmax(225px,21vw)}
+#mate-picks,#standings,#nearby,#squad{white-space:pre-line;line-height:1.85;color:#cbecfe;font-size:14px}
+#mate-picks{overflow-wrap:anywhere}
+#chart h3{margin-top:12px}
+#chart #follow-mate{padding:10px}
+#standings{background:#152c40;padding:12px 18px;border-radius:5px}
+#squad,#nearby{position:absolute;background:var(--surface);border:1px solid var(--edge);border-radius:5px;padding:8px 14px;font-size:13px}
+#squad{top:5.2rem;right:1rem}
+#nearby{top:38%;right:1rem;max-width:22vw}
+#squad:empty,#nearby:empty,#hud:has(.loot-tip:not(.hidden)) #nearby{display:none}
+#bearing{top:5.2rem;--needle:var(--ice)}
+.hud-top{padding:6px 14px}
+.hud-top button{padding:6px 12px}
+.hud-bottom{border:0;background:linear-gradient(0deg,#061320e6,transparent);box-shadow:none;text-shadow:0 2px 5px black}
+.vital>div:first-child,.supply-row,.ammo small,.weapon-label,.quest-panel p{color:#e4f0ff}
+.quest-panel{border-left-color:var(--ice)}
+.slot-bar .slot.active{border-color:var(--ice);background:#205071;color:#fff}
+#leave-dialog{width:min(740px,92vw);max-height:90vh}
+dialog.panel:not([open]){display:none}
+dialog::backdrop{background:#040e19bc;backdrop-filter:blur(4px)}
+#leave-dialog{width:min(440px,92vw)}
+#leave-dialog form{display:flex}
+#confirm-leave,.hud-top .leave{color:#ffc1a6;border-color:#f38b6555}
+#pack-grid [draggable=true]{cursor:grab}
+@media(max-width:760px){
+ .lobby-grid,#chart .chart-grid{grid-template-columns:1fr}
+ .brief canvas{display:none}
+ #bearing{top:5.5rem;width:min(320px,78vw)}
+ .hud-top{gap:5px;flex-wrap:wrap}
+ .hud-top button{font-size:12px;padding:3px 6px}
+ .quest-panel,#squad{top:9.25rem}
+ #squad{max-width:35vw;right:4px;overflow-wrap:anywhere}
+ .quest-panel{left:4px;width:60vw}
+ #chart .chart-grid canvas{max-width:50vh;margin:auto}
+ .hud-bottom{display:grid;grid-template-columns:auto 1fr;gap:5px}
+ .combat-gear{grid-column:span 2}
+ .combat-vitals{min-width:0}
+ .minimap-wrap{height:65px;width:65px}
+}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition:none!important}}

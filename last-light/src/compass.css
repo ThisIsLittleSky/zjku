@@ -1,0 +1,37 @@
+.compass{
+ position:absolute;top:12px;left:0;right:0;margin:auto;width:min(420px,43vw);
+ text-align:center;pointer-events:none;--needle:#ffcf7d;
+ background:linear-gradient(90deg,transparent,#09151280 28%,#09151280 72%,transparent) top/100% 28px no-repeat;
+}
+.compass-window{
+ overflow:hidden;height:29px;
+ mask-image:linear-gradient(90deg,transparent,#000 11%,#000 89%,transparent);
+}
+.compass .ticks{position:relative;will-change:transform}
+.compass .ticks i{
+ position:absolute;transform:translateX(-50%);height:25px;top:0;
+ font:600 11px/16px Consolas,monospace;color:#fffcee;text-shadow:0 1px 3px #000;
+}
+.compass .ticks i::after{
+ content:'';position:absolute;bottom:0;left:50%;width:1px;height:4px;background:#fffce4a8;
+}
+.compass .ticks .major::after{height:8px;background:#fffce4}
+.compass strong{
+ display:inline-block;position:relative;margin-top:5px;padding:2px 9px;border:1px solid #ffe8bc40;
+ font:600 11px/14px Consolas,monospace;letter-spacing:.12em;color:var(--needle);background:#08110edd;
+}
+.compass strong::before{
+ content:'';position:absolute;top:-6px;left:50%;transform:translateX(-50%);
+ border:solid transparent;border-width:0 4px 5px;border-bottom-color:var(--needle);
+}
+.compass-target{position:absolute;top:21px;width:100%;height:0;will-change:transform}
+.compass-target::before{
+ content:'';position:absolute;left:50%;top:0;width:10px;height:10px;box-sizing:border-box;
+ transform:translate(-50%,-50%) rotate(45deg);border:2px solid #fff6cd;
+ background:#ed9c22;box-shadow:0 0 0 1px #533207,0 0 9px #fac66c;
+}
+.compass-target.left::after,.compass-target.right::after{
+ content:'';position:absolute;left:50%;top:-3px;width:6px;height:6px;
+ border:solid var(--needle);border-width:2px 2px 0 0;transform:translateX(5px) rotate(45deg);
+}
+.compass-target.left::after{transform:translateX(-11px) rotate(-135deg)}

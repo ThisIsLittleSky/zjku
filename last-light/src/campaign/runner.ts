@@ -11,7 +11,7 @@ import type {ChapterDef, Host, StepDef} from './types.ts';
  *  clear    步骤刷的敌人全灭
  *  qte      小游戏回调成功
  *  install  按住 F 累计 seconds
- *  defend   在半径内待满 seconds
+ *  defend   点火后等待 seconds，离开圆环也继续计时
  *  extract  在半径内按 F
  */
 export class Campaign {
@@ -46,6 +46,7 @@ export class Campaign {
  get totalSteps(){return CHAPTERS.reduce((n,c)=>n+c.steps.length,0);}
  get stepNumber(){let n=0;for(let i=0;i<this.chapter;i++)n+=CHAPTERS[i].steps.length;return n+this.stepIndex+1;}
  get stepProgressSeconds(){return this.install;}
+ get flightRemaining(){return this.stepDef.kind==='defend'?Math.max(0,(this.stepDef.seconds??100)-this.install):0;}
 
  start(){
   this.trace.push('start');
@@ -116,7 +117,7 @@ export class Campaign {
  progress(){
   const step=this.stepDef;
   if(step.kind==='clear'){const left=this.host.remainingEnemies();return `剩余 ${Math.max(0,left)}`;}
-  if(step.kind==='defend')return `守点 ${Math.max(0,Math.ceil((step.seconds??0)-this.install))}s`;
+  if(step.kind==='defend')return `守点 ${Math.ceil(this.flightRemaining)}s`;
   if(step.kind==='install')return `${Math.round(Math.min(1,this.install/(step.seconds??3))*100)}%`;
   if(step.kind==='aed')return '准星对准目标';
   if(step.window)return `限时 ${Math.max(0,Math.ceil(step.window-this.stepTime))}s`;
@@ -128,11 +129,17 @@ export class Campaign {
   const step=this.stepDef;
   const p=this.host.playerPos();
   const inside=this.inside(step,p);
+  // 信号点燃后按游戏时间持续计时，离开圆圈和对话均不暂停飞机进场。
+  if(step.kind==='defend'){
+   this.install+=dt;
+   if(this.install+1e-8>=(step.seconds??100))this.complete();
+   return;
+  }
   // 话没说完不推进：否则一进圈就 complete，下一格的台词立刻把上一句顶掉。
   if(this.host.isTalking())return;
 
   // enter 台词要等玩家真的抵达目标再播；进入一个新任务步骤时不能在远处抢先开口。
-  const speechOnEnter=step.speechWhen?step.speechWhen==='enter':(['reach','narrative','defend','clear','install'].includes(step.kind));
+  const speechOnEnter=step.speechWhen?step.speechWhen==='enter':(['reach','narrative','clear','install'].includes(step.kind));
   if(step.speech&&!this.said&&speechOnEnter&&inside){
    const token=this.stepToken;
    this.said=true;
@@ -150,12 +157,6 @@ export class Campaign {
    return;
   }
   if(step.kind==='pickup')return; // 由背包回调 completePickup
-  if(step.kind==='defend'){
-   if(inside)this.install+=dt;
-   if(this.install>=(step.seconds??60))this.complete();
-   else if(inside)this.host.objective(step.title,step.hint,`守点 ${Math.max(0,Math.ceil((step.seconds??60)-this.install))}s`);
-   return;
-  }
   if(step.window&&this.stepTime>step.window&&!this.fired){
    this.fired=true;
    if(step.optional){this.host.toast('支线窗口关闭。');this.skip();return;}
@@ -196,7 +197,7 @@ export class Campaign {
   if(!this.active||this.done)return false;
   if(!this.inside(step,this.host.playerPos()))return false;
   if(step.kind==='extract'&&this.host.extractReady?.(step)===false){
-   this.host.toast('等待信号源起爆和直升机落地，再按 F 登机。');
+   this.host.toast('等待直升机落地，再按 F 登机。');
    return true;
   }
   if(step.npc&&!this.host.hasLiveNpc(step.npc)){
@@ -213,14 +214,8 @@ export class Campaign {
   }
   if(step.kind==='qte'&&this.qteBusy){this.host.toast('小游戏正在进行。');return true;}
   if(step.id==='signal'){
-   // 信号棒：必须先点燃（主循环会顺手把直升机叫来），点不着就不给过。
-   if(!this.host.flareSignal())return true;
-   if(step.speech&&!this.said){
-    const token=this.stepToken;this.said=true;
-    this.host.say(step.speech,()=>{if(this.stepToken===token)this.complete();});
-    return true;
-   }
-   this.complete();return true;
+   if(this.host.flareSignal())this.complete();
+   return true;
   }
   // 需要交互的台词在这里才开口；说完再结算这一步。
   if((step.kind==='talk'||step.kind==='interact'||step.kind==='extract'||step.speechWhen==='interact')&&step.speech&&!this.said){

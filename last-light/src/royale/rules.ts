@@ -5,6 +5,7 @@ export type Circle = {x:number; z:number; r:number};
 export type Grade = 'S'|'A'|'B'|'C'|'D';
 export type Gun = 'deagle'|'thompson'|'ak'|'awp';
 export type Weapon = Gun|'knife'|'katana';
+export type DamageWeapon = Weapon|'minigun';
 export type House = 'shelter'|'hut'|'hall';
 export type Phase = 'lobby'|'prepare'|'battle'|'finished';
 export type Rot = 0|90|180|270;
@@ -29,6 +30,7 @@ export const TEAMS = ['青松','琥珀','海蓝','紫藤'];
 export const TEAM_COLORS = ['#70dab1','#ffbb69','#77bdff','#d2a4ff'];
 export const COLORS:Record<Grade,string> = {S:'#ffac6d',A:'#d6a6ff',B:'#7bbfff',C:'#96d5a4',D:'#c8cec6'};
 export const ARMS = {
+  minigun:{name:'加特林',damage:18,range:220,delay:55,capacity:200},
   knife:{name:'匕首',damage:30,range:2.6,delay:570,capacity:0},
   katana:{name:'龙纹武士刀',damage:55,range:4.2,delay:520,capacity:0},
   deagle:{name:'沙鹰',damage:22,range:72,delay:400,capacity:7},
@@ -140,13 +142,13 @@ export const SITES:Site[]=[
   site('行政楼一楼','A',55,104),site('知行楼','A',-46,104),site('行政南坪','A',48,78),site('知行南坪','A',-38,78),
   site('西南角广场','B',-180,150),site('试验田','B',161,105),site('明德西侧','B',-72,-98),site('校训广场','B',18,138),
   site('图书馆前','B',-88,-42),site('喷泉步道','C',6,-18),
-  site('西北跑道','C',-168,-206),site('北路','D',-111,-276),site('北门步道','C',4,-251),
-  site('公寓北区','D',140,-198),site('食苑路口','C',175,-70),site('勤勉楼东','D',-113,-112),
+  site('西北跑道','C',-190,-206),site('北路','D',-111,-276),site('北门步道','C',4,-251),
+  site('公寓北区','D',140,-198),site('食苑路口','C',175,-70),site('勤勉楼东','D',-113,-91),
   site('文萃楼北','C',-58,-55),site('文萃楼东','C',-28,-48),site('食坊路口','D',-200,59),site('东区宿舍','C',154,3),
   site('中央步道','D',10,50),site('步道北口','D',8,12),site('南门','C',22,165),site('东停车场','D',159,150),
   site('北运动场东','D',-109,-206),site('西区花园','C',-156,104),site('东环路','D',225,-125),
   site('操场南口','C',-140,-168),site('公寓南门','D',148,-152),site('石坊路口','C',-18,-148),
-  site('勤勉楼西','D',-140,-100),site('食坊东口','D',-165,35),
+  site('勤勉楼西','D',-194,-74),site('食坊东口','D',-165,35),
 ];
 /** 每级物资点开局刷箱数量（多箱点便于搜刮与争夺）。 */
 export const CACHE_COUNTS:Record<Grade,number>={S:6,A:5,B:4,C:3,D:3};
@@ -174,31 +176,38 @@ export interface Member extends Point {
   character:CharacterId;stamina:number;maxStamina:number;pick?:Point|null;ready?:boolean;
   aim:boolean;airborne:boolean;sprinting:boolean;blocked:boolean;reload:{slot:number;weapon:Gun;start:number;end:number}|null;heldItem:ConsumableId|null;hand:number;
 }
-export interface Cache extends Point {id:number;grade:Grade}
+export interface Cache extends Point {id:number;grade:Grade;drop?:BagSlot}
 export interface Zone {
   index:number;from:Circle;target:Circle;current:Circle;warnEnd:number;end:number;
   finale?:boolean;finaleFrom?:Circle;finaleStart?:number;
 }
-export interface HitEvent {id:number;kind:'hit'|'elim';at:number}
-export interface HurtEvent {id:number;source:'gun'|'zone';dx:number;dz:number;amount:number;at:number;weapon?:Weapon}
+export interface HitEvent {id:number;kind:'hit'|'elim';at:number;target?:string;method?:DamageWeapon}
+export interface HurtEvent {id:number;source:'gun'|'zone';dx:number;dz:number;amount:number;at:number;weapon?:DamageWeapon}
 export interface DeathCard {
-  killer:string|null;weapon:Weapon|'zone'|null;wounds:{source:string;amount:number}[];
+  killer:string|null;weapon:DamageWeapon|'zone'|null;wounds:{source:string;amount:number}[];
 }
 export interface Ping {id:number;team:number;x:number;y:number;z:number;danger:boolean;label:string;until:number}
-export interface Wound {source:string;weapon:Weapon|'zone';amount:number;at:number;from?:Point}
+export interface Wound {source:string;weapon:DamageWeapon|'zone';amount:number;at:number;from?:Point}
 export interface Input {forward:number;side:number;yaw:number;pitch:number;fire:boolean;sprint:boolean;aim:boolean}
 export const IDLE:Input={forward:0,side:0,yaw:0,pitch:0,fire:false,sprint:false,aim:false};
 export type Action =
   | {type:'start'|'jump'|'lobby'|'ready'|'motto'|'blade'|'dash'}
+  | {type:'mount'|'dismount'|'stationShot'}
   | {type:'trigger';slot?:number;yaw?:number;pitch?:number}
   | {type:'reload';slot?:number}
   | {type:'loot';cacheId?:number}
   | {type:'team';team:number}
   | {type:'pick';x:number;z:number}
   | {type:'build';kind:House;x?:number;z?:number;yaw?:number;rot?:Rot}
+  | {type:'drop'|'consume';slot:number}
+  | {type:'swap';from:number;to:number}
   | {type:'equip';slot:number}
   | {type:'ping';x:number;z:number;y?:number;danger?:boolean};
+export interface StationView {
+  owner:number|null; yaw:number; pitch:number; firing:boolean; belt:number; heat:number; reload:number; overheat:number; nearby:boolean;
+}
 export interface View {
+  station:StationView;
   code:string;host:number;self:number;phase:Phase;now:number;deadline:number;winner:number|null;
   players:Member[];caches:Cache[];buildings:Building[];zone:Zone|null;
   pick:Point|null;lootable:Cache|null;motto:boolean;bag:(BagSlot|null)[];hand:number;
@@ -206,10 +215,12 @@ export interface View {
   stamina:number;maxStamina:number;
   buildable:Record<House,string|null>;notice:string;ack:number;
   hits:HitEvent[];hurts:HurtEvent[];pings:Ping[];shots:ShotEvent[];nextShot:number;
+  nearby?:Cache[];survivalMs?:number;damageDealt?:number;
+  standings?:{team:number;rank:number;kills:number}[];
   bufferedTriggerSeq?:number;
   theater:Theater;zoneAt:number;death:DeathCard|null;ready:boolean;
 }
-export interface ShotEvent {id:number;shooter:number;at:number;weapon:Gun;slot:number;origin:Point;impact:Point|null;normal?:Point;kind:'miss'|'wall'|'hit'|'elim';actionSeq?:number}
+export interface ShotEvent {id:number;shooter:number;at:number;weapon:Gun|'minigun';slot:number;origin:Point;impact:Point|null;normal?:Point;kind:'miss'|'wall'|'hit'|'elim';actionSeq?:number}
 export const distance=(a:Point,b:Point)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z);
 /** 到当前安全区边界的平面距离：正值在圈外，负值在圈内。 */
 export const zoneGap=(p:{x:number;z:number},c:Circle)=>Math.hypot(p.x-c.x,p.z-c.z)-c.r;

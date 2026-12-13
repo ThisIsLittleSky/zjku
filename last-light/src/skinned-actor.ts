@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import {copyAsset,boneKey,reachHand} from './asset-library';
+import {copyAsset,boneKey,reachHand,attachSoldierAccessories} from './asset-library';
 import {buildActorWeapon} from './weapons';
 import type {ActorLook,ActorPose,ActorRig,Limb} from './actors';
 
@@ -21,25 +21,7 @@ export function buildSkinnedActor(look: ActorLook): ActorRig | null {
   const sourceBones=new Map<string,THREE.Bone>(), targetBones=new Map<string,THREE.Bone>();
   source.traverse(o=>{if(o instanceof THREE.Bone)sourceBones.set(boneKey(o.name),o);});
   model.traverse(o=>{if(o instanceof THREE.Bone)targetBones.set(boneKey(o.name),o);});
-  const rigidHeadParts:THREE.Object3D[]=[];
-  model.traverse(o=>{if(o instanceof THREE.Mesh && !(o instanceof THREE.SkinnedMesh)){
-    const materials=Array.isArray(o.material)?o.material:[o.material];
-    if(materials.some(m=>/Headphones|GreenCap|Head|Eye/i.test(m.name)))rigidHeadParts.push(o);
-  }});
-  rigidHeadParts.forEach(o=>targetBones.get('Head')!.attach(o));
-  // The source's headphones use an independent accessory skeleton. Bake their
-  // current shape once and attach to the animated head instead of leaving them behind.
-  const head=targetBones.get('Head')!;
-  const headphones:THREE.SkinnedMesh[]=[];
-  model.traverse(o=>{if(o instanceof THREE.SkinnedMesh){const ms=Array.isArray(o.material)?o.material:[o.material];if(ms.some(m=>/Headphones/i.test(m.name)))headphones.push(o);}});
-  for(const part of headphones){
-    part.skeleton.update();const geometry=part.geometry.clone(), positions=new Float32Array(geometry.attributes.position.count*3),v=new THREE.Vector3();
-    for(let i=0;i<geometry.attributes.position.count;i++){part.getVertexPosition(i,v).applyMatrix4(part.matrixWorld);v.toArray(positions,i*3);}
-    geometry.setAttribute('position',new THREE.BufferAttribute(positions,3));geometry.computeBoundingBox();
-    const shift=head.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0,.075,0)).sub(geometry.boundingBox!.getCenter(new THREE.Vector3()));
-    geometry.translate(shift.x,shift.y,shift.z);geometry.applyMatrix4(head.matrixWorld.clone().invert());geometry.computeVertexNormals();
-    const accessory=new THREE.Mesh(geometry,part.material);accessory.castShadow=true;head.add(accessory);part.removeFromParent();
-  }
+  attachSoldierAccessories(model,targetBones.get('Head')!);
   const links: {source:THREE.Bone;target:THREE.Bone;correction:THREE.Quaternion;parentInverse?:THREE.Quaternion}[]=[];
   // Parent-first traversal is required when converting desired world rotations back to local.
   model.traverse(o=>{if(o instanceof THREE.Bone){const s=sourceBones.get(boneKey(o.name));if(s)links.push({source:s,target:o,correction:s.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(o.getWorldQuaternion(new THREE.Quaternion()))});}});

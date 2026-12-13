@@ -67,3 +67,25 @@ export function reachHand(upper: THREE.Object3D, lower: THREE.Object3D, hand: TH
   const elbowNow=lower.getWorldPosition(new THREE.Vector3());
   rotate(lower,hand.getWorldPosition(new THREE.Vector3()).sub(elbowNow),target.clone().sub(elbowNow));
 }
+
+/** Keep the tactical model's separately rigged accessories on its head. */
+export function attachSoldierAccessories(model:THREE.Object3D,head:THREE.Bone){
+  const rigidHeadParts:THREE.Object3D[]=[];
+  model.traverse(o=>{if(o instanceof THREE.Mesh && !(o instanceof THREE.SkinnedMesh)){
+    const materials=Array.isArray(o.material)?o.material:[o.material];
+    if(materials.some(m=>/Headphones|GreenCap|Head|Eye/i.test(m.name)))rigidHeadParts.push(o);
+  }});
+  rigidHeadParts.forEach(o=>head.attach(o));
+  // The source's headphones use an independent accessory skeleton. Bake their
+  // current shape once and attach to the animated head instead of leaving them behind.
+  const headphones:THREE.SkinnedMesh[]=[];
+  model.traverse(o=>{if(o instanceof THREE.SkinnedMesh){const ms=Array.isArray(o.material)?o.material:[o.material];if(ms.some(m=>/Headphones/i.test(m.name)))headphones.push(o);}});
+  for(const part of headphones){
+    part.skeleton.update();const geometry=part.geometry.clone(), positions=new Float32Array(geometry.attributes.position.count*3),v=new THREE.Vector3();
+    for(let i=0;i<geometry.attributes.position.count;i++){part.getVertexPosition(i,v).applyMatrix4(part.matrixWorld);v.toArray(positions,i*3);}
+    geometry.setAttribute('position',new THREE.BufferAttribute(positions,3));geometry.computeBoundingBox();
+    const shift=head.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0,.075,0)).sub(geometry.boundingBox!.getCenter(new THREE.Vector3()));
+    geometry.translate(shift.x,shift.y,shift.z);geometry.applyMatrix4(head.matrixWorld.clone().invert());geometry.computeVertexNormals();
+    const accessory=new THREE.Mesh(geometry,part.material);accessory.castShadow=true;head.add(accessory);part.removeFromParent();
+  }
+}

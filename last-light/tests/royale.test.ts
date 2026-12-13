@@ -14,6 +14,42 @@ function lobby(){
   const a=room.join('甲',0),b=room.join('乙',0);
   return {room,a,b};
 }
+test('stadium station is exclusive, keeps the bag intact and releases on disconnect',()=>{
+ const {room,a,b}=lobby(),c=room.join('丙',0);
+ try{
+  room.act(a,{type:'start'},0);
+  for(const [id,x,z] of [[a,-169,-204],[b,-169,-220],[c,-171,-206]])room.act(id,{type:'pick',x,z},0);
+  room.tick(30000);
+  const p=room.players.get(a)!,enemy=room.players.get(b)!;
+  assert.ok(room.view(a,30000).station.nearby);
+  assert.ok(room.view(a,30000).caches.every(c=>Math.hypot(c.x+169,c.z+206)>3.6));
+  room.act(b,{type:'mount'},30001);assert.equal(room.view(b,30001).station.owner,null);
+  const before=JSON.stringify(p.bag);
+  room.act(a,{type:'mount'},30002);room.act(c,{type:'mount'},30003);
+  assert.equal(room.view(c,30003).station.owner,a);
+  room.act(c,{type:'stationShot'},30005);assert.equal(room.view(c,30005).station.belt,200);
+  p.input.pitch=-.075;p.input.fire=true;p.input.forward=1;p.seen=30100;
+  room.tick(30100);
+  const v=room.view(b,30100);
+  assert.equal(v.station.belt,199);assert.equal(v.shots.at(-1)?.weapon,'minigun');
+  assert.equal(enemy.state.hp,100-ARMS.minigun.damage);
+  assert.equal(p.state.z,-206);assert.equal(JSON.stringify(p.bag),before);
+  p.input.forward=0;
+  room.act(a,{type:'dismount'},30110);assert.equal(room.view(b,30110).station.owner,null);
+  assert.ok(Math.abs(p.state.z+204)<.1);
+  room.tick(30111);
+  room.act(c,{type:'mount'},30111);assert.equal(room.view(a,30111).station.owner,c);
+  room.players.get(c)!.seen=30112;room.tick(30112);
+  room.act(c,{type:'dismount'},30115);
+  room.tick(30120);
+  room.act(a,{type:'mount'},30120);assert.equal(room.view(a,30120).station.owner,a);
+  room.tick(30130);assert.equal(room.view(a,30130).station.belt,199);
+  room.tick(33200);assert.equal(room.view(b,33200).station.owner,null);
+  p.seen=33201;room.act(a,{type:'mount'},33201);assert.equal(room.view(a,33201).station.owner,a);
+  room.leave(a);assert.equal(room.view(b,33202).station.owner,null);
+ }finally{room.dispose();}
+});
+
 test('host gate, protected preparation, chosen roof, random fallback and five nested warnings',()=>{
   const {room,a,b}=lobby();
   try{
@@ -94,7 +130,11 @@ test('real campus interactions arbitrate shared crates, building cover, firing, 
     room.arena!.remove(a);p.state.hp=0;assert.equal(room.phase,'battle');
     friend.input.yaw=Math.PI;enemy.state.hp=12;room.act(ally,{type:'trigger'},31_000);
     assert.equal(room.phase,'finished');assert.equal(room.winner,friend.state.team);
-    assert.ok(room.view(ally,31_000).hits.some(h=>h.kind==='elim'));
+    const report=room.view(ally,31_000);
+    assert.ok(report.hits.some(h=>h.kind==='elim'&&h.target===enemy.state.name));
+    assert.equal(report.damageDealt,12,'overkill is excluded');
+    assert.equal(report.survivalMs,room.view(ally,39_000).survivalMs);
+    assert.ok(report.survivalMs!>0);
   }finally{room.dispose();}
 });
 test('everyone can select one roof, move after deployment, heal and die to the same zone tick',()=>{
@@ -344,4 +384,53 @@ test('two independent HTTP clients share a room and retry actions exactly once',
     assert.equal(view.players.find((p:{id:number})=>p.id===guest.view.self).team,2);
     await post('leave',{},host.token);assert.equal((await post('sync',{},guest.token)).body.host,guest.view.self);
   }finally{service.close();await new Promise<void>(resolve=>http.close(()=>resolve()));}
+});
+
+test('room readiness, bag reordering and standings survive a team leaving',()=>{
+ const {room,a,b}=lobby();
+ try{
+  room.act(b,{type:'ready'},0);
+  assert.equal(room.view(a,0).players.find(p=>p.id===b)?.ready,true);
+  const skin=room.players.get(a)!.state.character;
+  room.act(a,{type:'start'},0);
+  assert.equal(room.players.get(a)!.state.character,skin);
+  assert.equal(room.view(b,1).ready,false);
+  room.tick(30_000);
+  const mine=room.players.get(a)!;
+  const first=mine.bag[0];
+  room.act(a,{type:'swap',from:0,to:10},30_001);
+  assert.equal(mine.bag[0],first);
+  room.act(a,{type:'swap',from:0,to:4},30_002);
+  assert.equal(mine.bag[4],first);
+  assert.equal(mine.hand,4);
+  assert.equal(mine.bag[0],null);
+  room.leave(b);
+  assert.deepEqual(room.view(a,30_003).standings?.map(s=>s.rank),[1,2]);
+ }finally{room.dispose();}
+});
+
+test('field pack protects starter gear, consumes once and restores a dropped stack exactly once',()=>{
+ const {room,a,b}=lobby();
+ try{
+  room.act(a,{type:'start'},0);
+  room.act(a,{type:'pick',x:-17,z:40},1);
+  room.act(b,{type:'pick',x:100,z:40},1);
+  room.tick(30_000);
+  const p=room.players.get(a)!;
+  p.state.airborne=false;p.state.hp=20;
+  p.bag[1]={kind:'item',id:'medkit',count:3};
+  room.act(a,{type:'drop',slot:0},30_010);
+  assert.equal(p.bag[0]?.id,'knife');
+  room.act(a,{type:'consume',slot:1},30_011);
+  assert.equal(p.bag[1]?.count,2);
+  room.act(a,{type:'drop',slot:1},30_012);
+  assert.equal(p.bag[1],null);assert.equal(p.hand,0);
+  const cache=room.view(a,30_013).nearby!.find(c=>c.drop)!;
+  assert.ok(cache&&cache.drop?.id==='medkit');
+  room.act(b,{type:'loot',cacheId:cache.id},30_014);
+  assert.equal(room.view(b,30_014).meds,0);
+  for(let n=0;n<2;n++)room.act(a,{type:'loot',cacheId:cache.id},30_015+n);
+  assert.equal(room.view(a,30_017).meds,2);
+  assert.equal(room.view(a,30_017).nearby?.some(c=>c.drop),false);
+ }finally{room.dispose();}
 });

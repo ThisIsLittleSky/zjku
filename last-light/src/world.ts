@@ -41,7 +41,7 @@ export const LANDMARKS:Landmark[]=[
  {name:'三号公寓 B',x:180,z:-223,w:65,d:25,h:22,kind:'dorm'},
  {name:'明德楼 A',x:-22,z:-140,w:110,d:20,h:25.4,kind:'white'},
  {name:'明德楼 B',x:-30,z:-188,w:128,d:22,h:27.2,kind:'white'},
- {name:'勤勉楼',x:-168,z:-114,w:83,d:26,h:9,kind:'brick'},
+ {name:'勤勉楼',x:-168,z:-93,w:83,d:26,h:9,kind:'brick'},
 ];
 
 type Rect=[number,number,number,number];
@@ -395,7 +395,7 @@ export class Campus {
   fixed.name='campus-fixed-scenery';fixed.matrixAutoUpdate=false;
   proxies.name='campus-collision-proxies';proxies.visible=false;fixed.add(proxies);
   for(const object of [...this.scene.children]){
-   if(existing.has(object)||object.userData.body)continue;
+   if(existing.has(object)||object.userData.body||object.userData.animated)continue;
    const isProxy=!object.visible && object instanceof THREE.Mesh && !(object instanceof THREE.InstancedMesh) && object.geometry===this.boxGeo;
    (isProxy?proxies:fixed).add(object);
   }

@@ -34,21 +34,21 @@ export const OBJECTIVES = [
   description:'利用车辆与门岗掩护，清除停车场守卫。'},
  {id:'sniper',name:'压制明德楼制高点',site:'明德楼东端',x:14,z:-128,kind:'clear' as const,seconds:0,count:9,
   description:'敌方观察哨占着东端屋顶，清掉他们才能安全穿过中央区。'},
- {id:'hold',name:'操场守点',site:'田径场',x:-169,z:-206,kind:'hold' as const,seconds:75,count:10,
-  description:'在跑道中央撑住 75 秒，等直升机进场。'},
+ {id:'hold',name:'操场守点',site:'田径场',x:-169,z:-206,kind:'hold' as const,seconds:100,count:10,
+  description:'在跑道中央撑住 100 秒，等直升机进场。'},
  {id:'extract',name:'直升机撤离',site:'田径场',x:-169,z:-206,kind:'extract' as const,seconds:0,count:0,
   description:'登上直升机，离开明湖校区。'},
 ] as const;
 export type Objective = (typeof OBJECTIVES)[number];
 export function objectiveReady(stage:number,remaining:number,distance:number){return stage>=0&&stage<OBJECTIVES.length&&remaining===0&&distance<=5;}
-export interface SaveData {version:3;mode:Mode;cls:ClassId;character?:CharacterId;thirdPerson?:boolean;elapsed:number;stage:number;health:number;armor:number;kills:number;medkits:number;looted:string[];unitHealth:number[];ammo:Record<string,number>;reserve:Record<string,number>;weapon:WeaponId;position:{x:number;y:number;z:number};yaw:number;pitch:number;weather:Weather;}
+export interface SaveData {version:3;mode:Mode;cls:ClassId;character?:CharacterId;thirdPerson?:boolean;frontView?:boolean;flying?:boolean;elapsed:number;stage:number;health:number;armor:number;kills:number;medkits:number;looted:string[];unitHealth:number[];ammo:Record<string,number>;reserve:Record<string,number>;weapon:WeaponId;position:{x:number;y:number;z:number};yaw:number;pitch:number;weather:Weather;}
 const CLASSES:readonly ClassId[]=['assault','sniper','driver'];
 const AMMO_KEYS:readonly WeaponId[]=['deagle','ak','awp'];
 export function isSave(value:unknown):value is SaveData {
  if(!value||typeof value!=='object')return false;const s=value as SaveData;
- const inBounds=!!s.position&&[s.position.x,s.position.y,s.position.z,s.yaw,s.pitch].every(Number.isFinite)&&Math.abs(s.position.x)<235&&s.position.z>-310&&s.position.z<271&&s.position.y>=0&&s.position.y<60;
+ const inBounds=!!s.position&&[s.position.x,s.position.y,s.position.z,s.yaw,s.pitch].every(Number.isFinite)&&Math.abs(s.position.x)<235&&s.position.z>-310&&s.position.z<271&&s.position.y>=(s.mode==='explore'?-1:0)&&s.position.y<(s.mode==='explore'&&s.flying===true?500:60);
  const gear=!!s.ammo&&!!s.reserve&&AMMO_KEYS.every(id=>Number.isInteger(s.ammo[id])&&s.ammo[id]>=0&&s.ammo[id]<=WEAPONS[id].capacity&&Number.isInteger(s.reserve[id])&&s.reserve[id]>=0);
- if(s.character!==undefined&&!isCharacterId(s.character)||s.thirdPerson!==undefined&&typeof s.thirdPerson!=='boolean')return false;
+ if(s.character!==undefined&&!isCharacterId(s.character)||s.thirdPerson!==undefined&&typeof s.thirdPerson!=='boolean'||s.frontView!==undefined&&typeof s.frontView!=='boolean'||s.flying!==undefined&&typeof s.flying!=='boolean')return false;
  for(const id of ['thompson','m72'] as const){if((s.ammo?.[id]!==undefined||s.reserve?.[id]!==undefined||s.weapon===id)&&(!Number.isInteger(s.ammo?.[id])||s.ammo[id]<0||s.ammo[id]>WEAPONS[id].capacity||!Number.isInteger(s.reserve?.[id])||s.reserve[id]<0))return false;}
  return s.version===3&&['campaign','explore'].includes(s.mode)&&CLASSES.includes(s.cls)&&Number.isFinite(s.elapsed)&&s.elapsed>=0&&Number.isInteger(s.stage)&&s.stage>=0&&s.stage<OBJECTIVES.length&&Number.isFinite(s.health)&&s.health>0&&s.health<=100&&Number.isFinite(s.armor)&&s.armor>=0&&s.armor<=100&&Number.isInteger(s.kills)&&s.kills>=0&&Number.isInteger(s.medkits)&&s.medkits>=0&&Array.isArray(s.looted)&&s.looted.every(id=>/^supply\d+$/.test(id))&&Array.isArray(s.unitHealth)&&s.unitHealth.length<=512&&s.unitHealth.every(h=>Number.isFinite(h)&&h>=0)&&gear&&Object.hasOwn(WEAPONS,s.weapon)&&inBounds&&['sun','overcast','snow','sunset','night','rain'].includes(s.weather);
 }

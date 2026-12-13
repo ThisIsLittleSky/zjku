@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import {LANDMARKS} from '../src/world.ts';
+import {VENUE} from '../src/sports.ts';
 import {buildHeadlessCampus} from '../tools/headless-campus.ts';
 
 const {scene,physics,campus}=await buildHeadlessCampus();
@@ -64,8 +65,10 @@ test('academic entrances have their distinct references and the axis remains ope
   const hit=physics.castRay(new RAPIER.Ray({x,y:1.8,z:148},{x:0,y:0,z:-1}),188,true);
   assert.equal(hit,null,`axial walkway x=${x} must not be occupied by a building`);
  }
- // 勤勉楼南移 19 m 让出跑道之后，柱廊前沿从 z=-89.5 挪到 z=-78.5
- const portico=physics.castRay(new RAPIER.Ray({x:-196,y:1.8,z:-78.5},{x:1,y:0,z:0}),65,true);
+ const building=LANDMARKS.find(b=>b.name==='勤勉楼')!;
+ const south=VENUE.z+VENUE.straight+VENUE.outer;
+ assert.ok(building.z-building.d/2>=south+5,'Qinmian must leave the south bend clear');
+ const portico=physics.castRay(new RAPIER.Ray({x:-196,y:1.8,z:building.z+building.d/2-2},{x:1,y:0,z:0}),65,true);
  assert.equal(portico,null,'Qinmian colonnade should be physically walkable');
 });
 

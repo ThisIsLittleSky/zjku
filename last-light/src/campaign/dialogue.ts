@@ -4,6 +4,7 @@ import type {DialogueLine} from './types.ts';
 /** 打字机对话框。不暂停世界，但吃掉 F / 空格 / 回车。 */
 export class Dialogue {
  private lines:DialogueLine[]=[];
+ readonly history:DialogueLine[]=[];
  private index=0;
  private shown=0;
  private hold=0;
@@ -60,6 +61,11 @@ export class Dialogue {
  private render(){
   const line=this.lines[this.index];
   if(!line)return;
+  if(this.shown===0){
+   this.history.push(line);
+   if(this.history.length>100)this.history.shift();
+   $('dialogue-who').dataset.avatar=line.who.slice(0,1);
+  }
   $('dialogue-who').textContent=line.who;
   $('dialogue-who').className=`dlg-who tone-${line.tone??'npc'}`;
   $('dialogue-text').textContent=line.text.slice(0,this.shown);

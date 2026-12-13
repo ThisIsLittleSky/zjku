@@ -157,6 +157,11 @@ function primitivePickup(item: ItemId): THREE.Group | null {
    o.position.set(x, y, z); o.rotation.x = rx; o.rotation.z = rz;
    o.castShadow = true; g.add(o); return o;
   };
+  if (item === 'cover') {
+   for (let i = 0; i < 3; i++) mesh(new THREE.BoxGeometry(.48, .055, .27), propMats.steel, 0, .03 + i * .06);
+   for (const x of [-.15, .15]) mesh(new THREE.BoxGeometry(.05, .19, .28), propMats.black, x, .095);
+   return g;
+  }
   if (item === 'extinguisher') {
    mesh(new THREE.CylinderGeometry(.095, .105, .42, 14), propMats.red, 0, .21, 0);
    mesh(new THREE.CylinderGeometry(.05, .05, .07, 10), propMats.black, 0, .45, 0);

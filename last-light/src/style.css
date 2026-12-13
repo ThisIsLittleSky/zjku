@@ -236,22 +236,6 @@ canvas#world{position:fixed;inset:0;width:100%;height:100%;display:block}
 .climate small{display:block;margin-top:3px;font-size:10px;letter-spacing:.14em;color:#b4c1b2}
 .climate small:last-child{color:var(--muted-2);letter-spacing:.08em}
 
-/* 罗盘 */
-.compass{
-  position:absolute;top:20px;left:50%;transform:translateX(-50%);width:420px;text-align:center;
-}
-.compass .ticks{
-  position:relative;font:10px Consolas,monospace;letter-spacing:15px;color:rgba(244,242,228,.72);white-space:nowrap;
-  mask-image:linear-gradient(90deg,transparent,#000 22%,#000 78%,transparent);
-}
-.compass .ticks::after{
-  content:'';position:absolute;left:50%;bottom:-7px;width:1px;height:6px;background:var(--gold);transform:translateX(-50%);
-}
-.compass strong{
-  display:inline-block;margin-top:9px;padding:3px 12px;font:600 11px Consolas,monospace;letter-spacing:.2em;
-  color:var(--gold);background:rgba(8,17,14,.55);border:1px solid rgba(246,199,122,.24);
-}
-
 /* 任务卡 —— 决策层最高权重 */
 .quest-panel{
   position:absolute;top:104px;left:26px;width:296px;padding:14px 16px 15px 18px;
@@ -415,7 +399,8 @@ canvas#world{position:fixed;inset:0;width:100%;height:100%;display:block}
   background:linear-gradient(260deg,rgba(10,23,19,.88),rgba(10,23,19,.35) 78%,transparent);
   border-right:2px solid var(--gold);
 }
-body.minigun-mounted .bottom-right,body.minigun-mounted .bottom-center,body.minigun-mounted #vehicle-hud{display:none}
+body.minigun-mounted .bottom-right,body.minigun-mounted .bottom-center,body.minigun-mounted #vehicle-hud,
+body.minigun-mounted .chapter-card,body.minigun-mounted .quest-banner-stack,body.minigun-mounted .objective-marker{display:none}
 .vehicle-hud{position:absolute;right:26px;bottom:213px;width:230px;padding:10px 14px;background:rgba(10,23,19,.86);border-right:2px solid #c99558;color:#dbe3d2;font-size:10px;letter-spacing:.12em;text-shadow:0 1px 4px #000}
 .vehicle-hud>div:first-child{display:flex;justify-content:space-between;gap:10px;align-items:center}
 .vehicle-hud b{font:600 11px Consolas,monospace;color:#f2e6d0}
@@ -680,7 +665,7 @@ body.minigun-mounted .bottom-right,body.minigun-mounted .bottom-center,body.mini
   animation:rippleOut .55s var(--ease) forwards;z-index:3;
 }
 @keyframes rippleOut{to{transform:translate(-50%,-50%) scale(1);opacity:0}}
-.pressed{transform:scale(.97)!important}
+.pressed:not(.path){transform:scale(.97)!important}
 
 @media(prefers-reduced-motion:reduce){
   *,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important}
@@ -704,11 +689,9 @@ body.minigun-mounted .bottom-right,body.minigun-mounted .bottom-center,body.mini
 @media(max-width:1100px){
   .hero{width:58vw}
   .location-card{width:210px}
-  .compass{width:320px}
 }
 @media(max-width:860px){
   .bottom-center{display:none}
-  .compass .ticks{letter-spacing:9px}
   .quest-panel{width:240px}
   .menu-foot p{max-width:400px}
   .help-grid{grid-template-columns:1fr 1fr}
@@ -725,7 +708,13 @@ body.minigun-mounted .bottom-right,body.minigun-mounted .bottom-center,body.mini
   #minimap{width:108px;height:108px}
   .vitals{width:104px}
   .hud-top{left:0;right:0;padding:14px}
-  .compass{display:none}
+  .hud{--banner-top:130px}
+  .hud .compass{width:min(320px,80vw);top:68px}
+  .hud .hud-brand,.hud #mode-label,.hud #weather-label{display:none}
+  .hud .climate strong{font-size:17px}
+  .hud .quest-panel{top:128px}
+  .hud .boss-bar{top:128px}
+  #hud .climate{padding-block:5px}
   .quest-panel{left:14px;top:84px;width:210px}
   .inventory-grid{grid-template-columns:1fr 1fr}
   .bottom-right{right:14px;bottom:14px;min-width:190px}
@@ -745,7 +734,7 @@ body.minigun-mounted .bottom-right,body.minigun-mounted .bottom-center,body.mini
 .coins{color:#f0d79a;letter-spacing:.12em;font-variant-numeric:tabular-nums}
 
 /* Boss 血条：屏幕上方，计时器下 12px */
-.boss-bar{position:fixed;top:62px;left:50%;transform:translateX(-50%);width:min(620px,72vw);z-index:24;pointer-events:none}
+.boss-bar{position:fixed;top:72px;left:50%;transform:translateX(-50%);width:min(620px,72vw);z-index:24;pointer-events:none}
 .boss-head{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:5px}
 .boss-head b{font-size:15px;letter-spacing:.22em;color:#f2e6d0;text-shadow:0 2px 12px rgba(0,0,0,.8)}
 .boss-head span{font-size:10px;letter-spacing:.24em;color:#e0b98d}
@@ -822,25 +811,81 @@ body.minigun-mounted .bottom-right,body.minigun-mounted .bottom-center,body.mini
 .qte-keys span.hot{border-color:#e6d3a6;color:#fff4d8;background:rgba(230,211,166,.1)}
 
 /* 商店 / 答题 */
-#shop-body,#quiz-body{display:grid;gap:10px;max-height:min(76vh,780px);overflow:auto;padding-right:4px}
-.shop-wallet{padding:9px 12px;color:#a9b8a8;font-size:11px;letter-spacing:.1em;background:rgba(10,20,16,.55)}
-.shop-wallet b{color:#f0d79a}
-.shop-row{display:grid;grid-template-columns:1fr auto auto;gap:12px;align-items:center;padding:10px 12px;text-align:left;border:1px solid rgba(196,214,178,.16);background:rgba(10,20,16,.4);color:#f0e6cf;cursor:pointer}
-.shop-row:hover:not(:disabled){border-color:rgba(230,211,166,.5);background:rgba(230,211,166,.06)}
-.shop-row.dim,.shop-row:disabled{opacity:.42;cursor:default}
-.shop-name{font-size:13px;letter-spacing:.06em;color:#e6eddb}
-.shop-name em{display:block;margin-top:3px;color:#8b9b8e;font-size:11px;font-style:normal;letter-spacing:.03em}
-.shop-price{font-size:12px;color:#f0d79a;letter-spacing:.1em;white-space:nowrap}
-.shop-state{font-size:11px;color:#9eb19d;white-space:nowrap}
-.shop-cart{position:sticky;bottom:0;display:grid;gap:6px;padding:12px;background:rgba(8,17,14,.97);border:1px solid rgba(230,211,166,.25);box-shadow:0 -10px 24px rgba(0,0,0,.3)}
-.shop-cart-title{display:flex;justify-content:space-between;color:#e6eddb;font-size:12px;letter-spacing:.12em}
-.shop-cart-title span{color:#f0d79a}
-.shop-cart-row{display:flex;justify-content:space-between;align-items:center;color:#a9b8a8;font-size:11px}
-.shop-cart-row button{width:25px;height:23px;border:1px solid rgba(230,211,166,.35);background:transparent;color:#f0e6cf;cursor:pointer}
-.shop-cart-empty{margin:2px 0;color:#7f9182;font-size:11px}
-.shop-checkout{justify-self:end;padding:8px 24px;border:1px solid rgba(230,211,166,.6);background:linear-gradient(150deg,#e2c78a,#b68a4c);color:#172019;font-size:12px;letter-spacing:.14em;cursor:pointer}
-.shop-checkout:disabled{opacity:.35;cursor:default}
-.shop-quiz{justify-self:start}
+#quiz-body{display:grid;gap:10px;max-height:min(76vh,780px);overflow:auto;padding-right:4px}
+#shop{padding:clamp(8px,3vmin,32px);background:radial-gradient(ellipse at center,#111f1aba,#040c0be8)}
+#shop .panel{
+ width:min(100%,1020px);max-height:100%;padding:clamp(14px,2.2vw,28px);overflow:hidden;
+ display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:18px;border-radius:8px;
+ background:linear-gradient(125deg,#172c26,#0b1816 65%);border-color:#95aa9e55
+}
+#shop[inert] .panel{opacity:.12}
+#shop .panel::before,#shop .panel::after{display:none}
+#app:has(#shop[inert]:not(.hidden)) #qte-layer{pointer-events:auto}
+#app:has(#shop[inert]:not(.hidden)) .qte-panel{max-width:94vw;max-height:94vh;overflow:auto}
+#app:has(#shop[inert]:not(.hidden)) .qte-options button{overflow:hidden}
+#shop .panel-header{margin:0;padding-bottom:16px;gap:16px}
+#shop h2{font-size:clamp(17px,2vw,23px);margin-top:4px;letter-spacing:.07em}
+#shop button{position:relative;overflow:hidden;border-radius:5px}
+#shop button:focus-visible{outline-offset:-2px}
+.shop-wallet{margin-left:auto;display:flex;align-items:center;gap:10px;font-size:13px;color:var(--gold-hi)}
+.shop-wallet b{font:600 25px Consolas,monospace;letter-spacing:.04em;color:var(--gold)}
+.shop-quiz{padding:10px 14px;background:#80dbc010;border:1px solid #80dbc05e;color:#b6ebdd;font-size:13px}
+.shop-quiz b{color:var(--teal);margin-left:5px}
+.shop-quiz:hover{background:#80dbc024}
+#shop-body{
+ min-width:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#536e62 transparent;
+ display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(12px,1.6vw,22px)
+}
+.shop-shelf{--accent:#96e2c4;display:grid;grid-template-rows:auto repeat(4,1fr);gap:9px}
+.shop-shelf[data-kind=ammo]{--accent:#a5cee8}
+.shop-shelf[data-kind=weapon]{--accent:#ffd797}
+.shop-shelf h3{display:flex;align-items:center;gap:8px;margin:0 0 4px;color:var(--accent);font-size:14px;letter-spacing:.12em}
+.shop-shelf svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round}
+.shop-product{
+ display:flex;justify-content:space-between;align-items:center;gap:6px;min-width:0;
+ min-height:clamp(72px,11vh,94px);padding:10px clamp(10px,1.1vw,16px);text-align:left;
+ background:linear-gradient(115deg,#eafff609,#eafff604);border:1px solid #c4e1d125;
+ transition:border-color .16s,background .16s
+}
+.shop-product:is(:hover,:focus-visible):enabled{border-color:var(--accent);background:#b1eada10}
+.shop-label,.shop-offer{display:grid;gap:6px}
+.shop-label strong{font-size:15px;font-weight:600}
+.shop-label small,.shop-footer small{font-size:12px;color:#afc1b8}
+.shop-offer{flex:none;justify-items:center;color:var(--gold-hi);white-space:nowrap}
+.shop-offer b{font:600 16px Consolas,monospace}
+.shop-offer small{font:12px sans-serif}
+.shop-action{min-width:66px;padding:3px 6px;text-align:center;font-size:12px;color:var(--accent);border-radius:3px;background:#ffffff0d}
+.shop-product:is(:hover,:focus-visible):enabled .shop-action{background:var(--accent);color:#0c211c}
+.shop-product:disabled{color:#aab7b2;background:#06130f57}
+.shop-product:disabled :is(small,.shop-offer,.shop-action){color:#94a69d}
+.shop-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;border-top:1px solid var(--line);padding-top:16px;line-height:1.65}
+.shop-status{font-size:14px;color:#c3ebd9;margin-bottom:3px}
+#shop kbd{display:inline-block;padding:0 5px;border:1px solid;border-radius:3px;font:12px/1.4 Consolas,monospace}
+#shop .close{flex:none;padding:12px 18px;font-size:14px;color:var(--gold-hi);border-color:#efc67877;background:#efc67810}
+#shop .close:hover{background:#efc67822}
+#shop .close kbd{margin-left:6px}
+@media(max-width:800px){
+ #shop-body{grid-template-columns:1fr}
+ .shop-shelf{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:auto 1fr 1fr}
+ .shop-shelf h3{grid-column:1/-1}
+}
+@media(max-width:560px){
+ #shop .panel-header{flex-wrap:wrap;gap:8px}
+ #shop .panel-header>div:first-child{width:100%}
+ .shop-wallet{margin:0 auto 0 0}
+ .shop-shelf{grid-template-columns:1fr;grid-template-rows:auto}
+ #shop .close{padding:10px}
+ #shop .close kbd{display:none}
+}
+@media(max-height:580px),(max-width:560px){
+ #shop .panel{padding:12px;gap:10px}
+ #shop .panel-header{padding-bottom:9px}
+ #shop .eyebrow{display:none}
+ .shop-quiz{padding:7px 10px}
+ .shop-footer{padding-top:8px}
+ .shop-product{min-height:62px;padding-block:6px}
+ .shop-label,.shop-offer{gap:3px}
+}
 .quiz-q{font-size:15px;line-height:1.8;color:#eef2e4;margin:2px 0 12px}
 .quiz-opt{display:block;width:100%;text-align:left;padding:11px 14px;border:1px solid rgba(196,214,178,.18);background:rgba(10,20,16,.4);color:#dbe3d2;font-size:13px;line-height:1.6;cursor:pointer;transition:border-color .16s,background .16s}
 .quiz-opt:hover{border-color:rgba(230,211,166,.5);background:rgba(230,211,166,.06)}
@@ -870,7 +915,6 @@ body.minigun-mounted .bottom-right,body.minigun-mounted .bottom-center,body.mini
 .credits-track p{margin:0 0 .9em;text-align:center;line-height:1.7;font-size:16px;color:#cfd6d2;letter-spacing:.04em}
 .credits-track .credit-title{margin:2.2em 0 1em;font-size:30px;color:#f1e6c9;letter-spacing:.22em}
 .credits-track .credit-sub{color:#9fb0a8;font-size:15px}
-.credits-track .credit-name{margin-top:2em;color:#d8b978;font-size:13px;letter-spacing:.3em}
 .credits-track .credit-quote{color:#dfe6e1;font-size:17px}
 .credits-track .credit-gap{height:1.6em;margin:0}
 .credits-skip{position:absolute;right:28px;bottom:26px;padding:10px 18px;background:rgba(20,26,24,.7);color:#d8b978;border:1px solid rgba(216,185,120,.4);font-size:13px;letter-spacing:.1em;cursor:pointer}
@@ -908,7 +952,7 @@ body.minigun-mounted .bottom-right,body.minigun-mounted .bottom-center,body.mini
 .quest-remain.clear b{color:#8fd0a8;text-shadow:0 0 14px rgba(143,208,168,.4)}
 /* 任务更新横幅：屏幕正上方，多张向下堆叠 */
 .quest-banner-stack{
-  position:absolute;top:14px;left:50%;transform:translateX(-50%);z-index:26;
+  position:absolute;top:var(--banner-top,76px);left:50%;transform:translateX(-50%);z-index:26;
   display:flex;flex-direction:column;align-items:center;gap:6px;width:min(560px,74vw);pointer-events:none;
 }
 .quest-banner{
