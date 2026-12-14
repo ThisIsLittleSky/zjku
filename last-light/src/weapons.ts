@@ -411,14 +411,15 @@ export function buildWeapon(id: WeaponId): WeaponModel {
 }
 
 /**
- * 录取通知书：一张 A4 横版卡纸，正面贴 canvas 纹理，双手托在下方两角。
+ * 录取通知书：一张 A4 横版卡纸，正面贴 canvas 纹理。
+ * 建模里不带手（参观模式和战役模式都一样，纸悬在镜头前），
  * 第一人称的展示姿态交给 Equipment 处理（见 equipment.ts 的 presentBranch）。
  */
 function buildLetterModel(): WeaponModel {
  const root=new THREE.Group();
  const rear=new THREE.Group();root.add(rear);
  const W=.340,H=.238;
-  // 纸面单独一个组：整张纸挪到画面右下，只让右手捏住右下角，正文一个字都不挡
+  // 纸面单独一个组：整张纸挪到画面右下，正文一个字都不挡；这里不建模型手
  const paperGroup=new THREE.Group();
  paperGroup.position.set(.112,-.048,-.098);
  paperGroup.rotation.set(-.095,.200,-.060);
@@ -443,15 +444,6 @@ function buildLetterModel(): WeaponModel {
   new THREE.MeshStandardMaterial({color:'#eceadf',roughness:.88,metalness:0}));
  back.position.z=-.0041;back.rotation.y=Math.PI;
  paperGroup.add(back);
-  // 右手单手持纸：只用拇指和食指掐住纸的右下角，掌心、袖口全退到纸角下方
- const Ws=W*.78,Hs=H*.78;
- const cornerX=.112+Ws/2, cornerY=-.048-Hs/2;
- hand(root,1,new THREE.Vector3(cornerX-.020,cornerY-.026,-.132),.2,new THREE.Vector3(.20,-.40,.10));
- for(const o of root.children)if(o.name.startsWith('hand-')){
-  // 掌心、袖口整体压到纸面右下角之外，手指只搭在角上
-  o.rotation.x=-.60;o.rotation.z=-.05;
-  o.scale.setScalar(.58);
- }
  const muzzle=new THREE.Object3D();muzzle.position.set(0,0,-.2);root.add(muzzle);
  return {root,muzzle,mag:null,rear,bolt:null,slide:null,ejection:new THREE.Object3D(),sightY:.05,sightZ:-.2,reach:.34,shell:new THREE.Vector3(),hands:collectHands(root)};
 }

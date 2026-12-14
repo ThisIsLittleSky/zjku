@@ -396,7 +396,9 @@ class Game {
   if(stage===0){
    if(this.weapon!=='letter')this.previousWeapon=this.weapon;
    this.weapon='letter';this.reloadTime=0;this.aim=false;this.firing=false;
-   this.avatar?.setWeapon('letter');this.equipment.build('letter');this.equipment.root.visible=this.mode==='campaign';
+   this.avatar?.setWeapon('letter');this.equipment.build('letter');
+   // 参观模式没有随身武器，但通知书要出现在手里，这里直接放行可见。
+   this.equipment.root.visible=this.mode==='campaign'||this.weapon==='letter';
   }else if(this.journal.stage===0){
    this.restoreAfterLetter();
   }else if(this.journal.held){
@@ -455,7 +457,11 @@ class Game {
   if(e.code==='Escape'){
    // Esc 是最高层：先结束 QTE，再暂停（暂停会顺手收起通知书），暂停中按 Esc 逐层退回
    if(!this.paused&&this.activeQte){this.closeQte(false);this.campaign.cancelQte();return;}
-   if(!this.paused){this.pause();return;}
+   if(!this.paused){
+    // 参观模式里 Esc 先把通知书收回手里，再按一次才暂停（通知书页脚写的就是 Esc 关闭）。
+    if(this.mode==='explore'&&this.journal.stage>0){this.closeLetter();return;}
+    this.pause();return;
+   }
    if(!$('settings').classList.contains('hidden'))this.closeOverlay('settings');
    else if(!$('map').classList.contains('hidden'))this.closeOverlay('map');
    else if(!$('inventory').classList.contains('hidden'))this.closeOverlay('inventory');
@@ -476,7 +482,8 @@ class Game {
   if(this.activeQte){
    if(this.activeQte.onKey(e.code,true))return;
   }
-  if(this.mode==='explore'&&['KeyX','KeyB','KeyC','KeyG'].includes(e.code))return;
+  // 参观模式也保留 X：掏出录取通知书（看信不接管武器，只借用 equipment 的展示位）。
+  if(this.mode==='explore'&&['KeyB','KeyC','KeyG'].includes(e.code))return;
   if(e.code==='KeyZ'){this.setCrouch(!this.crouch);return;}
   if(e.code==='ControlLeft'||e.code==='ControlRight'){this.setProne(!this.prone);return;}
   if(e.code==='KeyX'){this.toggleLetter();return;}

@@ -42,7 +42,7 @@ export function createUI(){
    <div id="crosshair" class="crosshair"></div><div id="hitmarker" class="hitmarker"></div><div id="reticle-label" class="reticle-label"></div><div id="movement-label" class="movement-label"></div><div id="interaction" class="interaction hidden"></div>
   <div class="bottom-left"><div class="minimap-wrap"><span class="mm-n">N</span><canvas id="minimap" width="300" height="300"></canvas></div><div class="vitals"><div class="vital"><div><span>生命</span><span id="health-value">100</span></div><div class="bar"><i id="health-bar"></i></div></div><div class="vital"><div><span>护甲</span><span id="warmth-value">100</span></div><div class="bar"><i id="warmth-bar"></i></div></div><div class="vital"><div><span>体力</span><span id="energy-value">100</span></div><div class="bar"><i id="energy-bar"></i></div></div></div></div>
   <div class="bottom-center" id="context-keys"></div>
-  <div id="route" hidden></div><div id="tour-dock">M　导览　 /　V　视角　 /　双击空格　飞行　 /　T　天气　 /　O　拍照　 /　P　隐藏</div>
+  <div id="route" hidden></div><div id="tour-dock">M　导览　 /　V　视角　 /　X　录取通知书　 /　双击空格　飞行　 /　T　天气　 /　O　拍照　 /　P　隐藏</div>
   <div id="hold-ring" hidden></div>
   <div id="vehicle-hud" class="vehicle-hud hidden"><div><span>皮卡耐久</span><b id="vehicle-health-value">1000 / 1000</b></div><div class="bar"><i id="vehicle-health-bar"></i></div></div>
   <div class="bottom-right"><div id="coins" class="coins-big">金币 0</div><div id="weapon-label" class="weapon-label">沙漠之鹰</div><div id="ammo" class="ammo">07 <small>/ 70</small></div><div id="slot-bar" class="slot-bar">${Array.from({length:10},(_,i)=>`<div class="slot" data-slot="${i}"><b>${i===9?0:i+1}</b><span></span></div>`).join('')}</div></div>
@@ -75,7 +75,7 @@ export function createUI(){
  <p><b>移动</b>WASD 行走 · 鼠标转向 · Shift 加速 · 空格跳跃 · Esc 暂停</p>
  <p><b>单人战役</b>F 交互、拾取或继续对话 · X 通知书 · H 收展任务 · J 对话回顾 · M 地图与支线</p>
  <p><b>物品</b>C 专门拾取 · Tab 背包 · 数字键或滚轮选格 · G 丢弃整格。背包内左键选中，右键快速使用补给，拖动换位。</p>
- <p><b>校园参观</b>M 导览与传送 · N 下一站 · V 第一人称 / 正面跟随 / 背后跟随 · T 天气 · O 拍照 · P 隐藏界面 · 双击空格切换飞行，空格上升，Ctrl 下降</p>
+ <p><b>校园参观</b>M 导览与传送 · N 下一站 · V 第一人称 / 正面跟随 / 背后跟随 · X 取出录取通知书（连按翻面，Esc 收起） · T 天气 · O 拍照 · P 隐藏界面 · 双击空格切换飞行，空格上升，Ctrl 下降</p>
  <p><b>多人对战</b>在多人大厅创建或加入房间。比赛中按 M 查看地图，Tab 整理背包，Esc 释放鼠标。</p></div>
  </div></section>
  <section id="map" class="overlay hidden"><div class="panel"><div class="panel-header"><div><div class="eyebrow">CAMPUS FIELD MAP</div><h2 id="map-title">明湖行动地图</h2></div><button data-close="map" class="close">返回 / M</button></div><div class="map-grid"><canvas id="full-map" width="640" height="700"></canvas><div><div id="map-status" class="status-note"></div><div id="tour-list"></div><div id="mission-list"></div></div></div></div></section>

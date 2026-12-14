@@ -11,7 +11,7 @@
 | 1 | 底部键位条不居中、偏右并压住右下物品栏 | `.bottom-center` 靠 `translateX(-50%)` 居中，但进场动画 `hudRise` 的终态是 `transform:none`，配 `animation-fill-mode:both` 会永久覆盖居中位移 | 键位条改用只淡入的 `hudFade`（不动 transform），并把 `max-width` 收到 `min(56vw,720px)`，1180/900 px 两档再收紧 | `last-light/src/style.css` |
 | 2 | 滚轮还能翻背包格 | `bindUI` 的 `wheel` 监听调用 `cycleSlot` | 整段翻格逻辑移除，只保留 `preventDefault()`；键位条与帮助文案同步删掉「滚轮翻格」 | `last-light/src/main.ts`、`last-light/src/ui.ts` |
 | 3 | 蹲下后模型实体高度不降 | `setCrouch`/`setProne` 只改布尔，碰撞胶囊始终 `capsule(.5,.35)`，眼高也不变 | 新增 `stanceHalf()`/`footOffset()`/`applyStance()`，用 rapier 的 `Collider.setHalfHeight` 实时收窄胶囊；`updateAvatar` 与眼高阻尼都按 `footOffset()` 计算 | `last-light/src/main.ts` |
-| 4 | 通知书正文被手挡住 | 通知书模型自带一只右手（`weapons.ts` 里的 `hand(root,1,...)`）压在纸角 | `Equipment.build('letter')` 里把 `gun.hands` 全部摘掉，只留纸 | `last-light/src/equipment.ts` |
+| 4 | 通知书正文被手挡住 | 通知书模型自带一只右手（`weapons.ts` 里的 `hand(root,1,...)`）压在纸角 | `Equipment.build('letter')` 里把 `gun.hands` 全部摘掉，只留纸。**（2026-12-14 后续）** 已直接从 `buildLetterModel()` 删掉模型手与手部姿态修正，模型本身不再带手；参观模式也能按 `X` 取出 | `last-light/src/equipment.ts`、`last-light/src/weapons.ts` |
 | 5 | 切急救包卡一下、还出现两双手 | `buildHeldProp` 每次新建材质/几何且额外挂手套与袖套，与武器自带握持手重叠；旧物件只从相机移除不释放 | 去掉手套/袖套，只留物件本体；切换前先清理并释放旧几何/材质 | `last-light/src/main.ts` |
 | 6 | 拾取 AWP 卡很久 | 首次 `buildWeapon('awp')` 现建模型与贴图，主线程一次性卡住 | `init()` 末尾新增 `prewarmEquipment()`，预建常见武器后再建当前武器 | `last-light/src/main.ts` |
 | 7 | 狙击镜倍率提示与实际按键不符 | 倍率切在 `F` 上，HUD 每帧覆盖成「B 切换倍率」 | 倍率切换改 `T`（`F` 只做交互），HUD、帮助面板、`ui.ts` 文案统一为 `T` | `last-light/src/main.ts`、`last-light/src/ui.ts` |
