@@ -1,18 +1,22 @@
 # 明湖 · 光影之间
 
-Three.js 校园漫游、单人战役与多人大逃杀原型。
+[项目首页与实机截图](../README.md) · [文档索引](../docs/index.md) · [项目概览](../docs/project/overview.md)
 
 ## 开发
 
-需要 Node.js 22.12+：
+使用 Node.js 22.12 或更高版本，在当前目录执行以下命令。
 
 ```powershell
-npm.cmd install
+npm.cmd ci
 npm.cmd run dev
 ```
 
-打开 http://127.0.0.1:5173/。构建、预览和测试命令见 `package.json`。
+打开[游戏首页](http://127.0.0.1:5173/)或[多人大厅](http://127.0.0.1:5173/royale.html)。
 
-## 文档
+## 测试与预览
 
-项目文档统一整理在仓库根目录 [`docs/index.md`](../docs/index.md)，包含项目概览、当前战役玩法、设计记录、参考资料和素材许可说明。
+```powershell
+npm.cmd test
+npm.cmd run build
+npm.cmd run preview
+```

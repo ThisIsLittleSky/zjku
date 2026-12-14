@@ -1,6 +1,6 @@
 # 项目文档索引
 
-维护规则见仓库根目录 [`AGENTS.md`](../AGENTS.md)。项目开发入口见 [`last-light/README.md`](../last-light/README.md)；完整说明按主题整理在本目录。
+[仓库首页](../README.md)提供实机截图和快速启动步骤。[开发入口](../last-light/README.md)汇总常用命令。维护规则见 [`AGENTS.md`](../AGENTS.md)。
 
 ## 文档树
 
@@ -27,6 +27,7 @@ docs/
 ├── reference/
 │   └── reference-audit.md            校园参考图片核查与建模依据
 ├── assets/
+│   ├── screenshots/                仓库首页使用的游戏实机截图
 │   ├── campaign-models.md            战役素材抓取/验货/落地与许可（现行）
 │   └── sources-and-licenses.md       资源来源、授权与项目生成素材说明
 └── history/
@@ -35,6 +36,8 @@ docs/
 ```
 
 ## 按任务阅读
+
+- **查看实机画面**见[仓库首页的截图](../README.md#实机截图)。
 
 - **开房与组队比赛**见[明湖生存赛玩法与运行](design/battle-royale.md)，包含局域网加入方式、材料消耗和缩圈时间表。
 - **核对大逃杀射击与换弹手感**见[枪械交互评估与实施记录](design/battle-royale-gunplay-review.md)，可查修复前后差异与双端验收场景。
